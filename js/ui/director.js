@@ -150,5 +150,5 @@ export function initDirector(app) {
     try { await navigator.clipboard.writeText(text); app.toast('Prompt copied to clipboard'); } catch { const ta = $('ai-json'); ta.value = text; app.toast('Clipboard blocked — prompt placed in the JSON box', true); }
   }
 
-  app.on('scene', () => { if (!panel.hidden && proposal) preview(proposal.obj, proposal.raw, proposal.source, { instruction: proposal.instruction, model: proposal.model }); });
+  app.on('scene', () => { if (proposal) preview(proposal.obj, proposal.raw, proposal.source, { instruction: proposal.instruction, model: proposal.model }); });
 }
