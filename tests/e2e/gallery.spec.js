@@ -30,3 +30,22 @@ test('gallery lists the real clips from the loaded GLBs and plays them', async (
   await page.click('#btn-camera');
   expect(errors).toEqual([]);
 });
+
+test('switching clips in the gallery cross-fades instead of snapping', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.locator('#clip-list .clip-item[data-clip="Punch_Cross"]').click();
+  const samples = await page.evaluate(() => new Promise((resolve) => {
+    const app = window.__app;
+    const v = app.views.get(app.selectedId);
+    const out = [];
+    const t0 = performance.now();
+    app.on('frame', () => {
+      if (performance.now() - t0 > 600) return resolve(out);
+      out.push(v.mixer._actions.filter((x) => x.isRunning()).map((x) => [x.getClip().name, x.getEffectiveWeight()]));
+    });
+  }));
+  const blended = samples.filter((s) => s.length === 2 && s.some(([n]) => n === 'Punch_Cross'));
+  expect(blended.length).toBeGreaterThan(0);
+  expect(samples.at(-1)).toEqual([['Punch_Cross', 1]]);
+  expect(errors).toEqual([]);
+});
