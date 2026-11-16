@@ -1,0 +1,61 @@
+// Builds the authoring prompt for the AI Director. The model only ever sees
+// scene structure (ids, clip names, markers) — never the API key — and must
+// answer with the structured direction format checked by validate.js.
+import { REACTION_TYPES } from './schedule.js';
+import { EMOTION_IDS } from './catalog.js';
+
+export const DIRECTION_SCHEMA = `{
+  "summary": "one sentence describing what you changed",
+  "actions": [ { "id": "snake_case_id", "actorId": "<actor id>", "clip": "<exact clip name>",
+                 "start": 0.0, "speed": 1.0, "repeats": 1,
+                 "markers": [ { "id": "impact", "label": "Impact", "normalizedTime": 0.5 } ] } ],
+  "rules": [ { "id": "optional_id",
+               "trigger": { "actorId": "<actor id>", "actionId": "<action id or rx:<ruleId>>", "event": "start | complete | <marker id>" },
+               "targetActorId": "<actor id>",
+               "reaction": { "type": "playAnimation", "animation": "<exact clip name>", "speed": 1.0 }
+                        | { "type": "lookAt", "targetActorId": "<actor id>", "durationMs": 2500 }
+                        | { "type": "freeze", "durationMs": 1500 },
+               "delayMs": 0 } ],
+  "emotions": [ { "actorId": "<actor id>", "emotion": "${EMOTION_IDS.join(' | ')}" } ],
+  "removeRules": [ "<rule id>" ],
+  "notes": [ "limitations, e.g. a requested motion that does not exist in the library" ]
+}`;
+
+export function buildMessages(scene, clips, clipMarkers, instruction) {
+  const actors = scene.actors.map((a) => ({ id: a.id, name: a.name, personality: a.personality, emotion: a.emotion, idleClip: a.currentAnimation }));
+  const actions = scene.actions.map((a) => ({ id: a.id, actorId: a.actorId, clip: a.clip, start: a.start, markers: (a.markers || []).map((m) => m.id) }));
+  const rules = scene.rules.map((r) => ({ id: r.id, trigger: r.trigger, targetActorId: r.targetActorId, reaction: r.reaction }));
+  const byCat = {};
+  for (const c of clips) (byCat[c.category] ||= []).push(`${c.name} (${c.duration.toFixed(2)}s)`);
+  const system = [
+    'You are the AI Director of a 3D animation playground. Convert the user\'s natural-language direction into structured scene changes.',
+    'Rules:',
+    '- Respond with ONE JSON object only, matching the schema below. No prose, no code, no markdown.',
+    '- Only reference actor ids, action ids, marker ids and clip names that exist in the scene context. Clip names are case-sensitive.',
+    `- Supported reaction types: ${REACTION_TYPES.join(', ')}. Supported events: start, complete, or a marker id of the trigger action.`,
+    '- Reactions to an event must be rules (never hard-coded start times), so they follow the source action when it moves.',
+    '- Do NOT add timed actions for actors who only react. Every reaction is a rule; only add an action when the direction asks for a new initiating performance.',
+    '- "Then"/"afterwards" chains: trigger the next rule on the previous reaction, i.e. trigger.actionId = "rx:<previous rule id>" with event "complete" (give the previous rule an explicit id).',
+    '- lookAt is a head/chest overlay that runs together with the body clip; to make an actor look at someone AND gesture, add two rules on the same trigger.',
+    '- If a reaction should be triggered by a moment inside an action that has no suitable marker, add/update that action with a marker; normalizedTime is 0..1 of the action.',
+    '- Do not invent animations. If no clip fits (e.g. no "startle" clip exists), pick the closest existing clip and explain the substitution in "notes", or omit it and explain.',
+    '- Emotion tags are labels mapped to procedural body-language presets; they do not create new motions.',
+    '- Keep ids short snake_case. start is in seconds (0-120), speed 0.25-2, delayMs 0-10000.',
+    '',
+    'Example: "When A punches, B flinches and then looks at A" with action a_punch (marker impact) becomes rules',
+    '[{"id":"b_flinch","trigger":{"actorId":"a","actionId":"a_punch","event":"impact"},"targetActorId":"b","reaction":{"type":"playAnimation","animation":"Hit_Chest"}},',
+    ' {"id":"b_stare","trigger":{"actorId":"b","actionId":"rx:b_flinch","event":"complete"},"targetActorId":"b","reaction":{"type":"lookAt","targetActorId":"a","durationMs":2500}}]',
+    '',
+    'Schema:',
+    DIRECTION_SCHEMA,
+  ].join('\n');
+  const context = {
+    actors, actions, rules,
+    defaultClipMarkers: Object.fromEntries(Object.entries(clipMarkers).map(([k, v]) => [k, v.map((m) => ({ id: m.id, normalizedTime: m.normalizedTime }))])),
+    clipsByCategory: byCat,
+  };
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: `Scene context:\n${JSON.stringify(context)}\n\nDirection:\n${instruction}\n\nReminder: actors who react get rules, not new actions. Emotion tags must be one of: ${EMOTION_IDS.join(', ')}.` },
+  ];
+}

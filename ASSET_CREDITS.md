@@ -1,0 +1,31 @@
+# Asset credits
+
+| Files | Source | Author | License |
+|---|---|---|---|
+| `assets/characters/mannequin-m.glb`, `assets/animations/ual1.glb` | [Universal Animation Library — Standard](https://quaternius.itch.io/universal-animation-library) (`UAL1_Standard.glb`, Unreal-Godot export) | [Quaternius](https://quaternius.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `assets/characters/mannequin-f.glb`, `assets/animations/ual2.glb` | [Universal Animation Library 2 — Standard](https://quaternius.itch.io/universal-animation-library-2) (`UAL2_Standard.glb`, `Female Mannequin/Mannequin_F.glb`) | [Quaternius](https://quaternius.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `vendor/three/` | [three.js](https://github.com/mrdoob/three.js) r187 (core, GLTFLoader, OrbitControls, SkeletonUtils, meshopt decoder) | three.js authors | MIT, see `vendor/three/LICENSE` |
+
+A copy of the Quaternius license text shipped with both packs is in
+[`assets/LICENSE-Quaternius-UAL-CC0.txt`](assets/LICENSE-Quaternius-UAL-CC0.txt).
+CC0 does not require attribution; we credit Quaternius anyway.
+Support the author: https://www.patreon.com/quaternius
+
+## What was changed
+
+`scripts/build-assets.mjs` re-packages the original GLBs without changing any
+animation data:
+
+- character files keep the mesh, skin and skeleton and drop all animations;
+- animation files keep the skeleton and the animation clips and drop meshes;
+- the duplicate `A_TPose` of UAL2 is removed;
+- geometry and keyframes are compressed with meshopt (lossless for joint
+  hierarchy; keyframe resampling only removes redundant keys).
+
+`data/clip-markers.json` holds semantic marker times (impact, release, grab)
+that were **measured** from the clip data by `scripts/calibrate-markers.mjs`
+(time of maximum hand-to-chest distance); they are not part of the original
+packs.
+
+Only the free *Standard* editions are used. The Pro editions (120+ clips each)
+are not included and are not redistributable here.

@@ -1,0 +1,24 @@
+{
+  "name": "agentic-animation-playground",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Static Three.js playground for directing Quaternius UAL actors with semantic cues and an optional Nebius AI Director.",
+  "license": "MIT",
+  "scripts": {
+    "serve": "node scripts/serve.mjs",
+    "test": "node --test tests/unit/*.test.js",
+    "test:e2e": "playwright test",
+    "build:assets": "node scripts/build-assets.mjs",
+    "vendor": "node scripts/vendor-three.mjs",
+    "check": "npm run test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@playwright/test": "^1.65.1",
+    "meshoptimizer": "^1.3.0",
+    "three": "^0.187.0"
+  }
+}

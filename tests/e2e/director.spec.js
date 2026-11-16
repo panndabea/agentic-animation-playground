@@ -1,0 +1,85 @@
+import { test, expect } from '@playwright/test';
+import { openApp } from './helpers.js';
+
+const DIRECTION = {
+  summary: 'Tom flinches on impact, then stares; Mara looks over.',
+  rules: [
+    { id: 'tom_flinch', trigger: { actorId: 'lena', actionId: 'lena_strike', event: 'impact' }, targetActorId: 'tom', reaction: { type: 'playAnimation', animation: 'Hit_Chest' } },
+    { id: 'tom_stare', trigger: { actorId: 'tom', actionId: 'rx:tom_flinch', event: 'complete' }, targetActorId: 'tom', reaction: { type: 'lookAt', targetActorId: 'lena', durationMs: 2000 } },
+    { id: 'mara_look', trigger: { actorId: 'lena', actionId: 'lena_strike', event: 'impact' }, targetActorId: 'mara', reaction: { type: 'lookAt', targetActorId: 'lena', durationMs: 2500 }, delayMs: 500 },
+  ],
+  emotions: [{ actorId: 'tom', emotion: 'nervous' }],
+};
+
+test('AI Director JSON fallback: validate → preview → apply → replay', async ({ page }) => {
+  const errors = await openApp(page, { demo: 'director' });
+  await page.click('#btn-director');
+  await expect(page.locator('#director')).toBeVisible();
+  await expect(page.locator('#ai-generate')).toBeDisabled(); // no key
+
+  // invented clip is rejected, nothing applied
+  const bad = structuredClone(DIRECTION);
+  bad.rules[0].reaction.animation = 'Backflip_Invented';
+  await page.fill('#ai-json', JSON.stringify(bad));
+  await page.getByRole('button', { name: 'Validate & preview' }).click();
+  await expect(page.locator('#ai-proposal')).toContainText('rejected');
+  await expect(page.locator('#ai-proposal')).toContainText('Backflip_Invented');
+  await expect(page.locator('#ai-apply')).toBeDisabled();
+
+  // JavaScript-looking payloads are just data and fail validation
+  await page.fill('#ai-json', JSON.stringify({ rules: [{ trigger: { actorId: 'lena', actionId: 'lena_strike', event: 'impact' }, targetActorId: 'tom', reaction: { type: 'eval', code: 'alert(1)' } }] }));
+  await page.getByRole('button', { name: 'Validate & preview' }).click();
+  await expect(page.locator('#ai-apply')).toBeDisabled();
+
+  await page.fill('#ai-json', JSON.stringify(DIRECTION));
+  await page.getByRole('button', { name: 'Validate & preview' }).click();
+  await expect(page.locator('#ai-proposal')).toContainText('valid');
+  await expect(page.locator('#ai-proposal .changes li')).toHaveCount(4);
+  expect(await page.evaluate(() => window.__app.scene.rules.length)).toBe(0); // preview only
+
+  await page.click('#ai-apply');
+  const rules = await page.evaluate(() => window.__app.scene.rules.map((r) => [r.id, r.source]));
+  expect(rules).toEqual([['tom_flinch', 'json'], ['tom_stare', 'json'], ['mara_look', 'json']]);
+  expect(await page.evaluate(() => window.__app.playing)).toBe(true);
+  await expect(page.locator('.seg.reaction')).toHaveCount(3);
+  await expect(page.locator('.badge.ai').first()).toBeVisible();
+  expect(await page.evaluate(() => window.__app.actor('tom').emotion)).toBe('nervous');
+
+  await page.click('#btn-undo');
+  expect(await page.evaluate(() => window.__app.scene.rules.length)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('live Nebius round trip (only with NEBIUS_API_KEY)', async ({ page }) => {
+  const key = process.env.NEBIUS_API_KEY;
+  test.skip(!key, 'set NEBIUS_API_KEY to run against the real API');
+  test.setTimeout(180_000);
+  const errors = await openApp(page, { demo: 'director' });
+  await page.click('#btn-director');
+  await page.fill('#ai-key', key);
+  await page.getByRole('button', { name: 'Save key' }).click();
+  await page.getByRole('button', { name: 'Load models' }).click();
+  await expect(page.locator('#ai-status')).toContainText('models available');
+  await page.fill('#ai-model', process.env.NEBIUS_MODEL || 'Qwen/Qwen3-235B-A22B-Instruct-2507');
+  await page.fill('#ai-instruction', 'When Lena hits the impact moment, Tom should flinch immediately and then stare at her. Mara should calmly turn her head toward Lena and shake her head half a second later.');
+  await page.click('#ai-generate');
+  await expect(page.locator('#ai-proposal')).toBeVisible({ timeout: 150_000 });
+  const text = await page.locator('#ai-proposal').innerText();
+  console.log(text.split('Raw response')[0]);
+  if (await page.locator('#ai-apply').isDisabled()) {
+    await page.getByRole('button', { name: 'Ask model to fix' }).click();
+    await expect(page.locator('#ai-proposal')).toContainText('valid', { timeout: 150_000 });
+  }
+  await page.click('#ai-apply');
+  const rules = await page.evaluate(() => window.__app.scene.rules);
+  expect(rules.length).toBeGreaterThan(0);
+  expect(rules.every((r) => r.source === 'ai')).toBe(true);
+  expect(new Set(rules.map((r) => r.targetActorId))).toEqual(new Set(['tom', 'mara']));
+  await page.click('#director-close');
+  await page.waitForTimeout(3000);
+  await page.screenshot({ path: test.info().outputPath('live-director.png') });
+  await page.click('#btn-director');
+  await page.getByRole('button', { name: 'Forget key' }).click();
+  expect(await page.evaluate(() => sessionStorage.getItem('aap.nebius.key') || localStorage.getItem('aap.nebius.key'))).toBeNull();
+  expect(errors.filter((e) => !e.includes('WebGL'))).toEqual([]);
+});

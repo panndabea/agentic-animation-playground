@@ -1,0 +1,207 @@
+// Right sidebar: actor properties, live semantic state, selected action and
+// reaction rules (with provenance).
+import { EMOTIONS, EMOTION_IDS } from '../core/catalog.js';
+import { REACTION_TYPES, reactionId, dependentsOf } from '../core/schedule.js';
+import { validateDirection, describeRule } from '../core/validate.js';
+import { h, options, replaceKeepFocus, fmt } from './dom.js';
+
+const SOURCE_LABEL = { ai: 'AI', demo: 'demo', manual: 'manual', json: 'pasted JSON' };
+
+export function initInspector(app) {
+  const root = document.getElementById('inspector');
+  const clipNames = app.lib.clips.map((c) => c.name);
+  let stateEl = null;
+
+  const setActor = (key, value, record = true) => app.edit((s) => { s.actors.find((a) => a.id === app.selectedId)[key] = value; }, { record });
+
+  function render() {
+    const a = app.actor(app.selectedId);
+    if (!a) return;
+    stateEl = h('div', { class: 'state-box', id: 'actor-state', 'aria-live': 'off' });
+    replaceKeepFocus(root, [
+      h('div', { class: 'panel-head' }, h('h2', {}, 'Actors'), h('span', { class: 'muted' }, `${app.scene.actors.length}/5`)),
+      h('div', { class: 'actor-tabs', role: 'tablist' },
+        app.scene.actors.map((x) => h('button', { type: 'button', role: 'tab', class: 'actor-tab', 'aria-selected': String(x.id === a.id),
+          style: { '--c': app.actorColor(x.id) }, onclick: () => app.select(x.id) }, x.name))),
+      segmentSection(),
+      h('h3', {}, 'Actor'),
+      h('div', { class: 'form' },
+        h('label', { for: 'in-name' }, 'Name'),
+        h('input', { id: 'in-name', type: 'text', value: a.name, maxlength: 40, onchange: (e) => setActor('name', e.target.value.trim() || a.id) }),
+        h('label', { for: 'in-char' }, 'Model'),
+        h('select', { id: 'in-char', onchange: (e) => setActor('character', e.target.value) }, options([['m', 'Mannequin (UAL1)'], ['f', 'Mannequin F (UAL2)']], a.character)),
+        h('label', { for: 'in-anim' }, 'Animation'),
+        h('select', { id: 'in-anim', onchange: (e) => app.setBaseClip(a.id, e.target.value) }, options(clipNames, a.currentAnimation)),
+        h('label', { for: 'in-emo' }, 'Emotion tag'),
+        h('select', { id: 'in-emo', onchange: (e) => setActor('emotion', e.target.value) }, options(EMOTION_IDS.map((id) => [id, EMOTIONS[id].label]), a.emotion)),
+        h('label', { for: 'in-pers' }, 'Personality'),
+        h('input', { id: 'in-pers', type: 'text', value: a.personality, maxlength: 200, placeholder: 'e.g. jumpy, easily startled', onchange: (e) => setActor('personality', e.target.value) }),
+        h('label', {}, 'Position'),
+        h('div', { class: 'row' },
+          numIn('in-x', a.position[0], -8, 8, 0.1, (v) => setActor('position', [v, 0, a.position[2]]), 'X'),
+          numIn('in-z', a.position[2], -8, 8, 0.1, (v) => setActor('position', [a.position[0], 0, v]), 'Z'),
+          numIn('in-rot', Math.round((a.rotation?.[1] || 0) * 180 / Math.PI), -180, 180, 5, (v) => setActor('rotation', [0, v * Math.PI / 180, 0]), 'Facing °')),
+      ),
+      h('p', { class: 'note' }, `Emotion tags are labels mapped to a transparent preset (base speed ×${EMOTIONS[a.emotion].speed}, head/chest posture). They do not add new motions. Drag an actor in the viewport to move it.`),
+      h('h3', {}, 'Current state'),
+      stateEl,
+      rulesSection(a),
+      h('div', { class: 'btn-row' }, h('button', { type: 'button', class: 'danger', onclick: () => app.removeActor(a.id), disabled: app.scene.actors.length <= 1 }, `Remove ${a.name}`)),
+    ]);
+    updateState();
+  }
+
+  function numIn(id, value, min, max, step, onchange, label) {
+    return h('input', { id, type: 'number', value: String(Math.round(value * 1000) / 1000), min, max, step, 'aria-label': label, title: label,
+      onchange: (e) => { const v = Number(e.target.value); if (Number.isFinite(v)) onchange(Math.min(max, Math.max(min, v))); } });
+  }
+
+  function segmentSection() {
+    const s = app.selectedSeg && app.schedule.segById.get(app.selectedSeg);
+    if (!s) return null;
+    if (s.kind === 'reaction') {
+      const rule = app.scene.rules.find((r) => r.id === s.ruleId);
+      return h('div', {},
+        h('h3', {}, 'Selected reaction (derived)'),
+        h('p', {}, rule ? describeRule(rule, app.scene) : s.ruleId),
+        h('p', { class: 'note' }, `Starts at ${fmt(s.start)} s because ${s.cause} happens then${rule?.delayMs ? ` (+${rule.delayMs} ms)` : ''}. Move the source action or its marker to move this reaction.`));
+    }
+    const act = app.scene.actions.find((x) => x.id === s.id);
+    const setAct = (fn) => app.edit((sc) => fn(sc.actions.find((x) => x.id === s.id)));
+    const deps = app.schedule.segments.filter((x) => x.cause?.startsWith(`${s.id}@`)).length;
+    return h('div', {},
+      h('h3', {}, `Selected action · ${s.id}`),
+      h('div', { class: 'form' },
+        h('label', { for: 'act-clip' }, 'Clip'),
+        h('select', { id: 'act-clip', onchange: (e) => setAct((x) => { x.clip = e.target.value; }) }, options(clipNames, act.clip)),
+        h('label', {}, 'Start / speed'),
+        h('div', { class: 'row' },
+          numIn('act-start', act.start, 0, 120, 0.05, (v) => setAct((x) => { x.start = v; }), 'Start (s)'),
+          numIn('act-speed', act.speed || 1, 0.25, 2, 0.05, (v) => setAct((x) => { x.speed = v; }), 'Speed'),
+          numIn('act-rep', act.repeats || 1, 1, 20, 1, (v) => setAct((x) => { x.repeats = Math.round(v); }), 'Repeats')),
+        h('label', {}, 'Duration'), h('span', { class: 'mono' }, `${fmt(s.duration)} s → ends ${fmt(s.end)} s · ${deps} dependent reaction(s)`),
+      ),
+      h('h3', {}, 'Markers'),
+      ...(act.markers || []).map((m, i) => h('div', { class: 'form' },
+        h('label', {}, `◆ ${m.id}`),
+        h('div', { class: 'row' },
+          numIn(`mk-${i}`, m.normalizedTime, 0, 1, 0.01, (v) => setAct((x) => { x.markers[i].normalizedTime = v; }), 'Normalized time 0–1'),
+          h('span', { class: 'mono muted' }, `${fmt(s.start + m.normalizedTime * s.duration)} s`),
+          h('button', { type: 'button', class: 'ghost danger', 'aria-label': `Delete marker ${m.id}`, onclick: () => setAct((x) => { x.markers.splice(i, 1); }) }, '✕')))),
+      h('div', { class: 'btn-row' },
+        h('button', { type: 'button', onclick: () => {
+          const n = Math.min(1, Math.max(0, (app.time - s.start) / s.duration));
+          const id = prompt('Marker id (e.g. impact, cue, wave):', 'cue');
+          if (!id || !/^[A-Za-z0-9_-]{1,32}$/.test(id) || id === 'start' || id === 'complete') return id && app.toast('Invalid marker id', true);
+          if ((act.markers || []).some((m) => m.id === id)) return app.toast('Marker exists', true);
+          setAct((x) => { (x.markers ||= []).push({ id, label: id, normalizedTime: Math.round(n * 1000) / 1000 }); });
+        } }, '+ Marker at playhead'),
+        h('button', { type: 'button', class: 'danger', onclick: () => { app.edit((sc) => { sc.actions = sc.actions.filter((x) => x.id !== s.id); }); app.toast(`Deleted ${s.id}; rules triggered by it are now unresolved (see warnings).`); } }, 'Delete action')));
+  }
+
+  function rulesSection(a) {
+    const incoming = app.scene.rules.filter((r) => r.targetActorId === a.id);
+    const outgoing = app.scene.rules.filter((r) => r.trigger.actorId === a.id && r.targetActorId !== a.id);
+    return h('div', {},
+      h('h3', {}, `Reactions of ${a.name}`),
+      incoming.length ? incoming.map(ruleCard) : h('p', { class: 'note' }, 'None yet.'),
+      outgoing.length ? [h('h3', {}, `Others react to ${a.name}`), outgoing.map(ruleCard)] : null,
+      addRuleForm(a));
+  }
+
+  function ruleCard(r) {
+    const on = r.enabled !== false;
+    const setRule = (fn) => app.edit((s) => fn(s.rules.find((x) => x.id === r.id)));
+    return h('div', { class: `rule${on ? '' : ' off'}`, dataset: { rule: r.id } },
+      h('div', { class: 'rule-text' }, describeRule(r, app.scene)),
+      h('div', { class: 'rule-actions' },
+        h('span', { class: `badge ${r.source === 'json' ? 'ai' : r.source || 'manual'}`, title: 'Provenance' }, SOURCE_LABEL[r.source] || 'manual'),
+        h('span', { class: 'mono muted' }, r.id),
+        h('label', { class: 'field-inline', style: { marginLeft: 'auto' } }, 'delay',
+          h('input', { type: 'number', value: String(r.delayMs || 0), min: 0, max: 10000, step: 50, style: { width: '64px' }, 'aria-label': `Delay of ${r.id} in ms`,
+            onchange: (e) => setRule((x) => { x.delayMs = Math.min(10000, Math.max(0, Number(e.target.value) || 0)); }) })),
+        h('input', { type: 'checkbox', checked: on, title: 'Enabled', 'aria-label': `Enable ${r.id}`, onchange: (e) => setRule((x) => { x.enabled = e.target.checked; }) }),
+        h('button', { type: 'button', class: 'ghost danger', 'aria-label': `Delete rule ${r.id}`, onclick: () => app.edit((s) => {
+          s.rules = s.rules.filter((x) => x.id !== r.id && x.trigger.actionId !== reactionId(r.id));
+        }) }, '✕')));
+  }
+
+  function triggerSources() {
+    const out = app.scene.actions.map((x) => ({ id: x.id, actorId: x.actorId, label: `${app.actorName(x.actorId)} · ${x.clip} (${x.id})`,
+      events: ['start', 'complete', ...(x.markers || []).map((m) => m.id)] }));
+    for (const r of app.scene.rules) {
+      const seg = app.schedule.segById.get(reactionId(r.id));
+      if (!seg) continue;
+      out.push({ id: seg.id, actorId: seg.actorId, label: `${app.actorName(seg.actorId)} · reaction ${r.id}`, events: ['start', 'complete', ...seg.markers.map((m) => m.id)] });
+    }
+    return out;
+  }
+
+  function addRuleForm(a) {
+    const sources = triggerSources();
+    if (!sources.length) return h('p', { class: 'note' }, 'Add a timed action first; rules react to its start, completion or markers.');
+    const others = app.scene.actors.filter((x) => x.id !== a.id);
+    const srcSel = h('select', { id: 'nr-src' }, options(sources.map((s) => [s.id, s.label])));
+    const evSel = h('select', { id: 'nr-ev' });
+    const typeSel = h('select', { id: 'nr-type' }, options(REACTION_TYPES.map((t) => [t, { playAnimation: 'play animation', lookAt: 'look at', freeze: 'freeze' }[t]])));
+    const animSel = h('select', { id: 'nr-anim' }, options(clipNames, 'Hit_Chest'));
+    const lookSel = h('select', { id: 'nr-look' }, options(others.map((x) => [x.id, x.name])));
+    const durIn = h('input', { id: 'nr-dur', type: 'number', value: '2000', min: 100, max: 20000, step: 100, 'aria-label': 'Duration ms' });
+    const delayIn = h('input', { id: 'nr-delay', type: 'number', value: '0', min: 0, max: 10000, step: 50, 'aria-label': 'Delay ms' });
+    const syncEv = () => {
+      const s = sources.find((x) => x.id === srcSel.value);
+      evSel.replaceChildren(...options(s.events, s.events.find((e) => !['start', 'complete'].includes(e)) || 'start'));
+    };
+    const syncType = () => {
+      animSel.parentElement.hidden = typeSel.value !== 'playAnimation';
+      lookSel.parentElement.hidden = typeSel.value !== 'lookAt';
+      durIn.parentElement.hidden = typeSel.value === 'playAnimation';
+    };
+    srcSel.onchange = syncEv; typeSel.onchange = syncType;
+    syncEv();
+    const add = () => {
+      const s = sources.find((x) => x.id === srcSel.value);
+      const reaction = { type: typeSel.value };
+      if (reaction.type === 'playAnimation') reaction.animation = animSel.value;
+      else reaction.durationMs = Number(durIn.value) || 2000;
+      if (reaction.type === 'lookAt') reaction.targetActorId = lookSel.value;
+      const res = validateDirection({ rules: [{ trigger: { actorId: s.actorId, actionId: s.id, event: evSel.value }, targetActorId: a.id, reaction, delayMs: Number(delayIn.value) || 0 }] },
+        { scene: app.scene, clipDuration: app.clipDuration, clipMarkers: app.clipMarkers, source: 'manual' });
+      if (!res.ok) return app.toast(res.errors.join(' '), true);
+      app.commit(res.nextScene);
+      if (res.warnings.length) app.toast(res.warnings[0]);
+    };
+    const wrap = (label, el) => h('div', { class: 'form' }, h('label', { for: el.id }, label), el);
+    const det = h('details', { class: 'add' }, h('summary', {}, `+ Add reaction for ${a.name}`),
+      wrap('When', srcSel), wrap('Event', evSel), wrap('Reaction', typeSel), wrap('Clip', animSel), wrap('Look at', lookSel),
+      wrap('Duration ms', durIn), wrap('Delay ms', delayIn),
+      h('div', { class: 'btn-row' }, h('button', { type: 'button', class: 'accent', onclick: add }, 'Add rule')));
+    queueMicrotask(syncType);
+    return det;
+  }
+
+  let lastState = 0;
+  function updateState() {
+    if (!stateEl) return;
+    const a = app.actor(app.selectedId);
+    const st = app.states.get(a?.id);
+    if (!a || !st) return;
+    const seg = st.segmentId && app.schedule.segById.get(st.segmentId);
+    const lines = [`t = ${fmt(app.time)} s`];
+    if (st.frozenBy) lines.push(`FROZEN by ${st.frozenBy}`);
+    if (seg) lines.push(`body: ${seg.clip} @ ${fmt(st.localTime)} s (${seg.kind === 'reaction' ? `reaction ${seg.ruleId} ← ${seg.cause}` : `action ${seg.id}`})`);
+    else lines.push(`body: ${a.currentAnimation} (base, ${a.loop ? 'loop' : 'once'}) @ ${fmt(app.baseLocalTime(a.id))} s`);
+    if (st.lookAt) lines.push(`look-at: ${app.actorName(st.lookAt.targetActorId)} (weight ${fmt(st.lookAt.weight)})`);
+    lines.push(`emotion: ${a.emotion}`);
+    const fired = app.schedule.events.filter((e) => e.actorId === a.id && e.kind === 'marker' && e.time <= app.time);
+    if (fired.length) lines.push(`markers passed: ${fired.map((e) => `${e.label}@${fmt(e.time)}`).join(', ')}`);
+    const deps = fired.flatMap((e) => dependentsOf(app.schedule, e.id));
+    if (deps.length) lines.push(`triggered: ${deps.map((d) => `${app.actorName(d.actorId)} ${d.type}`).join(', ')}`);
+    stateEl.textContent = lines.join('\n');
+  }
+
+  app.on('scene', render);
+  app.on('select', render);
+  app.on('frame', () => { const n = performance.now(); if (n - lastState > 100) { lastState = n; updateState(); } });
+  render();
+}

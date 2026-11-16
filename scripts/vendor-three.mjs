@@ -1,0 +1,24 @@
+// Copies the Three.js files the app imports into vendor/ so the deployed site
+// has no runtime CDN dependency. Run after bumping the `three` devDependency.
+import { cpSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+const src = 'node_modules/three';
+const dst = 'vendor/three';
+const files = [
+  'build/three.module.js',
+  'build/three.core.js',
+  'examples/jsm/loaders/GLTFLoader.js',
+  'examples/jsm/controls/OrbitControls.js',
+  'examples/jsm/utils/SkeletonUtils.js',
+  'examples/jsm/utils/BufferGeometryUtils.js',
+  'examples/jsm/libs/meshopt_decoder.module.js',
+  'LICENSE',
+];
+rmSync(dst, { recursive: true, force: true });
+for (const f of files) {
+  mkdirSync(dirname(join(dst, f)), { recursive: true });
+  cpSync(join(src, f), join(dst, f));
+}
+const { version } = JSON.parse(readFileSync(join(src, 'package.json'), 'utf8'));
+console.log(`vendored three@${version} (${files.length} files)`);
