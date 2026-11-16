@@ -196,6 +196,10 @@ function recompile() {
     if (!app.actor(id)) { v.dispose(stage.scene); app.views.delete(id); app.rt.delete(id); }
   }
   for (const a of app.scene.actors) {
+    const r = runtime(a.id);
+    // a speed/emotion edit keeps the current base frame instead of rescaling the elapsed time
+    if (r.rate !== undefined && r.rate !== baseRate(a)) r.offset = r.clock - baseClockAt(a, app.time);
+    r.rate = baseRate(a);
     let v = app.views.get(a.id);
     const color = colorOf(app.scene, a.id);
     if (v && v.color.getHexString() !== new THREE.Color(color).getHexString()) { v.dispose(stage.scene); app.views.delete(a.id); v = null; }

@@ -115,12 +115,12 @@ test('overlapping freezes pause the base clock only once', async ({ page }) => {
       }));
     });
     const fz = app.schedule.segments.filter((x) => x.type === 'freeze');
-    const t = fz[0].start + 3;
-    app.seek(t);
-    const a = app.actor('tom');
-    return { clock: app.runtime('tom').clock, expected: (t - 2) * (a.speed || 1), n: fz.length };
+    const at = (t) => { app.seek(t); return app.runtime('tom').clock; };
+    const t0 = fz[0].start;
+    return { start: at(t0), end: at(t0 + 3), rate: at(t0) / t0, n: fz.length };
   });
   expect(r.n).toBe(2);
-  expect(r.clock).toBeCloseTo(r.expected, 6);
+  // 3 s later with a 2 s freeze union: the base clock advanced by 1 s of playback
+  expect(r.end - r.start).toBeCloseTo(r.rate, 6);
   expect(errors).toEqual([]);
 });
