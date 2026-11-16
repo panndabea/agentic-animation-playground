@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agentic Animation Playground</title>
+  <meta name="description" content="Browse real Quaternius animations on a 3D mannequin and direct up to five actors with semantic cues, reaction rules and an optional Nebius AI Director.">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="importmap">
+    { "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
+    } }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">◆</span> Agentic Animation Playground</div>
+    <nav class="top-actions" aria-label="Scene">
+      <label class="field-inline">Demo
+        <select id="demo-select" aria-label="Load demo">
+          <option value="">Load demo…</option>
+          <option value="gallery">A · Animation gallery</option>
+          <option value="group">B · Group reaction</option>
+          <option value="director">C · AI Director (3 actors, no rules)</option>
+        </select>
+      </label>
+      <button id="btn-add-actor" type="button" title="Add an actor (max 5)">+ Actor</button>
+      <button id="btn-undo" type="button" title="Undo last scene change (Ctrl+Z)" disabled>Undo</button>
+      <button id="btn-export" type="button">Export</button>
+      <label class="btn" tabindex="0" id="btn-import-label">Import<input id="file-import" type="file" accept="application/json,.json" hidden></label>
+      <button id="btn-reset" type="button" title="Clear saved scene and favourites">Reset</button>
+      <button id="btn-director" type="button" class="accent" aria-expanded="false" aria-controls="director">AI Director</button>
+      <a class="btn ghost" href="https://github.com/panndabea/agentic-animation-playground#readme" target="_blank" rel="noopener">Help</a>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <aside class="panel gallery" aria-label="Animation library">
+      <div class="panel-head">
+        <h2>Animations</h2>
+        <span id="clip-count" class="muted" aria-live="polite">loading…</span>
+      </div>
+      <input id="clip-search" type="search" placeholder="Search clips (e.g. sword, idle, sit)" aria-label="Search animations">
+      <div id="category-chips" class="chips" role="group" aria-label="Category"></div>
+      <ul id="clip-list" class="clip-list" aria-label="Animation clips"></ul>
+      <p class="fineprint">Clips are read from the loaded Quaternius UAL1 + UAL2 Standard GLBs (CC0). Click a clip to play it on the selected actor. ★ to favourite.</p>
+    </aside>
+
+    <section class="stage" aria-label="3D viewport">
+      <div id="viewport" class="viewport"></div>
+      <div id="labels" class="labels" aria-hidden="true"></div>
+      <div class="stage-tools" role="toolbar" aria-label="Viewport">
+        <button id="btn-camera" type="button" title="Reset camera">⟲ Camera</button>
+        <button id="btn-skeleton" type="button" aria-pressed="false">Skeleton</button>
+        <button id="btn-grid" type="button" aria-pressed="true">Grid</button>
+      </div>
+      <div id="loading" class="loading" role="status">Loading mannequin and animation library…</div>
+      <div class="clip-player" role="group" aria-label="Clip player (selected actor)">
+        <button id="cp-play" type="button" aria-label="Pause">❚❚</button>
+        <button id="cp-restart" type="button" aria-label="Restart clip">⏮</button>
+        <div class="cp-name"><span id="cp-clip">—</span> <span id="cp-time" class="muted mono"></span></div>
+        <input id="cp-progress" type="range" min="0" max="1" step="0.001" value="0" aria-label="Clip progress">
+        <label class="field-inline"><input id="cp-loop" type="checkbox" checked> Loop</label>
+        <label class="field-inline">Speed <input id="cp-speed" type="range" min="0.25" max="2" step="0.05" value="1" aria-label="Playback speed"> <output id="cp-speed-out" class="mono">1.00×</output></label>
+      </div>
+    </section>
+
+    <aside class="panel inspector" aria-label="Inspector">
+      <div id="inspector"></div>
+    </aside>
+
+    <aside id="director" class="panel director" aria-label="AI Director" hidden>
+      <div class="panel-head"><h2>AI Director</h2><button id="director-close" type="button" class="ghost" aria-label="Close AI Director">✕</button></div>
+      <div id="director-body"></div>
+    </aside>
+
+    <section class="timeline" aria-label="Timeline">
+      <div class="tl-controls" role="toolbar" aria-label="Timeline playback">
+        <button id="tl-play" type="button" aria-label="Play scene (Space)">▶</button>
+        <button id="tl-stop" type="button" aria-label="Stop and return to start">■</button>
+        <span id="tl-time" class="mono">0.00 s</span>
+        <label class="field-inline"><input id="tl-loop" type="checkbox"> Loop scene</label>
+        <button id="tl-add-action" type="button" title="Add the selected actor's current clip as a timed action at the playhead">+ Action at playhead</button>
+        <span class="tl-legend muted"><span class="lg src"></span>action <span class="lg rx"></span>reaction (derived) ◆ marker</span>
+        <span id="tl-warnings" class="warn" role="status"></span>
+      </div>
+      <div id="tl-body" class="tl-body">
+        <div id="tl-ruler" class="tl-ruler" aria-label="Seek"></div>
+        <div id="tl-tracks" class="tl-tracks"></div>
+        <svg id="tl-links" class="tl-links" aria-hidden="true"></svg>
+        <div id="tl-playhead" class="tl-playhead" aria-hidden="true"></div>
+      </div>
+      <ol id="cue-log" class="cue-log" aria-label="Cue log" aria-live="polite"></ol>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

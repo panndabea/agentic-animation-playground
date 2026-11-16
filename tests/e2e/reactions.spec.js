@@ -1,0 +1,78 @@
+import { test, expect } from '@playwright/test';
+import { openApp, snapshot } from './helpers.js';
+
+test('Demo B: one marker, two different reactions that follow the source', async ({ page }) => {
+  const errors = await openApp(page, { demo: 'group' });
+  const info = await page.evaluate(() => {
+    const s = window.__app.schedule;
+    const impact = s.events.find((e) => e.kind === 'marker' && e.actorId === 'lena');
+    const rx = s.segments.filter((x) => x.kind === 'reaction');
+    return { impact: impact.time, rx: rx.map((x) => ({ id: x.id, actor: x.actorId, type: x.type, clip: x.clip, start: x.start, cause: x.cause })) };
+  });
+  const tomBody = info.rx.find((r) => r.actor === 'tom' && r.type === 'playAnimation');
+  const maraBody = info.rx.find((r) => r.actor === 'mara' && r.type === 'playAnimation');
+  expect(tomBody.clip).not.toBe(maraBody.clip); // two different reactions
+  expect(tomBody.start).toBeCloseTo(info.impact, 3);
+  await expect(page.locator('#tl-links path')).not.toHaveCount(0);
+
+  // Move the source action by +1 s: every reaction moves with it.
+  await page.evaluate(() => window.__app.edit((s) => { s.actions.find((a) => a.id === 'lena_strike').start += 1; }));
+  const moved = await page.evaluate(() => window.__app.schedule.segments.filter((x) => x.kind === 'reaction').map((x) => ({ id: x.id, start: x.start })));
+  for (const r of info.rx) expect(moved.find((m) => m.id === r.id).start).toBeCloseTo(r.start + 1, 3);
+
+  // Retime the marker: reactions follow the marker, not a hard-coded time.
+  await page.evaluate(() => window.__app.edit((s) => { s.actions.find((a) => a.id === 'lena_strike').speed = 0.5; }));
+  const slow = await page.evaluate(() => ({
+    impact: window.__app.schedule.events.find((e) => e.kind === 'marker' && e.actorId === 'lena').time,
+    tom: window.__app.schedule.segments.find((x) => x.kind === 'reaction' && x.actorId === 'tom' && x.type === 'playAnimation').start,
+  }));
+  expect(slow.tom).toBeCloseTo(slow.impact, 3);
+  expect(errors).toEqual([]);
+});
+
+test('seeking directly reconstructs the same state as playing through', async ({ page }) => {
+  const errors = await openApp(page, { demo: 'group' });
+  const target = await page.evaluate(() => {
+    const s = window.__app.schedule;
+    const rx = s.segments.find((x) => x.kind === 'reaction' && x.actorId === 'tom' && x.type === 'playAnimation');
+    return Math.round((rx.start + 0.3) * 100) / 100;
+  });
+  // play through until just past target, then pause and seek exactly to target
+  await page.evaluate(() => { window.__app.seek(0); window.__app.play(); });
+  await page.waitForFunction((t) => window.__app.time >= t, target, { timeout: 30_000 });
+  await page.evaluate((t) => { window.__app.pause(); window.__app.seek(t); }, target);
+  const viaPlay = await snapshot(page);
+  // scrub somewhere far away, then jump straight back
+  await page.evaluate(() => window.__app.seek(9));
+  await page.evaluate(() => window.__app.seek(0.1));
+  await page.evaluate((t) => window.__app.seek(t), target);
+  const viaSeek = await snapshot(page);
+  expect(viaSeek).toEqual(viaPlay);
+  expect(viaSeek.tom.segment).toMatch(/^rx:/);
+  expect(viaSeek.mara.lookAt).toBe('lena');
+
+  // the ruler is a real scrubber
+  const ruler = page.locator('#tl-ruler');
+  const box = await ruler.boundingBox();
+  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height / 2);
+  expect(await page.evaluate(() => window.__app.time)).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('manual rule via inspector creates a derived reaction', async ({ page }) => {
+  const errors = await openApp(page, { demo: 'director' });
+  expect(await page.evaluate(() => window.__app.scene.rules.length)).toBe(0);
+  await page.locator('.actor-tab', { hasText: 'Tom' }).click();
+  await page.locator('details.add summary').click();
+  await page.selectOption('#nr-src', 'lena_strike');
+  await page.selectOption('#nr-ev', 'impact');
+  await page.selectOption('#nr-type', 'playAnimation');
+  await page.selectOption('#nr-anim', 'Hit_Knockback');
+  await page.getByRole('button', { name: 'Add rule' }).click();
+  await expect(page.locator('.seg.reaction')).toHaveCount(1);
+  const rule = await page.evaluate(() => window.__app.scene.rules[0]);
+  expect(rule).toMatchObject({ targetActorId: 'tom', source: 'manual', reaction: { type: 'playAnimation', animation: 'Hit_Knockback' } });
+  await page.click('#btn-undo');
+  expect(await page.evaluate(() => window.__app.scene.rules.length)).toBe(0);
+  expect(errors).toEqual([]);
+});

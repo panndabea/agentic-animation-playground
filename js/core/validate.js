@@ -117,7 +117,7 @@ export function validateDirection(direction, ctx) {
 
   for (const [i, e] of arr(direction.emotions, 'emotions', errors).entries()) {
     if (!isObj(e) || !actorIds.has(e.actorId)) { errors.push(`emotions[${i}]: actor "${e?.actorId}" does not exist.`); continue; }
-    if (!EMOTION_IDS.includes(e.emotion)) { errors.push(`emotions[${i}]: emotion must be one of ${EMOTION_IDS.join(', ')}.`); continue; }
+    if (!EMOTION_IDS.includes(e.emotion)) { warnings.push(`Ignored emotion "${String(e.emotion).slice(0, 40)}" for ${e.actorId}: supported tags are ${EMOTION_IDS.join(', ')}.`); continue; }
     next.actors.find((a) => a.id === e.actorId).emotion = e.emotion;
     changes.push({ kind: 'emotion', id: e.actorId, text: `Set ${e.actorId} emotion tag to ${e.emotion}` });
   }
@@ -197,11 +197,47 @@ export function validateScene(data, clipDuration) {
       speed: Number(a.speed) || 1, loop: a.loop !== false,
       position: a.position || [0, 0, 0], rotation: Array.isArray(a.rotation) ? a.rotation.map(Number) : [0, 0, 0],
     })),
-    actions: (data.actions || []).map((x) => pick(x, ['id', 'actorId', 'clip', 'start', 'speed', 'repeats', 'markers'])),
-    rules: (data.rules || []).map((x) => pick(x, ['id', 'trigger', 'targetActorId', 'reaction', 'delayMs', 'source', 'enabled'])),
+    actions: [],
+    rules: [],
   };
+  const warnings = [];
+  const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+  for (const a of scene.actors) {
+    if (!clipDuration(a.currentAnimation)) { warnings.push(`${a.id}: unknown animation "${String(a.currentAnimation).slice(0, 40)}" replaced by Idle_Loop.`); a.currentAnimation = 'Idle_Loop'; }
+    a.speed = num(a.speed, 0.25, 2, 1);
+    a.position = a.position.map((v) => num(v, -8, 8, 0));
+  }
+  const actionIds = new Set();
+  for (const [i, x] of (data.actions || []).entries()) {
+    const at = `actions[${i}]`;
+    if (!isObj(x) || !validId(x.id) || actionIds.has(x.id)) { warnings.push(`${at}: invalid or duplicate id, dropped.`); continue; }
+    if (!ids.has(x.actorId)) { warnings.push(`${at} (${x.id}): unknown actor, dropped.`); continue; }
+    if (!clipDuration(x.clip)) { warnings.push(`${at} (${x.id}): unknown clip "${String(x.clip).slice(0, 40)}", dropped.`); continue; }
+    actionIds.add(x.id);
+    const markers = (Array.isArray(x.markers) ? x.markers : [])
+      .filter((m) => isObj(m) && validId(m.id) && !['start', 'complete'].includes(m.id) && typeof m.normalizedTime === 'number' && m.normalizedTime >= 0 && m.normalizedTime <= 1)
+      .map((m) => ({ id: m.id, label: String(m.label || m.id).slice(0, 40), normalizedTime: m.normalizedTime }));
+    scene.actions.push({ id: x.id, actorId: x.actorId, clip: x.clip, start: num(x.start, 0, LIMITS.start[1], 0), speed: num(x.speed, 0.25, 2, 1), repeats: Math.round(num(x.repeats, 1, 20, 1)), markers });
+  }
+  const ruleIds = new Set();
+  for (const [i, r] of (data.rules || []).entries()) {
+    const at = `rules[${i}]`;
+    const rx = r?.reaction;
+    const okReaction = isObj(rx) && REACTION_TYPES.includes(rx.type)
+      && (rx.type !== 'playAnimation' || clipDuration(rx.animation))
+      && (rx.type !== 'lookAt' || ids.has(rx.targetActorId));
+    if (!isObj(r) || !validId(r.id) || ruleIds.has(r.id) || !isObj(r.trigger) || !ids.has(r.trigger.actorId) || !ids.has(r.targetActorId) || !okReaction) {
+      warnings.push(`${at}${r?.id ? ` (${String(r.id).slice(0, 40)})` : ''}: invalid rule, dropped.`); continue;
+    }
+    ruleIds.add(r.id);
+    scene.rules.push({
+      id: r.id, trigger: pick(r.trigger, ['actorId', 'actionId', 'event']), targetActorId: r.targetActorId,
+      reaction: pick(rx, ['type', 'animation', 'speed', 'targetActorId', 'durationMs']),
+      delayMs: num(r.delayMs, 0, 10000, 0), source: ['ai', 'json', 'demo', 'manual'].includes(r.source) ? r.source : 'manual', enabled: r.enabled !== false,
+    });
+  }
   const schedule = compileSchedule(scene, clipDuration);
-  return { ok: true, errors: [], warnings: schedule.warnings, scene };
+  return { ok: true, errors: [], warnings: [...warnings, ...schedule.warnings], scene };
 }
 
 function sameTrigger(a, b) {

@@ -34,10 +34,17 @@ export function buildMessages(scene, clips, clipMarkers, instruction) {
     '- Only reference actor ids, action ids, marker ids and clip names that exist in the scene context. Clip names are case-sensitive.',
     `- Supported reaction types: ${REACTION_TYPES.join(', ')}. Supported events: start, complete, or a marker id of the trigger action.`,
     '- Reactions to an event must be rules (never hard-coded start times), so they follow the source action when it moves.',
+    '- Do NOT add timed actions for actors who only react. Every reaction is a rule; only add an action when the direction asks for a new initiating performance.',
+    '- "Then"/"afterwards" chains: trigger the next rule on the previous reaction, i.e. trigger.actionId = "rx:<previous rule id>" with event "complete" (give the previous rule an explicit id).',
+    '- lookAt is a head/chest overlay that runs together with the body clip; to make an actor look at someone AND gesture, add two rules on the same trigger.',
     '- If a reaction should be triggered by a moment inside an action that has no suitable marker, add/update that action with a marker; normalizedTime is 0..1 of the action.',
     '- Do not invent animations. If no clip fits (e.g. no "startle" clip exists), pick the closest existing clip and explain the substitution in "notes", or omit it and explain.',
     '- Emotion tags are labels mapped to procedural body-language presets; they do not create new motions.',
     '- Keep ids short snake_case. start is in seconds (0-120), speed 0.25-2, delayMs 0-10000.',
+    '',
+    'Example: "When A punches, B flinches and then looks at A" with action a_punch (marker impact) becomes rules',
+    '[{"id":"b_flinch","trigger":{"actorId":"a","actionId":"a_punch","event":"impact"},"targetActorId":"b","reaction":{"type":"playAnimation","animation":"Hit_Chest"}},',
+    ' {"id":"b_stare","trigger":{"actorId":"b","actionId":"rx:b_flinch","event":"complete"},"targetActorId":"b","reaction":{"type":"lookAt","targetActorId":"a","durationMs":2500}}]',
     '',
     'Schema:',
     DIRECTION_SCHEMA,
@@ -49,6 +56,6 @@ export function buildMessages(scene, clips, clipMarkers, instruction) {
   };
   return [
     { role: 'system', content: system },
-    { role: 'user', content: `Scene context:\n${JSON.stringify(context)}\n\nDirection:\n${instruction}` },
+    { role: 'user', content: `Scene context:\n${JSON.stringify(context)}\n\nDirection:\n${instruction}\n\nReminder: actors who react get rules, not new actions. Emotion tags must be one of: ${EMOTION_IDS.join(', ')}.` },
   ];
 }

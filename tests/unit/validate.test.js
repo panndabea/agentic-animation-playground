@@ -63,3 +63,29 @@ test('categories come from clip names', () => {
   const clips = [{ name: 'Walk_Loop', category: 'Walking & Running', pack: 'UAL1' }, { name: 'Idle_Loop', category: 'Idle', pack: 'UAL1' }];
   assert.deepEqual(searchClips(clips, { query: 'walk' }).map((c) => c.name), ['Walk_Loop']);
 });
+
+test('scene import drops unknown clips, actors and malformed rules', async () => {
+  const { validateScene } = await import('../../js/core/validate.js');
+  const durations = { Idle_Loop: 2, Punch_Cross: 1, Hit_Chest: 1 };
+  const res = validateScene({
+    format: 'agentic-animation-playground/scene', apiKey: 'sk-secret',
+    actors: [{ id: 'a', name: 'A', currentAnimation: 'Nope' }, { id: 'b', name: 'B', position: [99, 0, 0] }],
+    actions: [
+      { id: 'hit', actorId: 'a', clip: 'Punch_Cross', start: 1, markers: [{ id: 'impact', normalizedTime: 0.3 }, { id: 'start', normalizedTime: 0.1 }] },
+      { id: 'fake', actorId: 'a', clip: 'Moonwalk', start: 0 },
+      { id: 'ghost', actorId: 'zz', clip: 'Idle_Loop', start: 0 },
+    ],
+    rules: [
+      { id: 'ok', trigger: { actorId: 'a', actionId: 'hit', event: 'impact' }, targetActorId: 'b', reaction: { type: 'playAnimation', animation: 'Hit_Chest' } },
+      { id: 'evil', trigger: { actorId: 'a', actionId: 'hit', event: 'impact' }, targetActorId: 'b', reaction: { type: 'eval', code: 'alert(1)' } },
+    ],
+  }, (n) => durations[n]);
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.scene.actions.map((a) => a.id), ['hit']);
+  assert.deepEqual(res.scene.actions[0].markers.map((m) => m.id), ['impact']);
+  assert.deepEqual(res.scene.rules.map((r) => r.id), ['ok']);
+  assert.equal(res.scene.actors[0].currentAnimation, 'Idle_Loop');
+  assert.equal(res.scene.actors[1].position[0], 8);
+  assert.ok(!JSON.stringify(res.scene).includes('sk-secret'));
+  assert.ok(res.warnings.length >= 4);
+});

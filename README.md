@@ -1,2 +1,146 @@
-# agentic-animation-playground
-Browser-based 3D animation playground: Quaternius UAL clips, multi-actor cue/reaction timeline, Nebius AI Director (Three.js, GitHub Pages)
+# Agentic Animation Playground
+
+A static, browser-only 3D playground for **looking at real humanoid animations**
+and **directing up to five actors** that react to each other through semantic
+cues — deterministically, so every scrub of the timeline shows the same scene.
+An optional AI Director (Nebius Token Factory) turns natural language into the
+same structured rules you can also build by hand.
+
+**Live:** https://panndabea.github.io/agentic-animation-playground/
+
+![Demo B — Lena's punch impact triggers Tom's flinch and Mara's look](docs/screenshot.png)
+
+- Three.js r187, vanilla ES modules, no build step, no backend.
+- Animations are the free CC0 [Quaternius Universal Animation Library](https://quaternius.itch.io/universal-animation-library) 1 + [2](https://quaternius.itch.io/universal-animation-library-2) (Standard editions): **84 real clips** + T-pose, read from the GLBs at runtime.
+- Design direction "Stage & Cue Sheet": 3D rehearsal stage in the middle, an editable cue sheet (timeline) below, visible cause → effect links from markers to reactions.
+
+## Using it
+
+| Area | What you can do |
+|---|---|
+| **Animations** (left) | Search, filter by category, ★ favourite. Click a clip to play it on the selected actor; `+` adds it as a timed action at the playhead. Play/pause, restart, loop, speed 0.25–2×, progress scrubbing in the bar under the viewport. |
+| **Viewport** | Orbit (drag), zoom (wheel), pan (right-drag). Click an actor to select it, drag it to move it. Camera reset, skeleton and grid toggles. |
+| **Inspector** (right) | Name, model (male/female mannequin), base animation, emotion tag, personality, position/facing; live semantic state; reactions of / triggered by the actor (with provenance badge: demo, manual, AI, pasted JSON); add/enable/disable/delete rules; edit the selected action (clip, start, speed, repeats, markers). |
+| **Timeline** (bottom) | One track per actor. Solid = timed actions, hatched = **derived** reactions, ◆ = semantic markers. Drag an action or a marker — every dependent reaction follows. Click the ruler to seek. The cue log lists events in order. |
+| **AI Director** (top right) | See below. |
+| **Top bar** | Demos A/B/C, add actor (max 5), undo (Ctrl+Z), export/import JSON, reset. Space = play/pause. |
+
+### Demos
+
+- **A · Animation gallery** — one actor, every clip, no key needed.
+- **B · Group reaction** — Lena throws `Punch_Cross`; at its measured `impact` marker Tom plays `Hit_Knockback` and then looks at Lena, while Mara turns her head to Lena and plays `Idle_No_Loop` (a head shake). Move Lena's action or its marker and both reactions move with it.
+- **C · AI Director** — the same three actors and marked punch, no rules: describe the reactions in words.
+
+## How it works
+
+```
+Scene JSON (actors, actions with markers, rules)
+        │ compileSchedule()                     js/core/schedule.js
+        ▼
+Schedule: segments (source + derived reactions) and a sorted event list
+        │ actorStateAt(t)   eventsBetween(t0,t1)
+        ▼
+Per-actor AnimationMixer, evaluated explicitly for time t   js/engine/actor.js
+```
+
+- **Events:** `start`, `complete` and named markers (`animation.start`,
+  `animation.complete`, `animation.marker`) of an action — or of another
+  reaction (`rx:<ruleId>`), so chains like "flinch, *then* stare" work.
+- **Reactions:** `playAnimation`, `lookAt` (head/chest overlay that runs on top
+  of the body clip), `freeze`; optional delay.
+- **Determinism:** the playback clock is only a cursor. Poses are always
+  computed from the compiled schedule for time *t*, never from mixer
+  callbacks, so seeking straight to 2.3 s gives exactly the state you get by
+  playing up to 2.3 s. Rule cycles are detected and reported.
+- **Independent actors:** each actor is a `SkeletonUtils.clone` with its own
+  skeleton and `AnimationMixer`; clips are shared, pose data is not.
+- **Emotion tags** (neutral, happy, angry, nervous, sad, curious, confident)
+  are labels mapped to a transparent procedural preset (base-speed factor plus
+  head/chest posture). They are not emotion recognition and add no new motions.
+- **Markers** in `data/clip-markers.json` were measured from the clip data
+  (`node scripts/calibrate-markers.mjs`, time of maximum
+  hand-to-chest distance), e.g. `Punch_Cross` impact at 0.283. Any action can
+  get extra markers in the Inspector.
+
+## AI Director (optional)
+
+1. Open **AI Director**, paste a [Nebius Token Factory](https://tokenfactory.nebius.com/) API key, *Save key*.
+2. *Load models* (`GET /v1/models`), pick one or type a model id
+   (default `Qwen/Qwen3-235B-A22B-Instruct-2507`).
+3. Write a direction, *Generate proposal* (`POST /v1/chat/completions`).
+4. The answer is parsed as JSON and **validated** against the real actors,
+   actions, markers, clip names and reaction types. You see a diff-style
+   preview with warnings/errors and the raw response. Nothing changes until you
+   click **Apply & replay**; *Ask model to fix* sends the validation errors
+   back once; *Undo* reverts an applied proposal.
+
+Without a key: *Copy prompt*, run it in any chat model, paste the JSON reply
+into **Manual JSON** — same validation and preview.
+
+**Key handling.** The key is kept in `sessionStorage` (cleared when the tab
+closes) unless you tick *Remember on this device* (`localStorage`). *Forget key*
+removes it from both. It is sent only as a Bearer header to
+`api.tokenfactory.nebius.com` (`credentials: 'omit'`, `referrerPolicy:
+'no-referrer'`), redacted from error messages, never put in URLs, never
+exported, and stripped from imported files. Model output is treated as data
+only; it is never executed. The LLM is never called during playback or
+scrubbing.
+
+## Saving
+
+- **Autosave** of the current scene to `localStorage` (debounced, and on page hide).
+- **Export** writes `scene-<demo>-<date>.json` (format
+  `agentic-animation-playground/scene`, version 1) with actors, positions,
+  animations, actions, start times, markers, rules, emotion tags and metadata —
+  no API key, settings or personal data.
+- **Import** validates the file; unknown clips, actors or malformed rules are
+  dropped with a warning, unknown fields are ignored.
+- **Reset** clears the saved scene, favourites and undo history (a stored API
+  key is kept; use *Forget key*).
+
+## Development
+
+```bash
+npm install
+npm run serve        # http://localhost:8080/  (BASE_PATH=/agentic-animation-playground/ to mimic Pages)
+npm test             # unit tests: schedule compiler, validators, catalogue
+npx playwright install chromium
+npm run test:e2e     # browser tests against the real GLBs
+NEBIUS_API_KEY=... npm run test:e2e   # additionally runs the live Nebius round trip
+```
+
+Re-building the assets (only needed to change them): download the two
+Standard ZIPs from itch.io, unpack them under `~/work/ual/dl/std` and
+`~/work/ual/dl/std2`, then `npm run build:assets` and
+`node scripts/calibrate-markers.mjs`. `npm run vendor` refreshes `vendor/three`
+from `node_modules/three`.
+
+### Deployment
+
+`.github/workflows/pages.yml` runs unit + e2e tests on every push/PR and
+deploys the static files to GitHub Pages from `main`. In the repository
+settings, *Pages → Source* must be **GitHub Actions**. All paths are relative,
+so the site works under `/agentic-animation-playground/`. Target browsers:
+current Chrome and Edge (WebGL2).
+
+## Known limitations
+
+- **84 instead of ≥100 clips.** The free Standard editions contain 43 clips
+  each (one duplicate T-pose). The "120+" advertised by Quaternius refer to the
+  paid Pro editions, which are not used. Root-motion (`_RM`) variants are not
+  included; clips play in place.
+- Only `impact`, `release` and `grab` markers are pre-measured (6 clips);
+  everything else gets `start`/`complete` and markers you add by hand.
+- No clip exists for some intentions (e.g. a pure head shake or a startle);
+  the AI Director must substitute the closest existing clip and says so in
+  its notes.
+- Look-at is a procedural head/chest rotation, not full-body IK; no foot
+  locking, no collision between actors.
+- Up to five actors; transitions use 0.25 s cross-fades.
+- LLM quality varies by model; proposals that fail validation are never
+  applied.
+
+## Licenses
+
+Code: [MIT](LICENSE). Animations and mannequins: CC0 by Quaternius. three.js:
+MIT. Details in [ASSET_CREDITS.md](ASSET_CREDITS.md).
