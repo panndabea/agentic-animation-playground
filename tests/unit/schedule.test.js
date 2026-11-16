@@ -1,0 +1,78 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { compileSchedule, actorStateAt, dependentsOf, eventsBetween } from '../../js/core/schedule.js';
+
+const DUR = { Punch_Cross: 1.0, Hit_Chest: 0.33, Idle_Loop: 2.5, Interact: 2.0 };
+const clipDuration = (c) => DUR[c];
+
+function scene(start = 1, speed = 1) {
+  return {
+    actors: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+    actions: [{ id: 'slam', actorId: 'a', clip: 'Punch_Cross', start, speed, markers: [{ id: 'impact', normalizedTime: 0.5 }] }],
+    rules: [
+      { id: 'r1', trigger: { actorId: 'a', actionId: 'slam', event: 'impact' }, targetActorId: 'b', reaction: { type: 'playAnimation', animation: 'Hit_Chest' } },
+      { id: 'r2', trigger: { actorId: 'a', actionId: 'slam', event: 'impact' }, targetActorId: 'c', reaction: { type: 'lookAt', targetActorId: 'a', durationMs: 2000 }, delayMs: 100 },
+    ],
+  };
+}
+
+test('one marker triggers two different reactions', () => {
+  const s = compileSchedule(scene(), clipDuration);
+  const deps = dependentsOf(s, 'slam@impact');
+  assert.deepEqual(deps.map((d) => [d.actorId, d.type]).sort(), [['b', 'playAnimation'], ['c', 'lookAt']]);
+  assert.equal(s.segById.get('rx:r1').start, 1.5);
+  assert.equal(s.segById.get('rx:r2').start, 1.6);
+});
+
+test('moving or retiming the source action moves dependent reactions', () => {
+  const moved = compileSchedule(scene(3), clipDuration);
+  assert.equal(moved.segById.get('rx:r1').start, 3.5);
+  const slower = compileSchedule(scene(1, 0.5), clipDuration);
+  assert.equal(slower.segById.get('rx:r1').start, 2.0);
+  assert.ok(Math.abs(slower.segById.get('rx:r2').start - 2.1) < 1e-9);
+});
+
+test('seeking reconstructs the same state as forward playback', () => {
+  const s = compileSchedule(scene(), clipDuration);
+  const seekState = actorStateAt(s, 'b', 1.7);
+  let fwd;
+  for (let t = 0; t <= 1.7 + 1e-9; t += 1 / 60) fwd = actorStateAt(s, 'b', Math.min(t, 1.7));
+  fwd = actorStateAt(s, 'b', 1.7);
+  assert.deepEqual(seekState, fwd);
+  assert.equal(seekState.clip, 'Hit_Chest');
+  assert.ok(Math.abs(seekState.localTime - 0.2) < 1e-9);
+  assert.equal(actorStateAt(s, 'b', 1.4).clip, null);
+  assert.equal(actorStateAt(s, 'c', 2).lookAt.targetActorId, 'a');
+  assert.equal(actorStateAt(s, 'c', 4).lookAt, null);
+});
+
+test('chained reactions and cycle detection', () => {
+  const sc = scene();
+  sc.rules.push({ id: 'r3', trigger: { actorId: 'b', actionId: 'rx:r1', event: 'complete' }, targetActorId: 'c', reaction: { type: 'freeze', durationMs: 500 } });
+  const s = compileSchedule(sc, clipDuration);
+  assert.ok(Math.abs(s.segById.get('rx:r3').start - 1.83) < 1e-9);
+  sc.rules.push(
+    { id: 'x1', trigger: { actorId: 'b', actionId: 'rx:x2', event: 'start' }, targetActorId: 'c', reaction: { type: 'freeze' } },
+    { id: 'x2', trigger: { actorId: 'c', actionId: 'rx:x1', event: 'start' }, targetActorId: 'b', reaction: { type: 'freeze' } },
+  );
+  const s2 = compileSchedule(sc, clipDuration);
+  assert.ok(s2.warnings.some((w) => w.includes('x1') && w.includes('cyclic')));
+});
+
+test('freeze holds the pose the actor had when the freeze started', () => {
+  const sc = scene();
+  sc.actions.push({ id: 'work', actorId: 'c', clip: 'Interact', start: 0 });
+  sc.rules = [{ id: 'f', trigger: { actorId: 'a', actionId: 'slam', event: 'impact' }, targetActorId: 'c', reaction: { type: 'freeze', durationMs: 1000 } }];
+  const s = compileSchedule(sc, clipDuration);
+  const a = actorStateAt(s, 'c', 1.6);
+  const b = actorStateAt(s, 'c', 2.4);
+  assert.equal(a.frozenBy, 'rx:f');
+  assert.equal(a.localTime, 1.5);
+  assert.equal(b.localTime, 1.5);
+  assert.equal(actorStateAt(s, 'c', 1.4).localTime, 1.4);
+});
+
+test('forward notifications come from the compiled event list', () => {
+  const s = compileSchedule(scene(), clipDuration);
+  assert.deepEqual(eventsBetween(s, 1.4, 1.55).map((e) => e.id), ['slam@impact', 'rx:r1@start']);
+});

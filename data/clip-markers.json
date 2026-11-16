@@ -1,0 +1,50 @@
+{
+  "PickUp_Table": [
+    {
+      "id": "grab",
+      "label": "Grab",
+      "normalizedTime": 0.51,
+      "basis": "max hand_r–spine_03 distance (0.489 m), measured by scripts/calibrate-markers.mjs"
+    }
+  ],
+  "Punch_Cross": [
+    {
+      "id": "impact",
+      "label": "Impact",
+      "normalizedTime": 0.283,
+      "basis": "max hand_r–spine_03 distance (0.703 m), measured by scripts/calibrate-markers.mjs"
+    }
+  ],
+  "Punch_Jab": [
+    {
+      "id": "impact",
+      "label": "Impact",
+      "normalizedTime": 0.238,
+      "basis": "max hand_l–spine_03 distance (0.778 m), measured by scripts/calibrate-markers.mjs"
+    }
+  ],
+  "Sword_Attack": [
+    {
+      "id": "impact",
+      "label": "Impact",
+      "normalizedTime": 0.283,
+      "basis": "max hand_r–spine_03 distance (0.751 m), measured by scripts/calibrate-markers.mjs"
+    }
+  ],
+  "Melee_Hook": [
+    {
+      "id": "impact",
+      "label": "Impact",
+      "normalizedTime": 0.561,
+      "basis": "max hand_r–spine_03 distance (0.733 m), measured by scripts/calibrate-markers.mjs"
+    }
+  ],
+  "OverhandThrow": [
+    {
+      "id": "release",
+      "label": "Release",
+      "normalizedTime": 0.273,
+      "basis": "max hand_r–spine_03 distance (0.720 m), measured by scripts/calibrate-markers.mjs"
+    }
+  ]
+}
