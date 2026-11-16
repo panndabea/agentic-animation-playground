@@ -12,6 +12,7 @@ import { initGallery } from './ui/gallery.js';
 import { initInspector } from './ui/inspector.js';
 import { initTimeline } from './ui/timeline.js';
 import { initDirector } from './ui/director.js';
+import { initStudio } from './ui/studio.js';
 import { h } from './ui/dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -300,9 +301,9 @@ function frame(now) {
     const evs = eventsBetween(app.schedule, prev, app.time);
     if (evs.length) app.emit('cues', evs);
   }
-  evaluateAll(dt);
-  updateLabels();
-  stage.render();
+  evaluateAll(dt); // once per frame; every camera view below renders this same state
+  if (app.studio.mode === 'stage') updateLabels();
+  app.studio.render();
   app.emit('frame');
   requestAnimationFrame(frame);
 }
@@ -311,6 +312,7 @@ function setupViewportInput() {
   const canvas = stage.renderer.domElement;
   let drag = null;
   canvas.addEventListener('pointerdown', (ev) => {
+    if (app.studio.pointerDown(ev)) return;
     const id = stage.pick(ev, [...app.views.values()].map((v) => v.model));
     if (!id) return;
     app.select(id);
@@ -418,6 +420,7 @@ async function main() {
   initInspector(app);
   initTimeline(app);
   initDirector(app);
+  app.studio = initStudio(app);
   app.seek(0);
   app.emit('scene');
   document.body.dataset.ready = 'true';

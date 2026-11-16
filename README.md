@@ -23,6 +23,7 @@ same structured rules you can also build by hand.
 | **Inspector** (right) | Name, model (male/female mannequin), base animation, emotion tag, personality, position/facing; live semantic state; reactions of / triggered by the actor (with provenance badge: demo, manual, AI, pasted JSON); add/enable/disable/delete rules; edit the selected action (clip, start, speed, repeats, markers). |
 | **Timeline** (bottom) | One track per actor. Solid = timed actions, hatched = **derived** reactions, ◆ = semantic markers. Drag an action or a marker — every dependent reaction follows. Click the ruler to seek. The cue log lists events in order. |
 | **AI Director** (top right) | See below. |
+| **Camera Studio** (tab, top) | Up to four virtual cameras watching the same scene; see [Camera Studio](#camera-studio). |
 | **Top bar** | Demos A/B/C, add actor (max 5), undo (Ctrl+Z), export/import JSON, reset. Space = play/pause. |
 
 ### Demos
@@ -61,6 +62,50 @@ Per-actor AnimationMixer, evaluated explicitly for time t   js/engine/actor.js
   (`node scripts/calibrate-markers.mjs`, time of maximum
   hand-to-chest distance), e.g. `Punch_Cross` impact at 0.283. Any action can
   get extra markers in the Inspector.
+
+## Camera Studio
+
+Two workspace tabs, **Stage** and **Camera Studio**, share one scene, one
+timeline, one playback clock and one set of rules — switching tabs never resets
+anything.
+
+![Camera Studio — Demo B at t = 1.45 s seen by four synchronized cameras](docs/camera-studio.png)
+
+- **Cameras (max. 4)** live in `scene.cameras` and are exported, imported,
+  autosaved and validated (bad values are clamped or dropped, extras beyond four
+  are ignored). Demo B starts with Master Wide, Medium (Lena), Reaction (Tom)
+  and Close-up (Mara).
+- **Create:** *Create Camera from Current View* copies the Stage orbit camera
+  (position, orientation, lens). Presets *Master Wide*, *Medium Shot*,
+  *Close-up* and *Reaction Shot* place a camera relative to an actor — they are
+  approximate starting points, not composed framing.
+- **Camera inspector** (Inspector → Cameras): name, position, rotation
+  (pitch/yaw/roll), focal length, near/far, enabled; aim at the selected actor,
+  match Stage view, remove. On the Stage, camera gizmos can be shown/hidden;
+  the selected camera shows its frustum, can be moved/rotated with transform
+  handles, and is previewed picture-in-picture.
+- **Lenses:** presets 18 / 24 / 35 / 50 / 85 mm (any 8–300 mm in the inspector)
+  on a fixed 36 × 24 mm full-frame sensor. The field of view is derived, not
+  set: `vFOV = 2·atan(24 / 2f)`, `hFOV = 2·atan(36 / 2f)` (50 mm → 39.6° × 27.0°).
+  Monitors keep the sensor's 3:2 aspect (letterboxed) so the projection matches.
+- **Monitors:** a 2×2 grid with camera number, name, lens and timecode; select,
+  maximize / back to 2×2, change lens, capture a still. *Capture all* saves one
+  PNG per enabled camera, *Contact sheet* one PNG with all four. File names
+  contain the camera and (optionally) the timeline time, e.g.
+  `cam2_medium-lena_t1.50s.png`.
+
+**Rendering architecture.** There is one `WebGLRenderer`, one Three.js scene
+graph and one set of actors. Each frame the actors and semantic events are
+evaluated **once** for time *t*; afterwards every enabled camera is rendered
+into its own scissor/viewport rectangle of the same canvas. Monitors therefore
+cannot drift apart, events cannot fire per camera, and seeking/scrubbing
+updates every view in the same frame. Stage-only helpers (grid, camera gizmos,
+frustum, transform handles, selection rings, skeletons, labels) are hidden
+while monitors and captures are drawn.
+
+**Limits.** No camera paths, dolly/crane, shake, depth of field, video
+recording/encoding, editing or automatic cutting. Four monitors cost roughly
+four scene renders per frame; lower *Quality* in the studio bar on slow GPUs.
 
 ## AI Director (optional)
 
@@ -139,6 +184,9 @@ current Chrome and Edge (WebGL2).
 - Up to five actors; transitions use 0.25 s cross-fades.
 - LLM quality varies by model; proposals that fail validation are never
   applied.
+- AI camera operations are limited to validated `add` (preset or
+  `fromView`), `update` (preset, lens, position, rotation, enabled, name) and
+  `remove`. Shot composition from the language model is best effort.
 
 ## Licenses
 

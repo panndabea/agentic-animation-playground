@@ -10,6 +10,7 @@ const EXAMPLES = [
   'When Lena hits the impact moment, Tom should flinch immediately and then stare at her. Mara should calmly turn her head toward Lena and shake her head half a second later.',
   'Make Tom jump back in fear when Lena strikes, and have Mara give a slow approving nod after Tom recovers.',
   'Lena should strike twice. Tom freezes for a second at each impact, Mara looks at Tom.',
+  'Put camera 1 on a 35 mm lens and replace camera 4 with a reaction shot of Tom.',
 ];
 
 export function initDirector(app) {
@@ -114,7 +115,7 @@ export function initDirector(app) {
   }
 
   function preview(obj, raw, source, extra = {}) {
-    const res = validateDirection(obj, { scene: app.scene, clipDuration: app.clipDuration, clipMarkers: app.clipMarkers, source });
+    const res = validateDirection(obj, { scene: app.scene, clipDuration: app.clipDuration, clipMarkers: app.clipMarkers, source, viewCamera: app.studio?.viewCamera(), heads: app.studio?.heads() });
     proposal = { res, raw, source, obj, ...extra };
     renderPreview();
   }

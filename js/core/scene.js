@@ -1,6 +1,7 @@
 // Scene data model helpers: demos, actor creation, serialization, persistence.
 import { MAX_ACTORS } from './schedule.js';
 import { validateScene } from './validate.js';
+import { presetCamera } from './camera.js';
 
 export const FORMAT = 'agentic-animation-playground/scene';
 export const FORMAT_VERSION = 1;
@@ -30,6 +31,12 @@ function trio(withRules) {
     ],
     rules: [],
   };
+  s.cameras = [
+    presetCamera('master_wide', s, null, { id: 'camera_01' }),
+    presetCamera('medium', s, 'lena', { id: 'camera_02' }),
+    presetCamera('reaction', s, 'tom', { id: 'camera_03' }),
+    presetCamera('close_up', s, 'mara', { id: 'camera_04' }),
+  ];
   if (withRules) {
     s.rules = [
       { id: 'tom_flinch', trigger: { actorId: 'lena', actionId: 'lena_strike', event: 'impact' }, targetActorId: 'tom',
@@ -53,6 +60,7 @@ export function demoScene(name) {
     actors: [actor('a1', 'Actor 1')],
     actions: [],
     rules: [],
+    cameras: [],
   };
 }
 
@@ -103,6 +111,7 @@ export function serialize(scene) {
       ({ id, name, personality, emotion, character, currentAnimation, speed, loop, position, rotation })),
     actions: scene.actions,
     rules: scene.rules,
+    cameras: scene.cameras || [],
   };
 }
 

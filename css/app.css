@@ -148,8 +148,48 @@ details.add .form { margin-top: 6px; }
 .toast.show { opacity: 1; }
 .toast.error { border-color: var(--err); }
 
+/* workspace tabs + camera studio */
+.mode-tabs { display: flex; gap: 2px; background: #0f1318; border: 1px solid var(--line-2); border-radius: var(--radius); padding: 2px; margin-right: auto; }
+.mode-tabs button { border: 0; background: transparent; padding: 3px 12px; }
+.mode-tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.panel-tabs { display: flex; gap: 4px; margin: -2px 0 10px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.panel-tabs button { background: transparent; border-color: transparent; }
+.panel-tabs button[aria-selected="true"] { border-color: var(--line-2); background: var(--panel-2); color: var(--accent); }
+[hidden] { display: none !important; }
+.cam-tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.cam-tab.off { opacity: .55; }
+.chip.lens { font-family: var(--mono); }
+.cam-labels { position: absolute; inset: 0; pointer-events: none; }
+.cam-label { position: absolute; transform: translate(-50%, -100%); pointer-events: auto; font: 600 10px var(--mono); padding: 0 5px; border-radius: 3px; background: #0e1116cc; border-color: #aab6c4; }
+.cam-label.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.cam-label.off { opacity: .5; }
+.pip { position: absolute; top: 8px; left: 8px; width: 252px; border: 1px solid var(--accent); border-radius: var(--radius); overflow: hidden; }
+.pip-head { width: 100%; border: 0; border-radius: 0; background: #151a21; font: 11px var(--mono); justify-content: space-between; padding: 2px 6px; overflow: hidden; }
+.pip-view { height: 168px; }
+body.mode-studio .stage-tools, body.mode-studio .labels, body.mode-studio .cam-labels, body.mode-studio .clip-player, body.mode-studio .pip { display: none; }
+.studio { position: absolute; inset: 0; display: flex; flex-direction: column; background: transparent; }
+.studio-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.st-clock { margin-left: auto; color: var(--accent); }
+.monitors { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 6px; padding: 6px; }
+.monitors.maxed { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.monitors.maxed .mon:not(.max) { display: none; }
+.mon { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: transparent; }
+.mon.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.mon-head { display: flex; align-items: center; gap: 6px; padding: 3px 6px; background: #151a21; border-bottom: 1px solid var(--line); border-radius: var(--radius) var(--radius) 0 0; min-width: 0; }
+.mon-num { font: 600 11px var(--mono); color: var(--accent); }
+.mon-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mon-lens { font: 11px var(--mono); padding: 1px 2px; }
+.mon-head button { padding: 1px 6px; }
+.mon-view { position: relative; flex: 1; min-height: 0; cursor: pointer; }
+.mon-frame { position: absolute; outline: 1px solid #ffffff22; pointer-events: none; }
+.mon-tc { position: absolute; right: 6px; bottom: 4px; font-size: 11px; color: #fff; text-shadow: 0 0 3px #000; }
+.mon-off { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); background: #0e1116; }
+.mon.empty { display: grid; place-items: center; border-style: dashed; background: #0e111699; }
+.mon-add { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+
 @media (max-width: 1100px) {
   .layout { grid-template-columns: 220px minmax(0, 1fr) 290px; }
+  .mode-tabs button { padding: 3px 8px; }
   .tl-legend { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
