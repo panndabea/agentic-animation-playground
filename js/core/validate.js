@@ -2,9 +2,10 @@
 // imported scenes. Nothing from outside is applied before it passes here.
 import { compileSchedule, REACTION_TYPES, MAX_ACTORS, EVENT_START, EVENT_COMPLETE, reactionId } from './schedule.js';
 import { EMOTION_IDS } from './catalog.js';
+import { MAX_CAMERAS, SHOT_PRESETS, FOCAL_RANGE, makeCamera, nextCameraId, presetCamera, validateCameras } from './camera.js';
 
 const ID_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
-const DIRECTION_KEYS = new Set(['summary', 'actions', 'rules', 'emotions', 'removeRules', 'notes']);
+const DIRECTION_KEYS = new Set(['summary', 'actions', 'rules', 'emotions', 'removeRules', 'cameras', 'notes']);
 const LIMITS = { start: [0, 120], speed: [0.25, 2], delayMs: [0, 10000], durationMs: [100, 20000], repeats: [1, 20] };
 
 export function cloneScene(scene) {
@@ -122,6 +123,8 @@ export function validateDirection(direction, ctx) {
     changes.push({ kind: 'emotion', id: e.actorId, text: `Set ${e.actorId} emotion tag to ${e.emotion}` });
   }
 
+  cameraOps(direction.cameras, next, ctx, errors, changes);
+
   if (errors.length) return fail(errors, warnings);
 
   const schedule = compileSchedule(next, clipDuration, clipMarkers);
@@ -133,6 +136,63 @@ export function validateDirection(direction, ctx) {
 
   function fail(errs, warns = []) {
     return { ok: false, errors: errs, warnings: warns, changes, nextScene: null };
+  }
+}
+
+const CAMERA_OPS = ['add', 'update', 'remove'];
+const DEG = Math.PI / 180;
+
+/** Explicit camera operations from a direction: add (preset or current view), update, remove. */
+function cameraOps(list, next, ctx, errors, changes) {
+  next.cameras ||= [];
+  const actorIds = new Set(next.actors.map((a) => a.id));
+  const inRange = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  const vec = (v, lo, hi) => Array.isArray(v) && v.length === 3 && v.every((x) => inRange(x, lo, hi));
+  for (const [i, op] of arr(list, 'cameras', errors).entries()) {
+    const at = `cameras[${i}]`;
+    if (!isObj(op) || !CAMERA_OPS.includes(op.op)) { errors.push(`${at}.op must be one of ${CAMERA_OPS.join(', ')}.`); continue; }
+    if (op.preset !== undefined && !SHOT_PRESETS[op.preset]) { errors.push(`${at}: preset must be one of ${Object.keys(SHOT_PRESETS).join(', ')}.`); continue; }
+    if (op.preset && op.preset !== 'master_wide' && !actorIds.has(op.actorId)) { errors.push(`${at}: preset "${op.preset}" needs an existing actorId.`); continue; }
+    if (op.focalLengthMm !== undefined && !inRange(op.focalLengthMm, ...FOCAL_RANGE)) { errors.push(`${at}.focalLengthMm must be between ${FOCAL_RANGE[0]} and ${FOCAL_RANGE[1]}.`); continue; }
+    if (op.position !== undefined && !vec(op.position, -50, 50)) { errors.push(`${at}.position must be [x, y, z] in metres (-50..50).`); continue; }
+    if (op.rotationDeg !== undefined && !vec(op.rotationDeg, -360, 360)) { errors.push(`${at}.rotationDeg must be [pitch, yaw, roll] in degrees.`); continue; }
+    if (op.enabled !== undefined && typeof op.enabled !== 'boolean') { errors.push(`${at}.enabled must be true or false.`); continue; }
+    const shot = op.preset ? presetCamera(op.preset, next, op.actorId, { heads: ctx.heads }) : null;
+    const patch = (c) => {
+      if (shot) Object.assign(c, { position: shot.position, rotation: shot.rotation, focalLengthMm: shot.focalLengthMm });
+      if (op.name !== undefined) c.name = String(op.name).slice(0, 40) || c.name;
+      if (op.focalLengthMm !== undefined) c.focalLengthMm = op.focalLengthMm;
+      if (op.position) c.position = [...op.position];
+      if (op.rotationDeg) c.rotation = op.rotationDeg.map((d) => d * DEG);
+      if (op.enabled !== undefined) c.enabled = op.enabled;
+    };
+    if (op.op === 'add') {
+      if (next.cameras.length >= MAX_CAMERAS) { errors.push(`${at}: at most ${MAX_CAMERAS} cameras.`); continue; }
+      if (op.id !== undefined && (!validId(op.id) || next.cameras.some((c) => c.id === op.id))) { errors.push(`${at}: camera id "${op.id}" is invalid or already used.`); continue; }
+      let cam;
+      if (shot) cam = { ...shot };
+      else if (op.fromView) {
+        if (!ctx.viewCamera) { errors.push(`${at}: the current Stage view is not available.`); continue; }
+        cam = makeCamera({ ...ctx.viewCamera, name: 'Stage view' });
+      } else if (op.position) cam = makeCamera({ name: 'Camera' });
+      else { errors.push(`${at}: add needs a preset, fromView: true, or a position.`); continue; }
+      cam.id = op.id || nextCameraId(next.cameras);
+      patch(cam);
+      next.cameras.push(cam);
+      changes.push({ kind: 'camera.add', id: cam.id, text: `Add camera ${cam.id} "${cam.name}" (${Math.round(cam.focalLengthMm)} mm${op.preset ? `, approximate ${SHOT_PRESETS[op.preset].name}` : op.fromView ? ', from the Stage view' : ''})` });
+    } else {
+      const cam = next.cameras.find((c) => c.id === op.id);
+      if (!cam) { errors.push(`${at}: camera "${op.id}" does not exist.`); continue; }
+      if (op.op === 'remove') {
+        next.cameras = next.cameras.filter((c) => c !== cam);
+        changes.push({ kind: 'camera.remove', id: cam.id, text: `Remove camera ${cam.id} "${cam.name}"` });
+      } else {
+        patch(cam);
+        const what = ['name', 'preset', 'focalLengthMm', 'position', 'rotationDeg', 'enabled'].filter((k) => op[k] !== undefined);
+        if (!what.length) { errors.push(`${at}: update changes nothing.`); continue; }
+        changes.push({ kind: 'camera.update', id: cam.id, text: `Update camera ${cam.id}: ${what.map((k) => (k === 'focalLengthMm' ? `${op[k]} mm` : k === 'preset' ? `approximate ${SHOT_PRESETS[op.preset].name}` : k)).join(', ')}` });
+      }
+    }
   }
 }
 
@@ -201,6 +261,7 @@ export function validateScene(data, clipDuration) {
     rules: [],
   };
   const warnings = [];
+  scene.cameras = validateCameras(data.cameras, warnings);
   const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
   for (const a of scene.actors) {
     if (!clipDuration(a.currentAnimation)) { warnings.push(`${a.id}: unknown animation "${String(a.currentAnimation).slice(0, 40)}" replaced by Idle_Loop.`); a.currentAnimation = 'Idle_Loop'; }

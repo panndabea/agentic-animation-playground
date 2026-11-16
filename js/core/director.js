@@ -18,6 +18,11 @@ export const DIRECTION_SCHEMA = `{
                "delayMs": 0 } ],
   "emotions": [ { "actorId": "<actor id>", "emotion": "${EMOTION_IDS.join(' | ')}" } ],
   "removeRules": [ "<rule id>" ],
+  "cameras": [ { "op": "add", "preset": "master_wide | medium | close_up | reaction", "actorId": "<actor id>", "name": "optional", "focalLengthMm": 50 }
+             | { "op": "add", "fromView": true, "name": "optional" }
+             | { "op": "update", "id": "<camera id>", "preset": "...", "actorId": "<actor id>", "focalLengthMm": 85, "name": "...", "enabled": true,
+                 "position": [0, 1.6, 5], "rotationDeg": [0, 0, 0] }
+             | { "op": "remove", "id": "<camera id>" } ],
   "notes": [ "limitations, e.g. a requested motion that does not exist in the library" ]
 }`;
 
@@ -40,6 +45,7 @@ export function buildMessages(scene, clips, clipMarkers, instruction) {
     '- If a reaction should be triggered by a moment inside an action that has no suitable marker, add/update that action with a marker; normalizedTime is 0..1 of the action.',
     '- Do not invent animations. If no clip fits (e.g. no "startle" clip exists), pick the closest existing clip and explain the substitution in "notes", or omit it and explain.',
     '- Emotion tags are labels mapped to procedural body-language presets; they do not create new motions.',
+    '- Cameras are optional: only add a "cameras" list when the direction asks about cameras or shots. At most 4 cameras. Prefer presets (approximate actor-relative framing: master_wide, medium, close_up, reaction) and focal lengths 18, 24, 35, 50 or 85 mm on a 36x24 mm sensor. "fromView": true copies the user\'s current Stage view. Exact shot composition is not guaranteed; say so in "notes" when asked for precise framing.',
     '- Keep ids short snake_case. start is in seconds (0-120), speed 0.25-2, delayMs 0-10000.',
     '',
     'Example: "When A punches, B flinches and then looks at A" with action a_punch (marker impact) becomes rules',
@@ -51,6 +57,7 @@ export function buildMessages(scene, clips, clipMarkers, instruction) {
   ].join('\n');
   const context = {
     actors, actions, rules,
+    cameras: (scene.cameras || []).map((c) => ({ id: c.id, name: c.name, focalLengthMm: c.focalLengthMm, enabled: c.enabled, position: c.position })),
     defaultClipMarkers: Object.fromEntries(Object.entries(clipMarkers).map(([k, v]) => [k, v.map((m) => ({ id: m.id, normalizedTime: m.normalizedTime }))])),
     clipsByCategory: byCat,
   };

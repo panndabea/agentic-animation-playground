@@ -12,6 +12,8 @@ export class Stage {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false; // updated once per frame, shared by every camera view
+    this.quality = 1;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -70,10 +72,10 @@ export class Stage {
     this.raycaster.setFromCamera(this.pointer, this.camera);
   }
 
-  pick(ev, objects) {
+  pick(ev, objects, key = 'actorId') {
     this.setPointer(ev);
     const hit = this.raycaster.intersectObjects(objects, true)[0];
-    return hit?.object?.userData?.actorId || null;
+    return hit?.object?.userData?.[key] || null;
   }
 
   groundPoint(ev) {
@@ -87,8 +89,69 @@ export class Stage {
     return { x: (p.x + 1) / 2 * this.container.clientWidth, y: (1 - p.y) / 2 * this.container.clientHeight, visible: p.z < 1 };
   }
 
-  render() {
-    this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+  /** Pixel-ratio factor for all views (monitor quality setting). */
+  setQuality(q) {
+    this.quality = q;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * q);
+    this.resize();
+  }
+
+  /**
+   * Renders one frame of the shared scene: optionally the orbit view, then each
+   * {camera, x, y, w, h} view (CSS px, top-left origin) into its own scissor rect.
+   * Objects in `hide` (editor gizmos) are hidden for those views only.
+   */
+  render({ main = true, views = [], hide = [] } = {}) {
+    const r = this.renderer;
+    const W = this.container.clientWidth; const H = this.container.clientHeight;
+    r.shadowMap.needsUpdate = true;
+    r.setScissorTest(false);
+    r.setViewport(0, 0, W, H);
+    if (main) {
+      this.controls.update();
+      r.render(this.scene, this.camera);
+    } else {
+      r.setClearColor(0x090b0f);
+      r.clear();
+      r.setClearColor(0x000000);
+    }
+    if (!views.length) return;
+    const vis = hide.map((o) => o.visible);
+    for (const o of hide) o.visible = false;
+    r.setScissorTest(true);
+    r.setClearColor(0x0e1116);
+    for (const v of views) {
+      const y = H - v.y - v.h;
+      r.setViewport(v.x, y, v.w, v.h);
+      r.setScissor(v.x, y, v.w, v.h);
+      r.render(this.scene, v.camera);
+    }
+    r.setClearColor(0x000000);
+    r.setScissorTest(false);
+    r.setViewport(0, 0, W, H);
+    hide.forEach((o, i) => { o.visible = vis[i]; });
+  }
+
+  /** Renders `camera` alone at w×h px into a new 2D canvas (for PNG export). */
+  capture(camera, w, h, hide = []) {
+    const r = this.renderer;
+    const pr = r.getPixelRatio();
+    const vis = hide.map((o) => o.visible);
+    for (const o of hide) o.visible = false;
+    r.setPixelRatio(1);
+    r.setSize(w, h, false);
+    r.setScissorTest(false);
+    r.setViewport(0, 0, w, h);
+    r.shadowMap.needsUpdate = true;
+    r.setClearColor(0x0e1116);
+    r.render(this.scene, camera);
+    const out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    out.getContext('2d').drawImage(r.domElement, 0, 0, w, h);
+    r.setClearColor(0x000000);
+    r.setPixelRatio(pr);
+    this.resize();
+    hide.forEach((o, i) => { o.visible = vis[i]; });
+    return out;
   }
 }

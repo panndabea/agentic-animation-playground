@@ -19,6 +19,10 @@
 <body>
   <header class="topbar">
     <div class="brand"><span class="brand-mark" aria-hidden="true">◆</span> Agentic Animation Playground</div>
+    <div class="mode-tabs" role="tablist" aria-label="Workspace">
+      <button id="tab-stage" type="button" role="tab" aria-selected="true" aria-controls="viewport">Stage</button>
+      <button id="tab-studio" type="button" role="tab" aria-selected="false" aria-controls="studio">Camera Studio</button>
+    </div>
     <nav class="top-actions" aria-label="Scene">
       <label class="field-inline">Demo
         <select id="demo-select" aria-label="Load demo">
@@ -53,8 +57,17 @@
     <section class="stage" aria-label="3D viewport">
       <div id="viewport" class="viewport"></div>
       <div id="labels" class="labels" aria-hidden="true"></div>
+      <div id="cam-labels" class="cam-labels"></div>
+      <div id="pip" class="pip" hidden>
+        <button id="pip-open" type="button" class="pip-head" title="Open in Camera Studio"><span id="pip-label"></span> ⛶</button>
+        <div id="pip-view" class="pip-view"></div>
+      </div>
       <div class="stage-tools" role="toolbar" aria-label="Viewport">
-        <button id="btn-camera" type="button" title="Reset camera">⟲ Camera</button>
+        <button id="btn-cam-add" type="button" title="Create a virtual camera from the current view">+ Camera from view</button>
+        <button id="btn-cam-move" type="button" aria-pressed="false" title="Move the selected camera (drag the gizmo arrows)" disabled>Move</button>
+        <button id="btn-cam-rotate" type="button" aria-pressed="false" title="Rotate the selected camera (drag the gizmo rings)" disabled>Rotate</button>
+        <button id="btn-gizmos" type="button" aria-pressed="true" title="Show or hide camera gizmos">Cameras</button>
+        <button id="btn-camera" type="button" title="Reset the Stage view">⟲ View</button>
         <button id="btn-skeleton" type="button" aria-pressed="false">Skeleton</button>
         <button id="btn-grid" type="button" aria-pressed="true">Grid</button>
       </div>
@@ -67,10 +80,26 @@
         <label class="field-inline"><input id="cp-loop" type="checkbox" checked> Loop</label>
         <label class="field-inline">Speed <input id="cp-speed" type="range" min="0.25" max="2" step="0.05" value="1" aria-label="Playback speed"> <output id="cp-speed-out" class="mono">1.00×</output></label>
       </div>
+      <div id="studio" class="studio" hidden>
+        <div class="studio-bar" role="toolbar" aria-label="Camera Studio">
+          <button id="st-add-view" type="button" title="New camera at the current Stage view">+ From Stage view</button>
+          <button id="st-capture-all" type="button" title="Save one PNG per enabled camera, all at the same instant">Capture all</button>
+          <button id="st-contact" type="button" title="Save a 2×2 contact sheet PNG">Contact sheet</button>
+          <label class="field-inline"><input id="st-time" type="checkbox" checked> time in file name</label>
+          <label class="field-inline">Quality <select id="st-quality" aria-label="Monitor render quality"></select></label>
+          <span id="st-clock" class="mono st-clock"></span>
+        </div>
+        <div id="monitors" class="monitors"></div>
+      </div>
     </section>
 
     <aside class="panel inspector" aria-label="Inspector">
+      <div class="panel-tabs" role="tablist" aria-label="Inspector">
+        <button id="tab-actors" type="button" role="tab" aria-selected="true" aria-controls="inspector">Actors</button>
+        <button id="tab-cameras" type="button" role="tab" aria-selected="false" aria-controls="camera-inspector">Cameras <span id="cam-count" class="muted"></span></button>
+      </div>
       <div id="inspector"></div>
+      <div id="camera-inspector" hidden></div>
     </aside>
 
     <aside id="director" class="panel director" aria-label="AI Director" hidden>
