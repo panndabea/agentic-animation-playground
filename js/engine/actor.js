@@ -56,6 +56,7 @@ export class ActorView {
     });
     this.group.add(this.model);
     this.mixer = new THREE.AnimationMixer(this.model);
+    this._base = null;
     this.bones = {
       head: this.model.getObjectByName('Head'), neck: this.model.getObjectByName('neck_01'),
       chest: this.model.getObjectByName('spine_03'),
@@ -95,7 +96,11 @@ export class ActorView {
       a.setEffectiveWeight(weight);
       a.time = Math.min(Math.max(time, 0), Math.max(0, info.duration - 1e-4));
     }
+    // The mixer skips bones whose sampled value is unchanged (held/frozen poses), so undo the
+    // previous frame's overlay first; otherwise overlay rotations would accumulate.
+    if (this._base) for (const [bone, q] of this._base) bone.quaternion.copy(q);
     this.mixer.update(0);
+    this._base = Object.values(this.bones).filter(Boolean).map((b) => [b, b.quaternion.clone()]);
     this.group.updateMatrixWorld(true);
   }
 
