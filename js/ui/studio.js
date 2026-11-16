@@ -271,6 +271,7 @@ export function initStudio(app) {
       : h('span', { class: 'muted' }, `CAM ${i + 1}`));
   }
 
+  let lastTc = '';
   function renderMonitors() {
     if (mode !== 'studio') return;
     const list = cams();
@@ -278,6 +279,7 @@ export function initStudio(app) {
     const grid = $('monitors');
     grid.classList.toggle('maxed', !!maximized);
     grid.replaceChildren(...Array.from({ length: MAX_CAMERAS }, (_, i) => (list[i] ? monitorCell(list[i], i) : emptyCell(i))));
+    lastTc = ''; // new cells start with empty timecodes
     $('st-capture-all').disabled = !list.some((c) => c.enabled);
     $('st-contact').disabled = !list.some((c) => c.enabled);
   }
@@ -294,7 +296,6 @@ export function initStudio(app) {
     return views;
   }
 
-  let lastTc = '';
   function render() {
     if (mode === 'studio') {
       lastViews = monitorViews();

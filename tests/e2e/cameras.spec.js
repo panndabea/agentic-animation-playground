@@ -96,6 +96,8 @@ test('create from current view, max four, inspector edits and lens maths', async
   await page.click('#btn-cam-move');
   await expect(page.locator('#btn-cam-move')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#pip')).toBeVisible();
+  // the PiP image is drawn on the canvas below, so the panel itself must be see-through
+  expect(await page.locator('#pip').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el.querySelector('.pip-view')).backgroundColor])).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
   await page.click('#btn-gizmos');
   expect(await page.evaluate(() => window.__app.studio.rig.root.visible)).toBe(false);
 });
@@ -113,6 +115,7 @@ test('scrubbing updates every monitor; maximize and back', async ({ page }) => {
   a.forEach((buf, i) => expect(buf.equals(b[i]), `monitor ${i + 1} changed`).toBe(false));
   await page.locator('.mon').nth(2).getByRole('button', { name: /Maximize/ }).click();
   await expect(page.locator('.mon:visible')).toHaveCount(1);
+  await expect(page.locator('.mon:visible .mon-tc')).toHaveText('t 2.40 s'); // paused: rebuilt cells still get the timecode
   await frames(page);
   const v = await page.evaluate(() => window.__app.studio.views());
   expect(v).toHaveLength(1);
