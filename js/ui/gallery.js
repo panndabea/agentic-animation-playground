@@ -57,7 +57,7 @@ export function initGallery(app) {
   const loop = $('cp-loop'); const speed = $('cp-speed'); const speedOut = $('cp-speed-out');
   let scrubbing = false;
   play.onclick = () => { const r = app.runtime(app.selectedId); r.paused = !r.paused; };
-  restart.onclick = () => { const r = app.runtime(app.selectedId); r.clock = 0; r.paused = false; };
+  restart.onclick = () => { app.setBaseClock(app.selectedId, 0); app.runtime(app.selectedId).paused = false; };
   loop.onchange = () => app.edit((s) => { s.actors.find((a) => a.id === app.selectedId).loop = loop.checked; });
   speed.addEventListener('pointerdown', () => app.checkpoint());
   speed.addEventListener('keydown', () => app.checkpoint(), { once: false });
@@ -71,7 +71,7 @@ export function initGallery(app) {
     const a = app.actor(app.selectedId);
     const r = app.runtime(a.id);
     const d = app.clipDuration(a.currentAnimation) || 1;
-    r.clock = Number(prog.value) * Math.max(0, d - 1e-3);
+    app.setBaseClock(a.id, Number(prog.value) * Math.max(0, d - 1e-3));
     r.paused = true;
   };
 

@@ -76,3 +76,30 @@ test('manual rule via inspector creates a derived reaction', async ({ page }) =>
   expect(await page.evaluate(() => window.__app.scene.rules.length)).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test('play-through and direct seek give identical bone poses', async ({ page }) => {
+  const errors = await openApp(page, { demo: 'group' });
+  await page.waitForTimeout(1500); // the paused scene lets the gallery preview run freely
+  await page.evaluate(() => window.__app.play());
+  await page.waitForFunction(() => window.__app.time >= 2.4, null, { timeout: 30_000 });
+  const delta = await page.evaluate(() => new Promise((resolve) => {
+    const app = window.__app;
+    const pose = () => {
+      const out = [];
+      for (const v of app.views.values()) v.model.traverse((o) => { if (o.isBone) out.push(...o.quaternion.toArray()); });
+      return out;
+    };
+    let done = false;
+    app.on('frame', () => {
+      if (done) return;
+      done = true;
+      app.pause();
+      const played = pose();
+      app.seek(app.time);
+      const seeked = pose();
+      resolve(Math.max(...played.map((q, i) => Math.abs(q - seeked[i]))));
+    });
+  }));
+  expect(delta).toBeLessThan(1e-4);
+  expect(errors).toEqual([]);
+});

@@ -70,12 +70,13 @@ const app = {
 
   seek(t) {
     app.time = Math.min(Math.max(0, t), app.endTime());
-    for (const a of app.scene.actors) runtime(a.id).clock = baseClockAt(a, app.time);
+    for (const a of app.scene.actors) Object.assign(runtime(a.id), { offset: 0, fade: null });
     evaluateAll(0);
     app.emit('seek');
   },
   play() {
     if (app.time >= app.endTime() - 1e-3) app.seek(0);
+    else for (const a of app.scene.actors) runtime(a.id).offset = 0; // scene playback is authoritative
     app.playing = true;
     app.emit('play');
   },
@@ -84,10 +85,12 @@ const app = {
 
   setBaseClip(actorId, clip) {
     if (!app.clipDuration(clip)) return;
+    const prev = app.actor(actorId);
+    if (prev && prev.currentAnimation !== clip) runtime(actorId).fade = { clip: prev.currentAnimation, time: app.baseLocalTime(actorId), t0: performance.now() };
     const loop = isLoopClip(clip);
     app.edit((s) => { const a = s.actors.find((x) => x.id === actorId); a.currentAnimation = clip; a.loop = loop; });
-    const r = runtime(actorId);
-    r.clock = 0; r.paused = false;
+    app.setBaseClock(actorId, 0);
+    runtime(actorId).paused = false;
   },
   addActionAtPlayhead(clip) {
     const a = app.actor(app.selectedId);
@@ -146,10 +149,16 @@ const app = {
 app.runtime = (id) => runtime(id);
 window.__app = app; // for debugging and end-to-end tests
 
+// Base-layer clock = deterministic function of scene time + an offset that only
+// gallery interactions (restart, scrub, free preview while the scene is paused) change.
 function runtime(id) {
-  if (!app.rt.has(id)) app.rt.set(id, { clock: 0, paused: false });
+  if (!app.rt.has(id)) app.rt.set(id, { clock: 0, offset: 0, paused: false });
   return app.rt.get(id);
 }
+app.setBaseClock = (id, clock) => {
+  const a = app.actor(id);
+  if (a) runtime(id).offset = clock - baseClockAt(a, app.time);
+};
 
 function baseRate(a) {
   return (a.speed || 1) * (EMOTIONS[a.emotion]?.speed || 1);
@@ -192,7 +201,7 @@ function recompile() {
       v = new ActorView(app.lib, a, color);
       app.views.set(a.id, v);
       stage.scene.add(v.group);
-      runtime(a.id).clock = baseClockAt(a, app.time);
+      runtime(a.id).offset = 0;
     }
     v.setCharacter(a.character);
     v.group.position.fromArray(a.position);
@@ -203,8 +212,8 @@ function recompile() {
   if (!app.actor(app.selectedId)) app.selectedId = app.scene.actors[0]?.id;
 }
 
-function layersFor(a, st, clock) {
-  const base = { clip: a.currentAnimation, time: baseLocalTime(a, clock), weight: 1 };
+function layersFor(a, st, r) {
+  const base = { clip: a.currentAnimation, time: baseLocalTime(a, r.clock), weight: 1 };
   if (st.clip) {
     const layers = [{ clip: st.clip, time: st.localTime, weight: 1 }];
     const seg = app.schedule.segById.get(st.segmentId);
@@ -217,6 +226,9 @@ function layersFor(a, st, clock) {
   if (st.fadeFrom) {
     return [{ ...base, weight: 1 - st.fadeFrom.weight }, { clip: st.fadeFrom.clip, time: st.fadeFrom.localTime, weight: st.fadeFrom.weight }];
   }
+  const fw = r.fade ? 1 - (performance.now() - r.fade.t0) / 1000 / FADE_S : 0;
+  if (fw > 0) return [{ ...base, weight: 1 - fw }, { clip: r.fade.clip, time: r.fade.time, weight: fw }];
+  r.fade = null;
   return [base];
 }
 
@@ -228,8 +240,12 @@ function evaluateAll(dt) {
     const st = actorStateAt(app.schedule, a.id, app.time);
     app.states.set(a.id, st);
     const r = runtime(a.id);
-    if (dt && !r.paused && !st.frozenBy) r.clock += dt * baseRate(a);
-    v.evaluate(layersFor(a, st, r.clock));
+    if (dt && !st.frozenBy) {
+      if (app.playing && r.paused) r.offset -= dt * baseRate(a);
+      else if (!app.playing && !r.paused) r.offset += dt * baseRate(a);
+    }
+    r.clock = Math.max(0, baseClockAt(a, app.time) + r.offset);
+    v.evaluate(layersFor(a, st, r));
   }
   // look-at needs every body pose first
   for (const a of app.scene.actors) {
