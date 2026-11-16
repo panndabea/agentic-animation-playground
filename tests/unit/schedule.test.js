@@ -72,6 +72,15 @@ test('freeze holds the pose the actor had when the freeze started', () => {
   assert.equal(actorStateAt(s, 'c', 1.4).localTime, 1.4);
 });
 
+test('two freezes starting together on one actor hold the earlier pose', () => {
+  const sc = scene();
+  sc.actions.push({ id: 'work', actorId: 'c', clip: 'Interact', start: 0 });
+  sc.rules = ['f1', 'f2'].map((id) => ({ id, trigger: { actorId: 'a', actionId: 'slam', event: 'impact' }, targetActorId: 'c', reaction: { type: 'freeze', durationMs: 1000 } }));
+  const st = actorStateAt(compileSchedule(sc, clipDuration), 'c', 1.8);
+  assert.equal(st.frozenBy, 'rx:f2');
+  assert.equal(st.localTime, 1.5);
+});
+
 test('forward notifications come from the compiled event list', () => {
   const s = compileSchedule(scene(), clipDuration);
   assert.deepEqual(eventsBetween(s, 1.4, 1.55).map((e) => e.id), ['slam@impact', 'rx:r1@start']);

@@ -195,15 +195,17 @@ export function isRuleInCycle(rule, rules) {
  * Returns the body layer (clip + local time, optional fade-from), plus overlays
  * (lookAt, freeze). Freeze holds the body pose the actor had at freeze start.
  */
-export function actorStateAt(schedule, actorId, t, exclude = null) {
-  const segs = schedule.segments.filter((s) => s.actorId === actorId && s !== exclude);
+export function actorStateAt(schedule, actorId, t, exclude = new Set()) {
+  const segs = schedule.segments.filter((s) => s.actorId === actorId && !exclude.has(s));
   const body = segs.filter((s) => s.type === 'playAnimation');
   const freezes = segs.filter((s) => s.type === 'freeze' && s.start <= t && t < s.end);
   const looks = segs.filter((s) => s.type === 'lookAt' && s.start <= t && t < s.end);
 
   if (freezes.length) {
     const f = freezes[freezes.length - 1];
-    const held = actorStateAt(schedule, actorId, f.start, f);
+    // Ignore every freeze starting at or after f, so the held pose comes from strictly earlier state.
+    const skip = new Set([...exclude, ...freezes.filter((g) => g.start >= f.start)]);
+    const held = actorStateAt(schedule, actorId, f.start, skip);
     return { ...held, frozenBy: f.id, lookAt: lookAtState(looks, t), active: [f.id, ...held.active] };
   }
 
