@@ -166,9 +166,11 @@ function baseRate(a) {
 
 /** Deterministic base-layer clock for actor a at scene time t (pauses while frozen). */
 function baseClockAt(a, t) {
-  let frozen = 0;
-  for (const s of app.schedule.segments) {
-    if (s.actorId === a.id && s.type === 'freeze' && s.start < t) frozen += Math.min(t, s.end) - s.start;
+  const spans = app.schedule.segments.filter((s) => s.actorId === a.id && s.type === 'freeze' && s.start < t)
+    .map((s) => [s.start, Math.min(t, s.end)]).sort((x, y) => x[0] - y[0]);
+  let frozen = 0; let reach = -Infinity;
+  for (const [s, e] of spans) { // union, so overlapping freezes are not counted twice
+    if (e > reach) { frozen += e - Math.max(s, reach); reach = e; }
   }
   return Math.max(0, t - frozen) * baseRate(a);
 }

@@ -103,3 +103,24 @@ test('play-through and direct seek give identical bone poses', async ({ page }) 
   expect(delta).toBeLessThan(1e-4);
   expect(errors).toEqual([]);
 });
+
+test('overlapping freezes pause the base clock only once', async ({ page }) => {
+  const errors = await openApp(page, { demo: 'group' });
+  const r = await page.evaluate(() => {
+    const app = window.__app;
+    app.edit((s) => {
+      s.rules = [1000, 2000].map((ms, i) => ({
+        id: `fz${i}`, trigger: { actorId: 'lena', actionId: 'lena_strike', event: 'impact' },
+        targetActorId: 'tom', reaction: { type: 'freeze', durationMs: ms },
+      }));
+    });
+    const fz = app.schedule.segments.filter((x) => x.type === 'freeze');
+    const t = fz[0].start + 3;
+    app.seek(t);
+    const a = app.actor('tom');
+    return { clock: app.runtime('tom').clock, expected: (t - 2) * (a.speed || 1), n: fz.length };
+  });
+  expect(r.n).toBe(2);
+  expect(r.clock).toBeCloseTo(r.expected, 6);
+  expect(errors).toEqual([]);
+});
