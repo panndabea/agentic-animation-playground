@@ -33,19 +33,46 @@ test('gallery lists the real clips from the loaded GLBs and plays them', async (
 
 test('switching clips in the gallery cross-fades instead of snapping', async ({ page }) => {
   const errors = await openApp(page);
-  await page.locator('#clip-list .clip-item[data-clip="Punch_Cross"]').click();
   const samples = await page.evaluate(() => new Promise((resolve) => {
     const app = window.__app;
     const v = app.views.get(app.selectedId);
     const out = [];
-    const t0 = performance.now();
+    let done = false;
     app.on('frame', () => {
-      if (performance.now() - t0 > 600) return resolve(out);
-      out.push(v.mixer._actions.filter((x) => x.isRunning()).map((x) => [x.getClip().name, x.getEffectiveWeight()]));
+      if (done) return;
+      const s = v.mixer._actions.filter((x) => x.isRunning()).map((x) => [x.getClip().name, x.getEffectiveWeight()]);
+      out.push(s);
+      if ((s.length === 1 && out.length > 1) || out.length > 120) { done = true; resolve(out); }
     });
+    // click in the same task as the frame hook, so slow CI frames cannot skip past the fade
+    document.querySelector('#clip-list .clip-item[data-clip="Punch_Cross"]').click();
   }));
   const blended = samples.filter((s) => s.length === 2 && s.some(([n]) => n === 'Punch_Cross'));
   expect(blended.length).toBeGreaterThan(0);
   expect(samples.at(-1)).toEqual([['Punch_Cross', 1]]);
+  expect(errors).toEqual([]);
+});
+
+test('changing speed keeps the current base frame', async ({ page }) => {
+  const errors = await openApp(page);
+  const r = await page.evaluate(async () => {
+    const app = window.__app;
+    const id = app.selectedId;
+    app.seek(2);
+    app.runtime(id).paused = true;
+    const frames = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+    const out = [];
+    for (const playing of [false, true]) { // also while the scene runs and only the clip is paused
+      if (playing) app.play();
+      await frames();
+      const before = app.baseLocalTime(id);
+      app.edit((s) => { const a = s.actors.find((x) => x.id === id); a.speed = a.speed === 2 ? 0.25 : 2; });
+      await frames();
+      out.push([before, app.baseLocalTime(id)]);
+    }
+    app.pause();
+    return out;
+  });
+  for (const [before, after] of r) expect(after).toBeCloseTo(before, 6);
   expect(errors).toEqual([]);
 });

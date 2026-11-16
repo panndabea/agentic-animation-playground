@@ -86,7 +86,7 @@ const app = {
   setBaseClip(actorId, clip) {
     if (!app.clipDuration(clip)) return;
     const prev = app.actor(actorId);
-    if (prev && prev.currentAnimation !== clip) runtime(actorId).fade = { clip: prev.currentAnimation, time: app.baseLocalTime(actorId), t0: performance.now() };
+    if (prev && prev.currentAnimation !== clip) runtime(actorId).fade = { clip: prev.currentAnimation, time: app.baseLocalTime(actorId), age: 0 };
     const loop = isLoopClip(clip);
     app.edit((s) => { const a = s.actors.find((x) => x.id === actorId); a.currentAnimation = clip; a.loop = loop; });
     app.setBaseClock(actorId, 0);
@@ -232,7 +232,7 @@ function layersFor(a, st, r) {
   if (st.fadeFrom) {
     return [{ ...base, weight: 1 - st.fadeFrom.weight }, { clip: st.fadeFrom.clip, time: st.fadeFrom.localTime, weight: st.fadeFrom.weight }];
   }
-  const fw = r.fade ? 1 - (performance.now() - r.fade.t0) / 1000 / FADE_S : 0;
+  const fw = r.fade ? 1 - r.fade.age / FADE_S : 0;
   if (fw > 0) return [{ ...base, weight: 1 - fw }, { clip: r.fade.clip, time: r.fade.time, weight: fw }];
   r.fade = null;
   return [base];
@@ -251,6 +251,7 @@ function evaluateAll(dt) {
       else if (!app.playing && !r.paused) r.offset += dt * baseRate(a);
     }
     r.clock = Math.max(0, baseClockAt(a, app.time) + r.offset);
+    if (r.fade) r.fade.age += dt; // frame-driven, so even slow frames show the blend
     v.evaluate(layersFor(a, st, r));
   }
   // look-at needs every body pose first
