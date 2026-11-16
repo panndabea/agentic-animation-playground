@@ -163,7 +163,7 @@ details.add .form { margin-top: 6px; }
 .cam-label { position: absolute; transform: translate(-50%, -100%); pointer-events: auto; font: 600 10px var(--mono); padding: 0 5px; border-radius: 3px; background: #0e1116cc; border-color: #aab6c4; }
 .cam-label.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .cam-label.off { opacity: .5; }
-.pip { position: absolute; top: 8px; left: 8px; width: 252px; background: #0e1116; border: 1px solid var(--accent); border-radius: var(--radius); overflow: hidden; }
+.pip { position: absolute; top: 8px; left: 8px; width: 252px; border: 1px solid var(--accent); border-radius: var(--radius); overflow: hidden; }
 .pip-head { width: 100%; border: 0; border-radius: 0; background: #151a21; font: 11px var(--mono); justify-content: space-between; padding: 2px 6px; overflow: hidden; }
 .pip-view { height: 168px; }
 body.mode-studio .stage-tools, body.mode-studio .labels, body.mode-studio .cam-labels, body.mode-studio .clip-player, body.mode-studio .pip { display: none; }
