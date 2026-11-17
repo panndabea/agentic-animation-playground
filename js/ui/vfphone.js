@@ -5,7 +5,6 @@ import { h, fill } from './dom.js';
 import { ViewfinderLink } from '../net/peer.js';
 import { sceneTimeAt } from '../core/link.js';
 import { validateScene } from '../core/validate.js';
-import { SENSOR } from '../core/camera.js';
 import { qrSvg } from './vflink.js';
 
 const $ = (id) => document.getElementById(id);
@@ -48,7 +47,7 @@ export function initPhoneLink(app) {
     const vf = app.viewfinder; const p = vf.pose();
     const dropId = `drop_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const setup = { position: p.position, quaternion: vf.camera.quaternion.toArray().map((v) => Math.round(v * 1e5) / 1e5), focalLengthMm: p.focalLengthMm,
-      sensorWidthMm: SENSOR.width, sensorHeightMm: SENSOR.height, sceneTime: app.time, trackingMode: vf.trackingMode?.() || 'gyro' };
+      sensorWidthMm: vf.sensor().width, sensorHeightMm: vf.sensor().height, sceneTime: app.time, trackingMode: vf.trackingMode() };
     pending = { dropId, timer: setTimeout(() => { pending = null; app.toast('No answer from the desktop — the camera may not be saved. Try again.', true); render(); }, 5000) };
     link.send('drop', { dropId, revision, setup });
     render();
