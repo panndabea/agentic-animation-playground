@@ -141,3 +141,27 @@ test('analysis failure keeps the screenplay and offers retry/manual; malformed A
   expect(await app(page, () => window.__app.project.script.revisions[0].text.length)).toBeGreaterThan(5000);
   expect(errors.filter((e) => !/500/.test(e))).toEqual([]);
 });
+
+test('Director uses the actor selected on stage as context (and can be switched off)', async ({ page }) => {
+  const errors = await fresh(page);
+  const users = [];
+  await page.route('https://api.tokenfactory.nebius.com/**', async (route) => {
+    users.push(route.request().postDataJSON().messages.at(-1).content);
+    await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ summary: 'none', rules: [] }) } }] } });
+  });
+  await page.click('#start-example');
+  await page.click('#script-analyze');
+  await page.click('#bd-prepared');
+  await page.click('#bd-assemble');
+  await page.evaluate(() => { sessionStorage.setItem('aap.nebius.key', 'sk-test-x'); localStorage.setItem('aap.nebius.settings', JSON.stringify({ model: 'm' })); });
+  await page.evaluate(() => window.__app.select('falk'));
+  await page.click('#btn-director');
+  await expect(page.locator('#dir-context')).toContainText('Falk');
+  await page.evaluate(() => window.__app.select('rothier'));
+  await expect(page.locator('#dir-context')).toContainText('Rothier');
+  await page.fill('#ai-instruction', 'look at the screen when the phones ring');
+  await page.click('#ai-generate');
+  await expect.poll(() => users.length).toBe(1);
+  expect(users[0]).toContain('Selected actor: Rothier');
+  expect(errors).toEqual([]);
+});
