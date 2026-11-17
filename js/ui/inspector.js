@@ -16,7 +16,11 @@ export function initInspector(app) {
 
   function render() {
     const a = app.actor(app.selectedId);
-    if (!a) return;
+    if (!a) {
+      root.replaceChildren(h('div', { class: 'panel-head' }, h('h2', {}, 'Actors'), h('span', { class: 'muted' }, `0/${MAX_ACTORS}`)),
+        h('p', { class: 'note', id: 'inspector-empty' }, 'No actors yet. Add one from Library → Actors or with “+ Actor”. Select an actor, prop or camera to inspect it.'));
+      return;
+    }
     stateEl = h('div', { class: 'state-box', id: 'actor-state', 'aria-live': 'off' });
     replaceKeepFocus(root, [
       h('div', { class: 'panel-head' }, h('h2', {}, 'Actors'), h('span', { class: 'muted' }, `${app.scene.actors.length}/${MAX_ACTORS}`)),

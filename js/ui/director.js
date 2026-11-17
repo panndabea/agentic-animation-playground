@@ -24,6 +24,8 @@ export function initDirector(app) {
   let lastMessages = null;
   let draft = ''; // the Direction text box; voice transcripts land here and are never applied automatically
   let mode = 'direct'; // direct | ask
+  let useSelection = true;
+  const withSelection = (text) => (useSelection && mode === 'direct' && app.actor(app.selectedId) ? `[Selected actor: ${app.actorName(app.selectedId)} (id ${app.selectedId}). Unless the direction names someone else, it is about this actor.]\n${text}` : text);
   let qaActor = null; let qaAnswer = null;
   const voice = initVoice(app, { getText: () => draft, setText: (t) => { draft = t; const ta = $('ai-instruction'); if (ta) ta.value = t; } });
 
@@ -31,6 +33,12 @@ export function initDirector(app) {
   toggle.onclick = () => open(panel.hidden);
   $('director-close').onclick = () => open(false);
 
+  function contextChip() {
+    if (mode !== 'direct' || !app.actor(app.selectedId)) return null;
+    return h('label', { class: 'dir-context field-inline', id: 'dir-context' }, h('input', { type: 'checkbox', checked: useSelection, onchange: (e) => { useSelection = e.target.checked; } }),
+      'About ', h('span', { class: 'chip', style: { borderColor: app.actorColor(app.selectedId) } }, app.actorName(app.selectedId)), ' (selected on stage)');
+  }
+  app.on('select', () => { const slot = $('dir-context-slot'); if (slot) slot.replaceChildren(...[contextChip()].filter(Boolean)); });
   function render() {
     const key = keyStore.get();
     const model = settingsStore.get().model || DEFAULT_MODEL;
@@ -67,6 +75,7 @@ export function initDirector(app) {
         h('h3', {}, 'Direction'),
         modeRow,
         instr,
+        h('div', { id: 'dir-context-slot' }, contextChip()),
         voice.el,
         mode === 'direct' ? h('div', { class: 'examples' }, EXAMPLES.map((ex) => h('button', { type: 'button', class: 'ghost', onclick: () => { draft = ex; instr.value = ex; } }, `“${ex}”`))) : null,
         h('div', { class: 'btn-row' },
@@ -128,7 +137,7 @@ export function initDirector(app) {
     setStatus(`Asking ${model}…`);
     try {
       const baseRevision = sceneRevision(app.scene);
-      let messages = buildMessages(app.scene, app.lib.clips.filter((c) => c.name !== 'A_TPose'), app.clipMarkers, instruction, { events: app.schedule.events });
+      let messages = buildMessages(app.scene, app.lib.clips.filter((c) => c.name !== 'A_TPose'), app.clipMarkers, withSelection(instruction), { events: app.schedule.events });
       if (retryErrors && lastMessages) {
         messages = [...lastMessages, { role: 'assistant', content: proposal.raw },
           { role: 'user', content: `Your JSON failed validation:\n- ${retryErrors.join('\n- ')}\nReturn a corrected JSON object only.` }];

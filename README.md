@@ -14,6 +14,28 @@ same structured rules you can also build by hand.
 - Animations are the free CC0 [Quaternius Universal Animation Library](https://quaternius.itch.io/universal-animation-library) 1 + [2](https://quaternius.itch.io/universal-animation-library-2) (Standard editions): **84 real clips** + T-pose, read from the GLBs at runtime.
 - Design direction "Stage & Cue Sheet": 3D rehearsal stage in the middle, an editable cue sheet (timeline) below, visible cause → effect links from markers to reactions.
 
+## Script-to-Stage (v4)
+
+On first launch the app asks how to start: **Explore Example Scene** (KREUZZUG Scene 90 screenplay), **Import
+Screenplay** (`.txt` / `.fountain` / paste) or **Start with Empty Stage**. Returning users see their recent projects
+(◆ in the top bar reopens this screen).
+
+- **Script** drawer: the screenplay as a page, scene and revision pickers, Edit → *Save new revision* (the original
+  `r1` never changes), import. Click a dialogue line to jump the playhead to it.
+- **Breakdown** drawer: *Analyze with AI* (your Nebius key; one structured request) or, for the example, a prepared
+  hand-written breakdown. Source text on the left, Cast · Location · Set · Props · Dialogue · Actions · Findings on the
+  right; badges show where each statement comes from (in script / AI inference / unresolved / director / asset
+  library). Findings can be marked reviewed, kept unresolved or annotated; they never block assembly.
+  *Assemble from Breakdown* builds the stage (Scene 90 from its predefined template); missing assets become labelled
+  placeholders. After a script edit the breakdown is marked outdated; re-analysis shows the differences to pick from.
+- **Left panel**: Scene hierarchy, asset Library (click or drag into the viewport), Animations.
+- Selected set pieces and props get a floating inspector with move/rotate/scale gizmo, duplicate and delete.
+- The Director prompt includes the actor selected on stage (checkbox to switch off).
+
+Details, verification and limitations: [docs/script-to-stage.md](docs/script-to-stage.md).
+
+![Breakdown drawer with source evidence over the assembled Scene 90 stage](docs/v4-breakdown.png)
+
 ## Using it
 
 | Area | What you can do |
@@ -24,7 +46,7 @@ same structured rules you can also build by hand.
 | **Timeline** (bottom) | One track per actor. Solid = timed actions, hatched = **derived** reactions, ◆ = semantic markers. Drag an action or a marker — every dependent reaction follows. Click the ruler to seek. The cue log lists events in order. |
 | **AI Director** (top right) | See below. |
 | **Camera Studio** (tab, top) | Up to four virtual cameras watching the same scene; see [Camera Studio](#camera-studio). |
-| **Top bar** | Demos A/B/C, Scene 90, Viewfinder, add actor (max 12), undo (Ctrl+Z), export/import JSON, reset. Space = play/pause. |
+| **Top bar** | Projects (◆), Script, Breakdown, Stage / Camera Studio, demos A/B/C, Scene 90, Viewfinder, add actor (max 12), undo (Ctrl+Z) / redo (Ctrl+Shift+Z), export/import project JSON, reset. Space = play/pause. Demos and Scene 90 always open as a new project. |
 
 ### Demos
 
@@ -192,12 +214,13 @@ Details, verified browsers and limits: [docs/voice-director.md](docs/voice-direc
 
 ## Saving
 
-- **Autosave** of the current scene to `localStorage` (debounced, and on page hide).
-- **Export** writes `scene-<demo>-<date>.json` (format
-  `agentic-animation-playground/scene`, version 1) with actors, positions,
-  animations, actions, start times, markers, rules, emotion tags and metadata —
-  no API key, settings or personal data.
-- **Import** validates the file; unknown clips, actors or malformed rules are
+- **Projects**: each project (screenplay revisions, breakdown, finding review, asset mappings, scene) is autosaved
+  to `localStorage` (debounced, and on page hide). Examples and imports always create a new project; an old
+  single-scene autosave is migrated into a project on first start.
+- **Export** writes `project-<title>-<date>.json` (format `agentic-animation-playground/project`) containing the
+  project and the scene (format `agentic-animation-playground/scene`, version 1: actors, positions, animations,
+  actions, markers, rules, notes, cameras, set pieces) — no API key, settings or personal data.
+- **Import** accepts project and plain scene files and opens them as a new project. It validates the file; unknown clips, actors or malformed rules are
   dropped with a warning, unknown fields are ignored.
 - **Reset** clears the saved scene, favourites and undo history (a stored API
   key is kept; use *Forget key*).

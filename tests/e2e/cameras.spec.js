@@ -157,7 +157,7 @@ test('cameras survive export → import and autosave; invalid camera data is rej
   await openApp(page, { demo: 'group' });
   await page.evaluate(() => window.__app.edit((s) => { s.cameras[0].focalLengthMm = 18; s.cameras[0].name = 'Wide 18'; }));
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
-  const json = JSON.parse(Buffer.concat(await (await dl.createReadStream()).toArray()).toString());
+  const json = JSON.parse(Buffer.concat(await (await dl.createReadStream()).toArray()).toString()).scene;
   expect(json.cameras).toHaveLength(4);
   expect(json.cameras[0]).toMatchObject({ name: 'Wide 18', focalLengthMm: 18, sensorWidthMm: 36, sensorHeightMm: 24 });
   json.cameras.push({ id: 'cam_bad', focalLengthMm: 'wide' }, { id: 'cam_5' });

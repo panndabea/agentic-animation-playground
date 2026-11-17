@@ -2,7 +2,7 @@
 import { MAX_ACTORS } from './schedule.js';
 import { scene90 } from './scene90.js';
 import { validateScene } from './validate.js';
-import { presetCamera } from './camera.js';
+import { presetCamera, makeCamera } from './camera.js';
 
 export const FORMAT = 'agentic-animation-playground/scene';
 export const FORMAT_VERSION = 2;
@@ -53,7 +53,14 @@ function trio(withRules) {
   return s;
 }
 
+/** Empty stage: neutral grid, basic light, one default camera, nothing else. */
+export function blankScene() {
+  return { meta: { title: 'Empty stage', demo: 'blank' }, actors: [], actions: [], rules: [], props: [], setPieces: [],
+    cameras: [makeCamera({ id: 'cam_1', name: 'Camera 1', position: [0, 1.6, 6], rotation: [-0.05, 0, 0], focalLengthMm: 35 })] };
+}
+
 export function demoScene(name) {
+  if (name === 'blank') return blankScene();
   if (name === 'scene90') return scene90();
   if (name === 'group') return trio(true);
   if (name === 'director') return trio(false);
@@ -103,7 +110,7 @@ export function removeActor(scene, id) {
 }
 
 /** Export payload. Only whitelisted scene fields — never credentials. */
-export const V2_KEYS = ['dialogue', 'props', 'notes', 'constraints', 'groups', 'changes'];
+export const V2_KEYS = ['dialogue', 'props', 'notes', 'constraints', 'groups', 'changes', 'setPieces'];
 export const ACTOR_KEYS = ['id', 'name', 'personality', 'emotion', 'character', 'currentAnimation', 'speed', 'loop', 'position', 'rotation', 'role', 'posture', 'chair', 'business'];
 export function serialize(scene) {
   return {

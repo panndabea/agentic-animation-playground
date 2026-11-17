@@ -14,7 +14,10 @@ test('export / import / autosave / reset', async ({ page }, testInfo) => {
   const text = await readFile(file, 'utf8');
   expect(text).not.toContain('sk-test');
   expect(text.toLowerCase()).not.toContain('authorization');
-  const data = JSON.parse(text);
+  const project = JSON.parse(text);
+  expect(project.format).toBe("agentic-animation-playground/project");
+  expect(text).not.toContain("sk-test");
+  const data = project.scene;
   expect(data.format).toBe('agentic-animation-playground/scene');
   expect(data.actors.map((a) => a.name)).toContain('Lena Export');
   expect(data.actions[0].markers[0].id).toBe('impact');
