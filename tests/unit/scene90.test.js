@@ -100,3 +100,34 @@ test('group note "everyone stop reaching on impact" freezes only actors that are
   assert.equal(st.actors.lackner.frozenBy, null);
   assert.equal(st.actors.kleinkirchner?.frozenBy ?? null, null);
 });
+
+test('walking actors never pass through a chair, and get in and out of their own chair sideways', async () => {
+  const { placementAt } = await import('../../js/core/evaluate.js');
+  const { CHAIRS, chairFootprint } = await import('../../js/core/set90.js');
+  const s = scene90(); const sch = compile(s);
+  for (const w of sch.segments.filter((x) => x.type === 'walk')) {
+    const a = s.actors.find((x) => x.id === w.actorId);
+    for (let t = w.start; t <= w.end; t += 0.02) {
+      const [x, , z] = placementAt(sch, a, t).position;
+      for (const c of CHAIRS) {
+        const [x0, z0, x1, z1] = chairFootprint(c);
+        if (x < x0 - 0.1 || x > x1 + 0.1 || z < z0 - 0.1 || z > z1 + 0.1) continue;
+        // only the chair the walk starts or ends in, and only level with the seat (beside it, not through the back)
+        const own = [w.path[0], w.path.at(-1)].some((p) => Math.hypot(p[0] - c.position[0], p[2] - c.position[2]) < 1e-3);
+        assert.ok(own && Math.abs(z - c.position[2]) < 1e-3, `${w.id} at ${t.toFixed(2)} s crosses ${c.id} (${x.toFixed(2)}, ${z.toFixed(2)})`);
+      }
+    }
+  }
+});
+
+test('sitting down never jumps the actor into the chair', async () => {
+  const { placementAt } = await import('../../js/core/evaluate.js');
+  const s = scene90(); const sch = compile(s);
+  const sits = sch.segments.filter((x) => x.placeAt);
+  assert.ok(sits.length >= 2);
+  for (const seg of sits) {
+    const before = placementAt(sch, s.actors.find((x) => x.id === seg.actorId), seg.start - 1e-6).position;
+    assert.ok(Math.hypot(before[0] - seg.placeAt[0], before[2] - seg.placeAt[2]) < 0.05, `${seg.id} jumps from ${before}`);
+  }
+  assert.ok(!sch.warnings.some((w) => /jump into/.test(w)), sch.warnings.join('; '));
+});

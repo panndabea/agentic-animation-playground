@@ -3,7 +3,7 @@
 // answer with the structured direction format checked by validate.js.
 import { REACTION_TYPES } from './schedule.js';
 import { EMOTION_IDS } from './catalog.js';
-import { LOCATIONS } from './set90.js';
+import { LOCATIONS, CHAIRS } from './set90.js';
 
 export const DIRECTION_SCHEMA = `{
   "summary": "one sentence describing what you changed",
@@ -16,7 +16,7 @@ export const DIRECTION_SCHEMA = `{
                "targetActorId": "<actor id>", "targetGroup (instead of targetActorId)": "all | <group id>", "onlyIf": "reaching | walking | busy",
                "reaction": { "type": "playAnimation", "animation": "<exact clip name>", "speed": 1.0 }
                         | { "type": "gesture", "gesture": "reach | putDown | point | tableSlam", "propId": "<prop id>" }
-                        | { "type": "walk", "to": "<location id>", "avoidActorId": "<actor id>" }
+                        | { "type": "walk", "to": "<location id | chair id>", "avoidActorId": "<actor id>" }
                         | { "type": "lookAt", "targetActorId": "<actor id>", "durationMs": 2500 }
                         | { "type": "freeze", "durationMs": 1500 },
                "delayMs": 0 } ],
@@ -74,7 +74,7 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     ...(scene.groups ? { groups: scene.groups } : {}),
     ...(scene.props?.length ? { props: scene.props.map((p) => ({ id: p.id, kind: p.kind, owner: p.owner || null })) } : {}),
     ...(scene.notes?.length ? { notes: scene.notes.map((n) => ({ id: n.id, text: n.text, enabled: n.enabled !== false })) } : {}),
-    ...(scene.meta?.set ? { locations: Object.keys(LOCATIONS) } : {}),
+    ...(scene.meta?.set ? { locations: Object.keys(LOCATIONS), chairs: CHAIRS.map((c) => c.id) } : {}),
     semanticEvents: events.filter((e) => e.kind === 'marker' && e.segmentId && !e.segmentId.startsWith('rx:')).map((e) => ({ actorId: e.actorId, actionId: e.segmentId, event: e.event })).slice(0, 80),
     cameras: (scene.cameras || []).map((c) => ({ id: c.id, name: c.name, focalLengthMm: c.focalLengthMm, enabled: c.enabled, position: c.position })),
     defaultClipMarkers: Object.fromEntries(Object.entries(clipMarkers).map(([k, v]) => [k, v.map((m) => ({ id: m.id, normalizedTime: m.normalizedTime }))])),

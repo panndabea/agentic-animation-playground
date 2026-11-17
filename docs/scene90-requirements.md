@@ -15,7 +15,7 @@ Tests: `tests/unit/scene90.test.js` (unit, Node) and `tests/e2e/scene90.spec.js`
 | S2 | Cast: Lackner, Kleinkirchner, the technician and the seven officials at the table (Falk, Bierpriegl, Rothier, police, fire, Red Cross, second disaster coordinator) — 10 actors | ✅ | `scene90.js`; `MAX_ACTORS` raised to 12; e2e `loadScene90` |
 | S3 | Dialogue verbatim from the screenplay, shown as subtitles | ✅ | `scene90.js` lines `l01…l20`; `#subtitles`; e2e checks the "STOP!" line at impact |
 | S4 | Eibsee crisis room: double-height lounge, table + 10 chairs, glass front, lake/mountains, stairs at the rock wall, gallery, screen, entrance | ✅ | `js/core/set90.js`, `js/engine/crisisroom.js` |
-| S5 | Named locations and obstacle-aware walking | ✅ | `LOCATIONS` in `set90.js`; grid A* paths; unit tests |
+| S5 | Named locations and obstacle-aware walking (table and each chair block walks; actors get in and out of chairs sideways) | ✅ | `LOCATIONS`, `chairSeat` in `set90.js`; grid A* paths; unit tests |
 | S6 | Business: technician cabling, paper sorting, officials with phones/radios, Falk with laser pointer and laptop | ✅ | actions in `scene90.js` |
 
 ## Canonical scene model (architecture PDF)
