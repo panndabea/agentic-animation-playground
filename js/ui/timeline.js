@@ -62,7 +62,7 @@ export function initTimeline(app) {
       onkeydown: (e) => {
         if (s.kind !== 'source') return;
         const d = e.key === 'ArrowRight' ? 0.05 : e.key === 'ArrowLeft' ? -0.05 : 0;
-        if (d) { e.preventDefault(); app.edit((sc) => { const a = sc.actions.find((x) => x.id === s.id); a.start = Math.max(0, Math.round((a.start + d) * 100) / 100); }); }
+        if (d) { e.preventDefault(); app.edit((sc) => moveAction(sc.actions.find((x) => x.id === s.id), d)); }
       },
     }, rule?.source === 'ai' ? h('span', { class: 'ai-dot', title: 'Rule created by the AI Director' }, '✦ ') : null, label);
     if (s.type === 'playAnimation') {
@@ -105,7 +105,8 @@ export function initTimeline(app) {
     e.stopPropagation();
     app.selectSeg(s.id);
     if (s.kind !== 'source') return;
-    drag = { kind: 'seg', id: s.id, x0: e.clientX, start0: s.start, moved: false };
+    const a = app.scene.actions.find((x) => x.id === s.id);
+    drag = { kind: 'seg', id: s.id, x0: e.clientX, start0: a?.start ?? s.start, offset0: a?.anchor ? Number(a.anchor.offsetMs) || 0 : null, moved: false };
   }
   function startMarkerDrag(e, s, m) {
     e.stopPropagation();
@@ -130,8 +131,7 @@ export function initTimeline(app) {
     if (!drag.moved && Math.abs(e.clientX - drag.x0) < 3) return;
     if (!drag.moved) { app.checkpoint(); drag.moved = true; }
     if (drag.kind === 'seg') {
-      const start = Math.max(0, Math.round((drag.start0 + dx) * 100) / 100);
-      app.edit((sc) => { sc.actions.find((a) => a.id === drag.id).start = start; }, { record: false });
+      app.edit((sc) => { const a = sc.actions.find((x) => x.id === drag.id); if (a.anchor) a.anchor.offsetMs = drag.offset0; else a.start = drag.start0; moveAction(a, dx); }, { record: false });
     } else {
       const n = Math.min(1, Math.max(0, Math.round((drag.n0 + dx / drag.dur) * 1000) / 1000));
       app.edit((sc) => { sc.actions.find((a) => a.id === drag.id).markers.find((m) => m.id === drag.marker).normalizedTime = n; }, { record: false });
@@ -181,4 +181,10 @@ export function initTimeline(app) {
   new ResizeObserver(render).observe(body);
   // reactionId is re-exported for tests that build expected ids
   app.reactionId = reactionId;
+}
+
+/** Move a source action by d seconds; anchored actions keep their cue and change its offset. */
+function moveAction(a, d) {
+  if (a.anchor) a.anchor.offsetMs = Math.round((Number(a.anchor.offsetMs) || 0) + d * 1000);
+  else a.start = Math.max(0, Math.round(((Number(a.start) || 0) + d) * 100) / 100);
 }
