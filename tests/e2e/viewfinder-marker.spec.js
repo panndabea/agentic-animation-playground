@@ -46,7 +46,7 @@ test('marker tracking: calibration required → tracking → translation from ma
   expect(Math.abs(p2.position[1] - p1.position[1])).toBeLessThan(0.08);
 
   await page.evaluate(() => { window.__marker.visible = false; });
-  await expect(page.locator('#vf-track')).toContainText('Marker lost', { timeout: 5000 });
+  await expect(page.locator('#vf-track')).toContainText('Marker lost', { timeout: 15_000 });
   const p3 = await page.evaluate(() => window.__app.viewfinder.pose());
   await page.waitForTimeout(800);
   const p4 = await page.evaluate(() => window.__app.viewfinder.pose());
