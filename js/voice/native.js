@@ -77,7 +77,7 @@ export class NativeEngine {
     };
     rec.onerror = (e) => { if (e.error !== 'aborted') this.error = nativeError(e.error, e.message); };
     this.ended = new Promise((res) => { rec.onend = res; });
-    this.stream = stream || await openMic();
+    this.stream = stream || await openMic(true); // unprocessed input, as the recogniser expects
     const track = this.stream.getAudioTracks()[0];
     try { rec.start(track); } catch (e) {
       if (e?.name !== 'TypeError') throw nativeError('start', e?.message);

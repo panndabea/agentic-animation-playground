@@ -18,8 +18,8 @@ export function actorContext(scene, schedule, actorId) {
   const notes = (scene.notes || []).filter((n) => !n.scope || n.scope.group === 'all' || groupsOf.includes(n.scope.group) || n.scope.actors?.includes(actorId)
     || JSON.stringify(n.patches || []).includes(`"${actorId}"`)).map((n) => ({ text: n.text, enabled: n.enabled !== false }));
   const lines = (scene.dialogue || []).filter((l) => l.actorId === actorId).map((l) => ({ id: l.id, text: l.text }));
-  const keyEvents = (schedule?.events || []).filter((e) => e.semantic || /impact|slam/.test(e.id)).slice(0, 12)
-    .map((e) => ({ id: e.semantic || e.id, actor: name(e.actorId), time: fmt(e.time) }));
+  const keyEvents = (schedule?.events || []).filter((e) => e.kind === 'marker' && /impact|slam/.test(e.name)).slice(0, 12)
+    .map((e) => ({ id: e.name, actor: name(e.actorId), time: fmt(e.time) }));
   return { actor: { id: a.id, name: a.name, role: a.role, personality: a.personality, emotion: a.emotion, groups: groupsOf },
     lines, performance: segs, reactionRules: rules, directorNotes: notes, keyEvents };
 }

@@ -151,7 +151,7 @@ four scene renders per frame; lower *Quality* in the studio bar on slow GPUs.
 1. Open **AI Director**, paste a [Nebius Token Factory](https://tokenfactory.nebius.com/) API key, *Save key*.
 2. *Load models* (`GET /v1/models`), pick one or type a model id
    (default `Qwen/Qwen3-235B-A22B-Instruct-2507`).
-3. Write a direction, *Generate proposal* (`POST /v1/chat/completions`).
+3. Write or record a direction, *Apply direction* (`POST /v1/chat/completions`).
 4. The answer is parsed as JSON and **validated** against the real actors,
    actions, markers, clip names and reaction types. You see a diff-style
    preview with warnings/errors and the raw response. Nothing changes until you
@@ -169,6 +169,26 @@ removes it from both. It is sent only as a Bearer header to
 exported, and stripped from imported files. Model output is treated as data
 only; it is never executed. The LLM is never called during playback or
 scrubbing.
+
+## Voice Director
+
+Record a direction instead of typing it: **Speech → editable transcript →
+Apply direction → validated proposal → Apply & replay.** Nothing is applied
+from speech alone, and audio never leaves the browser.
+
+- **Whisper Local:** Transformers.js in a worker, multilingual Whisper Tiny
+  (default) or Base, WebGPU or WASM. The model is downloaded once from
+  huggingface.co and cached.
+- **Browser Native Local:** Web Speech API with `processLocally = true`, with
+  language-pack status and install. Disabled when on-device recognition is
+  unavailable; there is no cloud fallback.
+- German and English, cancel, playback of the take, an engine comparison, and
+  **Ask an actor**, a question to one actor that never changes the scene.
+- Per-actor reaction delays: “Rothier should react half a second later” becomes
+  a note patch `{ruleId, actorId, set: {delayMs}}`, so the reaction still follows
+  the table slam.
+
+Details, verified browsers and limits: [docs/voice-director.md](docs/voice-director.md).
 
 ## Saving
 
@@ -231,6 +251,10 @@ current Chrome and Edge (WebGL2).
   vendored `es-module-shims` and is untested on a device. There is no live
   phone ↔ desktop link (WebRTC needs a signalling server that a static Pages
   site does not have); setups move between devices via *Copy JSON* and import.
+- **Voice:** recognition was verified only with synthetic speech on a Linux
+  VM (Whisper Tiny/WASM in Chromium, native en-US in Chrome 157), not with a
+  human voice or real microphone; WebGPU, Safari, Firefox and mobile are
+  untested. See [docs/voice-director.md](docs/voice-director.md).
 - AI camera operations are limited to validated `add` (preset or
   `fromView`), `update` (preset, lens, position, rotation, enabled, name) and
   `remove`. Shot composition from the language model is best effort.
@@ -238,4 +262,5 @@ current Chrome and Edge (WebGL2).
 ## Licenses
 
 Code: [MIT](LICENSE). Animations and mannequins: CC0 by Quaternius. three.js:
-MIT. Details in [ASSET_CREDITS.md](ASSET_CREDITS.md).
+MIT. Transformers.js: Apache-2.0; ONNX Runtime Web: MIT; Whisper models: MIT
+(downloaded at runtime, not redistributed). Details in [ASSET_CREDITS.md](ASSET_CREDITS.md).

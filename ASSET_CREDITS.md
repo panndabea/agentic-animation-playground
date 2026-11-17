@@ -30,3 +30,14 @@ packs.
 
 Only the free *Standard* editions are used. The Pro editions (120+ clips each)
 are not included and are not redistributable here.
+
+## Speech recognition (Voice Director)
+
+- `vendor/transformers/transformers.min.js` — [Transformers.js](https://github.com/huggingface/transformers.js)
+  3.8.1 by Hugging Face, Apache License 2.0 (`vendor/transformers/LICENSE`).
+- `vendor/transformers/ort-wasm-simd-threaded.jsep.{mjs,wasm}` —
+  [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (bundled with
+  Transformers.js 3.8.1), MIT License (`vendor/transformers/LICENSE-onnxruntime`).
+- Whisper models `onnx-community/whisper-tiny` and `onnx-community/whisper-base`
+  (ONNX conversions of [OpenAI Whisper](https://github.com/openai/whisper), MIT)
+  are **not** included; the browser downloads them from huggingface.co on first use.

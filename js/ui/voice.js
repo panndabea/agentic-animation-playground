@@ -122,7 +122,7 @@ export function initVoice(app, { getText, setText }) {
         const r = await whisper.prepare(prefs.language, { model: prefs.model, device: prefs.device });
         if (!r.reused) status(`Whisper ready on ${r.backend === 'webgpu' ? 'WebGPU' : 'WASM / CPU'}.`, 'ok');
       }
-      const stream = await openMic();
+      const stream = await openMic(ids.includes('native-local') ? true : undefined);
       rec = { engines: ids, takeId: ++takeSeq };
       const tick = (s) => { time.textContent = `${s.toFixed(1)} s / ${prefs.maxSeconds} s`; };
       if (ids.includes('whisper-local')) {
@@ -177,8 +177,8 @@ export function initVoice(app, { getText, setText }) {
     clearInterval(timer); timer = null;
     await whisper.cancel(); await native.cancel();
     rec = null; interim(''); setPhase('idle');
+    await refresh();
     if (silent !== true) status('Recording cancelled; the microphone was released.');
-    refresh();
   }
 
   let lastTake = null;

@@ -2,10 +2,10 @@
 // start, every track is stopped on stop/cancel, and audio stays in memory.
 import { micError, VoiceError } from './errors.js';
 
-export async function openMic() {
+export async function openMic(audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true }) {
   if (!navigator.mediaDevices?.getUserMedia) throw micError(null);
   try {
-    return await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    return await navigator.mediaDevices.getUserMedia({ audio });
   } catch (e) { throw micError(e); }
 }
 
