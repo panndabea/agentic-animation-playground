@@ -9,6 +9,11 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/app.css">
   <!-- import-map polyfill for older Safari (iOS < 16.4); inert where import maps are native -->
+  <script>
+    // iOS < 15.4 (e.g. older iPhone 7 updates): the app only clones JSON data and uses .at() on arrays/strings
+    if (!window.structuredClone) window.structuredClone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+    if (!Array.prototype.at) { const at = function (i) { i = Math.trunc(i) || 0; if (i < 0) i += this.length; return this[i]; }; Object.defineProperty(Array.prototype, 'at', { value: at, configurable: true, writable: true }); Object.defineProperty(String.prototype, 'at', { value: at, configurable: true, writable: true }); }
+  </script>
   <script async src="vendor/es-module-shims/es-module-shims.js"></script>
   <script type="importmap">
     { "imports": {
