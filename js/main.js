@@ -241,6 +241,7 @@ app.baseLocalTime = (id) => { const a = app.actor(id); return a ? baseLocalTime(
 let saveTimer = 0;
 function scheduleSave() {
   clearTimeout(saveTimer);
+  if (app.phoneMode) return; // the phone mirrors the desktop scene and never stores it
   saveTimer = setTimeout(() => { saveScene(app.scene); app.saveProject(); }, 300);
 }
 
