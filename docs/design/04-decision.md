@@ -10,3 +10,7 @@ Rejected: A (stage feels far away; its two-column evidence view lives on as the 
 - `js/core/assemble.js` breakdown + mappings → scene. Scene 90 uses the predefined template (`scene90()`) plus source links; groups are never expanded; unmatched elements become labelled placeholders (no interactions).
 - UI: landing overlay, workspace bar (Script · Breakdown · Stage · Director · Cameras), Script and Breakdown drawers over the stage, context chip for the selected actor in the Director, redo.
 - Source colours: script, AI inference, director, asset library — the same badges everywhere.
+
+## Implementation status (working notes)
+- Done (unit-tested, 50 green): screenplay.js, script90.js, assets.js, breakdown.js, breakdown90.js (prepared, origin 'curated'), project.js, assemble.js, blankScene() in scene.js, validateScene allows 0 actors + `setPieces`, engine/setpieces.js (SetPiecesView).
+- Next: UI — landing.js (overlay; `?landing=0` skips it for old e2e tests via helpers.openApp), script.js drawer, breakdown.js drawer (two-panel evidence, Analyze via nebius chat()+validateBreakdown, "Use prepared example" for Scene 90, findings review, mapping table, Assemble), library.js (left pane tabs Scene/Library/Animations, piece inspector, TransformControls for pieces/props), main.js (app.project, openProject/newProject, saveProject in scheduleSave, redo, 0-actor guards, SetPiecesView sync + picking), inspector empty state, director selected-actor context chip, CSS, e2e flows A–D, README/docs, screenshots.
