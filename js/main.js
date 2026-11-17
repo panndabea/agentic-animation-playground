@@ -10,6 +10,9 @@ import { compileSchedule, actorStateAt, eventsBetween, FADE_S, MAX_ACTORS } from
 import { cloneScene, validateScene } from './core/validate.js';
 import { EMOTIONS, isLoopClip } from './core/catalog.js';
 import { demoScene, colorOf, addActor, removeActor, serialize, saveScene, loadSavedScene, loadFavorites, saveFavorites, clearSaved } from './core/scene.js';
+import { createProject, saveProject, loadProject, activeProjectId, setActiveProject, exportProject, importProject } from './core/project.js';
+import { SetPiecesView } from './engine/setpieces.js';
+import { initWorkspace } from './ui/workspace.js';
 import { initGallery } from './ui/gallery.js';
 import { initInspector } from './ui/inspector.js';
 import { initTimeline } from './ui/timeline.js';
@@ -23,7 +26,7 @@ const listeners = {};
 
 const app = {
   lib: null, scene: null, schedule: null, clipMarkers: {}, views: new Map(), rt: new Map(), states: new Map(),
-  selectedId: null, selectedSeg: null, contacts: new Map(), sceneState: null, setView: null, propsView: null, time: 0, playing: false, loopScene: false, history: [], favorites: loadFavorites(),
+  selectedId: null, selectedSeg: null, contacts: new Map(), sceneState: null, setView: null, propsView: null, time: 0, playing: false, loopScene: false, history: [], future: [], project: null, selectedPiece: null, favorites: loadFavorites(),
   showSkeleton: false,
   on(evt, fn) { (listeners[evt] ||= []).push(fn); return () => { listeners[evt] = listeners[evt].filter((f) => f !== fn); }; },
   emit(evt, ...args) { for (const fn of listeners[evt] || []) fn(...args); },
@@ -36,7 +39,9 @@ const app = {
   checkpoint() {
     app.history.push(cloneScene(app.scene));
     if (app.history.length > 100) app.history.shift();
+    app.future = [];
     $('btn-undo').disabled = false;
+    $('btn-redo').disabled = true;
   },
   commit(next, { record = true } = {}) {
     if (record) app.checkpoint();
@@ -54,15 +59,51 @@ const app = {
   undo() {
     const prev = app.history.pop();
     if (!prev) return;
+    app.future.push(app.scene);
     app.scene = prev;
     recompile();
     scheduleSave();
     $('btn-undo').disabled = !app.history.length;
+    $('btn-redo').disabled = false;
     app.emit('scene');
     app.toast('Undone');
   },
+  redo() {
+    const next = app.future.pop();
+    if (!next) return;
+    app.history.push(app.scene);
+    app.scene = next;
+    recompile();
+    scheduleSave();
+    $('btn-undo').disabled = false;
+    $('btn-redo').disabled = !app.future.length;
+    app.emit('scene');
+    app.toast('Redone');
+  },
+  selectPiece(id) {
+    app.selectedPiece = id;
+    app.emit('piece');
+  },
+  /** Switches the whole workspace to another project (scene, script, breakdown). */
+  openProject(p, scene, message) {
+    app.project = p;
+    setActiveProject(p.id);
+    app.loadScene(scene, message);
+    app.saveProject();
+    app.emit('project');
+  },
+  newProject(opts, scene, message) { app.openProject(createProject({ ...opts, scene }), scene, message); },
+  saveProject() {
+    if (!app.project) return;
+    app.project.scene = serialize(app.scene);
+    if (!saveProject(app.project)) app.toast('Could not save the project (browser storage full or blocked). Export it as a file.', true);
+  },
+  projectChanged() { app.saveProject(); app.emit('project'); },
   select(id) {
-    if (!app.actor(id)) return;
+    if (!app.actor(id)) {
+      if (!app.scene.actors.length && app.selectedId !== null) { app.selectedId = null; app.emit('select'); }
+      return;
+    }
     app.selectedId = id;
     for (const [vid, v] of app.views) v.setSelected(vid === id);
     app.emit('select');
@@ -125,20 +166,23 @@ const app = {
     app.select(added.id);
   },
   removeActor(id) {
-    if (app.scene.actors.length <= 1) return app.toast('Keep at least one actor.', true);
-    let res;
+        let res;
     app.edit((s) => { res = removeActor(s, id); });
-    if (app.selectedId === id) app.select(app.scene.actors[0].id);
+    if (app.selectedId === id) app.select(app.scene.actors[0]?.id);
     app.toast(`Removed actor${res.actions || res.rules ? ` plus ${res.actions} action(s) and ${res.rules} dependent rule(s)` : ''}.`);
   },
   loadScene(scene, message) {
     app.history = [];
+    app.future = [];
     $('btn-undo').disabled = true;
+    $('btn-redo').disabled = true;
+    app.selectedPiece = null;
     app.scene = scene;
     app.rt.clear();
     recompile();
     app.selectedSeg = null;
-    app.select(scene.actors[0].id);
+    app.selectedId = null;
+    app.select(scene.actors[0]?.id);
     app.seek(0);
     app.pause();
     scheduleSave();
@@ -196,7 +240,7 @@ app.baseLocalTime = (id) => { const a = app.actor(id); return a ? baseLocalTime(
 let saveTimer = 0;
 function scheduleSave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => saveScene(app.scene), 300);
+  saveTimer = setTimeout(() => { saveScene(app.scene); app.saveProject(); }, 300);
 }
 
 let stage;
@@ -242,6 +286,7 @@ function syncSet() {
   const key = props.map((p) => `${p.id}:${p.kind}`).join('|');
   if (app.propsView && (app.propsView.key !== key || !props.length)) { app.propsView.dispose(); app.propsView = null; }
   if (props.length && !app.propsView) app.propsView = new PropsView(stage.scene, props);
+  app.pieces.sync(app.scene.setPieces || []);
 }
 
 function restActor(a, ss, r) {
@@ -370,7 +415,11 @@ function setupViewportInput() {
   canvas.addEventListener('pointerdown', (ev) => {
     if (app.studio.pointerDown(ev)) return;
     const id = stage.pick(ev, [...app.views.values()].map((v) => v.model));
-    if (!id) return;
+    if (!id) {
+      const pid = stage.pick(ev, app.pieces.pickables(), 'pieceId') || (app.propsView && stage.pick(ev, [app.propsView.root], 'propId'));
+      if (pid || app.selectedPiece) app.selectPiece(pid || null);
+      return;
+    }
     app.select(id);
     const a = app.actor(id);
     const p = stage.groundPoint(ev);
@@ -395,23 +444,26 @@ function setupViewportInput() {
 function setupTopbar() {
   $('btn-add-actor').onclick = () => app.addActor();
   app.on('scene', () => { $('btn-add-actor').disabled = app.scene.actors.length >= MAX_ACTORS; });
-  window.addEventListener('pagehide', () => { clearTimeout(saveTimer); saveScene(app.scene); });
+  window.addEventListener('pagehide', () => { clearTimeout(saveTimer); saveScene(app.scene); app.saveProject(); });
+  $('btn-redo').onclick = () => app.redo();
   $('btn-undo').onclick = () => app.undo();
   $('tl-prev-line').onclick = () => app.stepLine(-1);
   $('tl-next-line').onclick = () => app.stepLine(1);
-  $('btn-scene90').onclick = () => { app.loadScene(demoScene('scene90'), 'Loaded Scene 90 — press ▶ or jump to a dialogue line in the timeline.'); };
+  $('btn-scene90').onclick = () => app.openExample();
   $('demo-select').onchange = (e) => {
     const v = e.target.value;
     e.target.value = '';
-    if (v) app.loadScene(demoScene(v), `Loaded ${demoScene(v).meta.title}`);
+    if (v === 'scene90') app.openExample();
+    else if (v) app.newProject({ title: demoScene(v).meta.title, kind: 'example' }, demoScene(v), `Loaded ${demoScene(v).meta.title} as a new project`);
   };
   $('btn-export').onclick = () => {
-    const data = JSON.stringify(serialize(app.scene), null, 2);
+    app.saveProject();
+    const data = JSON.stringify(app.project ? exportProject(app.project, app.scene) : serialize(app.scene), null, 2);
     const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
-    const a = h('a', { href: url, download: `scene-${(app.scene.meta?.demo || 'custom')}-${new Date().toISOString().slice(0, 10)}.json` });
+    const a = h('a', { href: url, download: `project-${(app.project?.title || app.scene.meta?.demo || 'custom').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-${new Date().toISOString().slice(0, 10)}.json` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    app.toast('Scene exported (no API key or settings included).');
+    app.toast('Project exported: script revisions, breakdown, review, mappings and scene (no API key or settings).');
   };
   $('btn-import-label').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file-import').click(); } };
   $('file-import').onchange = async (e) => {
@@ -419,9 +471,9 @@ function setupTopbar() {
     e.target.value = '';
     if (!f) return;
     try {
-      const res = validateScene(JSON.parse(await f.text()), app.clipDuration);
+      const res = importProject(JSON.parse(await f.text()), app.clipDuration);
       if (!res.ok) return app.toast(`Import failed: ${res.errors.join(' ')}`, true);
-      app.loadScene(res.scene, `Imported ${f.name}${res.warnings.length ? ` — ${res.warnings.length} warning(s)` : ''}`);
+      app.openProject(res.project, res.scene, `Imported ${f.name} as a new project${res.warnings.length ? ` — ${res.warnings.length} warning(s)` : ''}`);
     } catch (err) { app.toast(`Import failed: ${err.message}`, true); }
   };
   $('btn-reset').onclick = () => {
@@ -429,7 +481,7 @@ function setupTopbar() {
     clearSaved();
     app.favorites.clear();
     app.emit('favorites');
-    app.loadScene(demoScene('group'), 'Playground reset');
+    app.newProject({ title: 'Demo B · Group reaction', kind: 'example' }, demoScene('group'), 'Playground reset');
   };
   $('btn-camera').onclick = () => stage.resetCamera();
   $('btn-skeleton').onclick = (e) => {
@@ -445,6 +497,7 @@ function setupTopbar() {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     if (typing) return;
     if (e.code === 'Space') { e.preventDefault(); app.togglePlay(); }
+    else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); app.redo(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); app.undo(); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && app.selectedSeg) {
       const seg = app.schedule.segById.get(app.selectedSeg);
@@ -469,10 +522,21 @@ async function main() {
     throw err;
   }
   $('loading').hidden = true;
-  const saved = loadSavedScene(app.clipDuration);
-  app.scene = saved || demoScene('group');
+  app.pieces = new SetPiecesView(stage.scene);
+  let project = loadProject(activeProjectId());
+  let scene = null;
+  if (project?.scene) { const r = validateScene(project.scene, app.clipDuration); if (r.ok) scene = r.scene; }
+  if (!scene) {
+    const legacy = loadSavedScene(app.clipDuration); // pre-project autosave
+    scene = legacy || demoScene('group');
+    project = createProject({ title: legacy ? (legacy.meta?.title || 'Restored scene') : 'Demo B · Group reaction', kind: legacy ? 'import' : 'example', scene });
+    if (legacy) { saveProject(project); setActiveProject(project.id); }
+  }
+  const saved = !!loadProject(project.id);
+  app.project = project;
+  app.scene = scene;
   recompile();
-  app.select(app.scene.actors[0].id);
+  app.select(app.scene.actors[0]?.id);
   setupTopbar();
   setupViewportInput();
   initGallery(app);
@@ -481,10 +545,11 @@ async function main() {
   initDirector(app);
   app.studio = initStudio(app);
   app.viewfinder = initViewfinder(app, { stage, studio: app.studio });
+  app.workspace = initWorkspace(app);
   app.seek(0);
   app.emit('scene');
   document.body.dataset.ready = 'true';
-  if (!saved) app.toast('Demo B loaded — press ▶ (Space) to play the scene, or pick any clip on the left.');
+  if (!saved && !app.workspace.landingOpen) app.toast('Demo B loaded — press ▶ (Space) to play the scene, or pick any clip on the left.');
   requestAnimationFrame(frame);
 }
 

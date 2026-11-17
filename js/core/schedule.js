@@ -300,7 +300,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       start = i === 0 ? FIRST_LINE_S : lineById.get(dialogue[i - 1].id).end + (l.gap ?? LINE_GAP_S);
     }
     const duration = lineDuration(l);
-    const rec = { id: l.id, index: i, speaker: l.speaker || null, text: l.text, parenthetical: l.parenthetical || null,
+    const rec = { id: l.id, index: i, speaker: l.speaker || null, text: l.text, sourceStart: l.sourceStart, parenthetical: l.parenthetical || null,
       start: Math.max(0, start), duration, end: Math.max(0, start) + duration, noteId: l.noteId || null };
     lines.push(rec);
     lineById.set(l.id, rec);
