@@ -554,7 +554,7 @@ app.poseAt = (scene, schedule, t) => {
     v.overlay({ emotion: schedule.emotions?.[a.id] ?? a.emotion, clock: st.frozenBy ? st.frozenAt : t, lookAtTarget: target ? target.headWorld(_pt) : fixed ? _pt.fromArray(fixed) : null, lookAtWeight: st.lookAt?.weight || 0 });
     if (st.gesture) applyGesture(v, st, st.gesture.propRest);
   }
-  if (app.propsView) app.propsView.update(state, app.views);
+  if (app.propsView) app.propsView.update(state, used);
   return state;
 };
 app.compileTake = (scene) => compileSchedule(scene, app.clipDuration, app.clipMarkers);
