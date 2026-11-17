@@ -87,7 +87,7 @@ export function expandPlan(plan, scene) {
       const wid = `${pid}_${i + 1}_toSeat`;
       actions.push({ id: wid, actorId: actor.id, type: 'walk', to: seat, speedMps: st?.speedMps || 1.2, blockingPlanId: pid, semantic: 'move_to',
         ...(chain() ? { anchor: chain() } : {}), ...(plan.noteId ? { noteId: plan.noteId } : {}) });
-      prev = wid; anchor = null;
+      prev = wid; anchor = null; here = chairSeat(seat)?.seat || here;
       a = { clip: 'Sitting_Enter', seat, posture: 'sitting', semantic: 'sit_down' };
     } else if (step.type === 'moveTo') {
       if (!tgt || tgt.actorId || tgt.propId) { errors.push(`${at}: moveTo needs a named location, chair or [x, 0, z] point.`); return; }
