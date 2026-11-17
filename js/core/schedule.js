@@ -663,7 +663,8 @@ export function localTime(seg, t) {
   if (seg.type === 'walk' || seg.type === 'gesture') return tt % seg.clipDuration;
   if (tt >= seg.clipDuration && seg.duration * seg.speed > seg.clipDuration + 1e-6) {
     const r = tt % seg.clipDuration;
-    return tt >= seg.duration * seg.speed - 1e-6 ? seg.clipDuration : r;
+    const planned = (seg.interruptedAt !== undefined ? seg.plannedDuration ?? seg.duration : seg.duration) * seg.speed;
+    return tt >= planned - 1e-6 ? seg.clipDuration : r; // an interrupted repeat holds its current frame
   }
   return Math.min(tt, seg.clipDuration);
 }
