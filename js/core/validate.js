@@ -269,6 +269,9 @@ function cameraOps(list, next, ctx, errors, changes) {
       if (op.position) c.position = [...op.position];
       if (op.rotationDeg) c.rotation = op.rotationDeg.map((d) => d * DEG);
       if (op.enabled !== undefined) c.enabled = op.enabled;
+      if (Number.isFinite(op.sensorWidthMm) && Number.isFinite(op.sensorHeightMm) && op.sensorWidthMm >= 4 && op.sensorWidthMm <= 70 && op.sensorHeightMm >= 3 && op.sensorHeightMm <= 60) {
+        c.sensorWidthMm = op.sensorWidthMm; c.sensorHeightMm = op.sensorHeightMm;
+      }
     };
     if (op.op === 'add') {
       if (next.cameras.length >= MAX_CAMERAS) { errors.push(`${at}: at most ${MAX_CAMERAS} cameras.`); continue; }

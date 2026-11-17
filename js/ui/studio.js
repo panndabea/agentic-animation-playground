@@ -259,10 +259,10 @@ export function initStudio(app) {
   }
 
   /** Fits a 3:2 frame into `viewEl` and returns its rect relative to the canvas. */
-  function fitView(viewEl, frameEl, origin) {
+  function fitView(viewEl, frameEl, origin, aspect = ASPECT) {
     const r = viewEl.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return null;
-    const w = Math.floor(Math.min(r.width, r.height * ASPECT)); const hh = Math.floor(w / ASPECT);
+    const w = Math.floor(Math.min(r.width, r.height * aspect)); const hh = Math.floor(w / aspect);
     const x = Math.round((r.width - w) / 2); const y = Math.round((r.height - hh) / 2);
     if (frameEl) Object.assign(frameEl.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${hh}px` });
     return { x: Math.round(r.left - origin.left) + x, y: Math.round(r.top - origin.top) + y, w, h: hh };
@@ -323,7 +323,7 @@ export function initStudio(app) {
     for (const el of $('monitors').children) {
       const c = camData(el.dataset.id);
       if (!c || !c.enabled) continue;
-      const rect = fitView(el.querySelector('.mon-view'), el.querySelector('.mon-frame'), origin);
+      const rect = fitView(el.querySelector('.mon-view'), el.querySelector('.mon-frame'), origin, c.sensorWidthMm / c.sensorHeightMm);
       if (rect) views.push({ id: c.id, camera: rig.camera(c.id), ...rect });
     }
     return views;
@@ -348,7 +348,7 @@ export function initStudio(app) {
     const views = [];
     const sel = camData(app.selectedCameraId);
     if (sel?.enabled && !$('pip').hidden) {
-      const rect = fitView($('pip-view'), null, canvas.getBoundingClientRect());
+      const rect = fitView($('pip-view'), null, canvas.getBoundingClientRect(), sel.sensorWidthMm / sel.sensorHeightMm);
       if (rect) views.push({ id: sel.id, camera: rig.camera(sel.id), ...rect });
     }
     lastViews = views;
@@ -362,7 +362,7 @@ export function initStudio(app) {
     const slug = c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || c.id;
     return `cam${indexOf(c.id) + 1}_${slug}${timeTag()}.png`;
   }
-  const captureCanvas = (id, [w, hh] = CAPTURE) => stage.capture(rig.camera(id), w, hh, editorObjects());
+  const captureCanvas = (id, [w] = CAPTURE) => { const c = camData(id); const a = c ? c.sensorWidthMm / c.sensorHeightMm : ASPECT; return stage.capture(rig.camera(id), w, Math.round(w / a), editorObjects()); };
   async function download(cv, name) {
     const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
     const url = URL.createObjectURL(blob);
