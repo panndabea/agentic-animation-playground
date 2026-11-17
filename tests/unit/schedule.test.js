@@ -151,3 +151,31 @@ test('a keep-clear step-aside cuts a freeze that starts with the walk', () => {
   assert.ok(Math.abs(s.segById.get('rx:after').start - s.segById.get('rx:f').end) < 1e-9);
   assert.ok(s.duration < 20);
 });
+
+test('walks resolved out of time order still chain from where the actor really is', () => {
+  const sc = { actors: [{ id: 'b', position: [-3, 0, 0] }], rules: [], actions: [
+    { id: 'late', actorId: 'b', type: 'walk', to: [3, 0, 0], start: 10 },
+    { id: 'early', actorId: 'b', type: 'walk', to: [0, 0, -3], start: 1 },
+  ] };
+  const s = compileSchedule(sc, clipDuration);
+  const early = s.segById.get('early'); const late = s.segById.get('late');
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.05;
+  assert.ok(near(early.path[0], [-3, 0, 0]), JSON.stringify(early.path[0]));
+  assert.ok(near(late.path[0], early.path.at(-1)), JSON.stringify(late.path[0]));
+  assert.ok(early.end < late.start);
+  assert.ok(!s.warnings.some((w) => /did not settle/.test(w)), s.warnings.join('; '));
+});
+
+test('a walk after an interrupted walk starts where the actor stopped, not at the unreached goal', () => {
+  const sc = scene();
+  sc.actors = [{ id: 'a', position: [0, 0, 3] }, { id: 'c', position: [-4, 0, -2] }];
+  sc.actions.push({ id: 'go', actorId: 'c', type: 'walk', to: [4, 0, -2], start: 0 },
+    { id: 'next', actorId: 'c', type: 'walk', to: [0, 0, -4], start: 10 });
+  sc.rules = [{ id: 'f', trigger: { actorId: 'a', actionId: 'slam', event: 'impact' }, targetActorId: 'c', reaction: { type: 'freeze', durationMs: 1000 } }];
+  const s = compileSchedule(sc, clipDuration);
+  const go = s.segById.get('go'); const next = s.segById.get('next');
+  assert.equal(go.interruptedAt, 1.5);
+  const stop = go.path.at(-1);
+  assert.ok(Math.hypot(next.path[0][0] - stop[0], next.path[0][2] - stop[2]) > 1, 'next must not start at the unreached goal');
+  assert.ok(next.path[0][0] < 0, JSON.stringify(next.path[0]));
+});
