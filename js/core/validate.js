@@ -1,13 +1,15 @@
 // Validation for structured directions (from the LLM or pasted JSON) and for
 // imported scenes. Nothing from outside is applied before it passes here.
-import { compileSchedule, REACTION_TYPES, GESTURES, MAX_ACTORS, EVENT_START, EVENT_COMPLETE, reactionId } from './schedule.js';
+import { compileSchedule, REACTION_TYPES, GESTURES, MAX_ACTORS, EVENT_START, EVENT_COMPLETE, BLOCKING_TYPES, reactionId } from './schedule.js';
+import { expandDirection } from './blocking.js';
+import { sceneHealth } from './health.js';
 import { EMOTION_IDS } from './catalog.js';
 import { MAX_CAMERAS, SHOT_PRESETS, FOCAL_RANGE, makeCamera, nextCameraId, presetCamera, validateCameras } from './camera.js';
 
 const ID_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
-const DIRECTION_KEYS = new Set(['summary', 'actions', 'rules', 'emotions', 'removeRules', 'cameras', 'notes', 'note', 'patches', 'constraints', 'baseRevision']);
+const DIRECTION_KEYS = new Set(['summary', 'actions', 'rules', 'emotions', 'removeRules', 'cameras', 'notes', 'note', 'patches', 'constraints', 'baseRevision', 'blocking']);
 const ACTION_FIELDS = ['id', 'actorId', 'clip', 'start', 'speed', 'repeats', 'type', 'to', 'speedMps', 'gesture', 'target', 'propId', 'hand', 'phases',
-  'anchor', 'seat', 'posture', 'semantic', 'label', 'avoidActorId', 'script'];
+  'anchor', 'seat', 'posture', 'semantic', 'label', 'avoidActorId', 'script', 'faceActorId', 'location', 'facingDeg', 'lookAtActorId', 'point', 'durationMs', 'blockingPlanId'];
 const RX_FIELDS = ['type', 'animation', 'targetActorId', 'speed', 'durationMs', 'gesture', 'propId', 'target', 'to', 'speedMps', 'location', 'point', 'hand', 'phases', 'avoidActorId', 'semantic'];
 const PATCH_FIELDS = ['phases', 'anchor', 'speed', 'start', 'speedMps'];
 const CONDITIONS = ['reaching', 'walking', 'busy'];
@@ -29,6 +31,9 @@ export function validateDirection(direction, ctx) {
   const { scene, clipDuration, clipMarkers = {} } = ctx;
 
   if (!isObj(direction)) return fail(['Response is not a JSON object.']);
+  const blk = expandDirection(direction, scene);
+  errors.push(...blk.errors); warnings.push(...blk.warnings);
+  direction = blk.direction;
   for (const k of Object.keys(direction)) if (!DIRECTION_KEYS.has(k)) errors.push(`Unsupported top-level field "${k}".`);
 
   const next = cloneScene(scene);
@@ -77,7 +82,8 @@ export function validateDirection(direction, ctx) {
     if (!actorIds.has(a.actorId)) errors.push(`${at} (${a.id}): actor "${a.actorId}" does not exist.`);
     if (a.type === 'gesture') { if (!GESTURES.includes(a.gesture)) errors.push(`${at} (${a.id}): gesture must be one of ${GESTURES.join(', ')}.`); }
     else if (a.type === 'walk') { if (!(typeof a.to === 'string' || (Array.isArray(a.to) && a.to.length === 3 && a.to.every(Number.isFinite)))) errors.push(`${at} (${a.id}): walk needs "to" (a named location or [x, 0, z]).`); }
-    else if (a.type !== undefined && a.type !== 'playAnimation') errors.push(`${at} (${a.id}): type must be playAnimation, walk or gesture.`);
+    else if (BLOCKING_TYPES.includes(a.type)) { /* turn / lookAt / hold: targets are resolved by the compiler, unknown ones become warnings */ }
+    else if (a.type !== undefined && a.type !== 'playAnimation') errors.push(`${at} (${a.id}): type must be playAnimation, walk, gesture, turn, lookAt or hold.`);
     else if (!hasClip(a.clip)) errors.push(`${at} (${a.id}): animation "${a.clip}" is not in the loaded library.`);
     if (a.anchor !== undefined) anchorErrors(a.anchor, `${at}.anchor`, next, lineIds, errors);
     checkRange(a, 'start', at, errors, true);
@@ -236,7 +242,9 @@ export function validateDirection(direction, ctx) {
   warnings.push(...overlapWarnings(schedule));
   if (!changes.length) errors.push('The direction contains no changes.');
   if (errors.length) return fail(errors, warnings);
-  return { ok: true, errors, warnings, changes, nextScene: next, notes: arr(direction.notes, 'notes', []).map(String) };
+  const known = new Set(sceneHealth(scene, compileSchedule(scene, clipDuration, clipMarkers)).map((f) => `${f.title}|${f.text}`));
+  const health = sceneHealth(next, schedule).filter((f) => !known.has(`${f.title}|${f.text}`));
+  return { ok: true, errors, warnings, changes, nextScene: next, schedule, blocking: blk.plans, health, notes: arr(direction.notes, 'notes', []).map(String) };
 
   function fail(errs, warns = []) {
     return { ok: false, errors: errs, warnings: warns, changes, nextScene: null };
@@ -401,7 +409,7 @@ export function validateScene(data, clipDuration) {
     if (!isObj(x) || !validId(x.id) || actionIds.has(x.id)) { warnings.push(`${at}: invalid or duplicate id, dropped.`); continue; }
     if (!ids.has(x.actorId)) { warnings.push(`${at} (${x.id}): unknown actor, dropped.`); continue; }
     if (isSemanticAction(x)) {
-      if (x.type !== 'walk' && x.type !== 'gesture' && !clipDuration(x.clip)) { warnings.push(`${at} (${x.id}): unknown clip "${String(x.clip).slice(0, 40)}", dropped.`); continue; }
+      if (x.type !== 'walk' && x.type !== 'gesture' && !BLOCKING_TYPES.includes(x.type) && !clipDuration(x.clip)) { warnings.push(`${at} (${x.id}): unknown clip "${String(x.clip).slice(0, 40)}", dropped.`); continue; }
       if (x.type === 'gesture' && !GESTURES.includes(x.gesture)) { warnings.push(`${at} (${x.id}): unknown gesture, dropped.`); continue; }
       actionIds.add(x.id); scene.actions.push(sanitizeJson(x)); continue;
     }
@@ -432,13 +440,13 @@ export function validateScene(data, clipDuration) {
       delayMs: num(r.delayMs, 0, 10000, 0), source: ['ai', 'json', 'demo', 'manual'].includes(r.source) ? r.source : 'manual', enabled: r.enabled !== false,
     });
   }
-  for (const k of ['dialogue', 'props', 'notes', 'constraints', 'changes', 'setPieces']) {
+  for (const k of ['dialogue', 'props', 'notes', 'constraints', 'changes', 'setPieces', 'locations']) {
     if (data[k] === undefined) continue;
     if (!Array.isArray(data[k])) { warnings.push(`"${k}" must be an array; ignored.`); continue; }
     const seen = new Set();
     scene[k] = data[k].filter((x, i) => {
       const ok = isObj(x) && validId(x.id) && !seen.has(x.id) && (k !== 'dialogue' || typeof x.text === 'string')
-        && ((k !== 'props' && k !== 'setPieces') || (Array.isArray(x.position) && x.position.length === 3 && x.position.every((v) => Number.isFinite(v))));
+        && ((k !== 'props' && k !== 'setPieces' && k !== 'locations') || (Array.isArray(x.position) && x.position.length === 3 && x.position.every((v) => Number.isFinite(v))));
       if (!ok) warnings.push(`${k}[${i}]: invalid or duplicate entry, dropped.`);
       else seen.add(x.id);
       return ok;
@@ -461,6 +469,9 @@ function anchorErrors(anc, at, scene, lineIds, errors) {
 
 function describeAction(a) {
   if (a.type === 'walk') return `${a.actorId} walks to ${Array.isArray(a.to) ? a.to.join(', ') : a.to}`;
+  if (a.type === 'turn') return `${a.actorId} turns toward ${a.faceActorId || a.location || `${a.facingDeg}°`}`;
+  if (a.type === 'lookAt') return `${a.actorId} looks at ${a.lookAtActorId || a.location || 'a point'}`;
+  if (a.type === 'hold') return `${a.actorId} holds for ${((a.durationMs || 1000) / 1000).toFixed(1)} s`;
   if (a.type === 'gesture') return `${a.actorId} ${a.gesture}${a.propId ? ` (${a.propId})` : ''}`;
   return `${a.actorId} plays ${a.clip}${a.anchor ? '' : ` at ${fmt(a.start ?? 0)}s`}`;
 }
@@ -495,7 +506,7 @@ function ruleTargets(rule, scene) {
 }
 function validId(v) { return typeof v === 'string' && ID_RE.test(v); }
 function isSemanticAction(x) {
-  return x.type === 'walk' || x.type === 'gesture' || isObj(x.anchor) || typeof x.seat === 'string' || typeof x.noteId === 'string' || typeof x.posture === 'string' || typeof x.semantic === 'string';
+  return x.type === 'walk' || x.type === 'gesture' || BLOCKING_TYPES.includes(x.type) || isObj(x.anchor) || typeof x.seat === 'string' || typeof x.noteId === 'string' || typeof x.posture === 'string' || typeof x.semantic === 'string';
 }
 function isSemanticRule(r) {
   const t = r.trigger;

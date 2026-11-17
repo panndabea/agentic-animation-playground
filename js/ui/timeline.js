@@ -49,14 +49,15 @@ export function initTimeline(app) {
 
   function segEl(s, c) {
     const overlay = s.type !== 'playAnimation';
-    const label = s.type === 'playAnimation' ? s.clip : s.type === 'lookAt' ? `look → ${app.actorName(s.lookAtActorId)}` : s.type === 'walk' ? (s.label || 'walk') : s.type === 'gesture' ? (s.label || s.gesture) : s.type === 'release' ? 'release' : 'freeze';
+    const label = s.type === 'playAnimation' ? (s.semantic === 'stand_up' ? 'stand' : s.semantic === 'sit_down' ? 'sit' : s.clip) : s.type === 'lookAt' ? `look → ${s.lookAtActorId ? app.actorName(s.lookAtActorId) : 'point'}`
+      : s.type === 'walk' ? (s.label || `walk → ${s.to?.location || s.to?.chair || 'point'}`) : s.type === 'turn' ? (s.label || 'turn') : s.type === 'hold' ? (s.label || 'wait') : s.type === 'gesture' ? (s.label || s.gesture) : s.type === 'release' ? 'release' : 'freeze';
     const rule = s.ruleId && app.scene.rules.find((r) => r.id === s.ruleId);
     const el = h('div', {
-      class: `seg ${s.kind}${overlay ? ' overlay' : ''}${s.id === app.selectedSeg ? ' sel' : ''}`,
+      class: `seg ${s.kind} seg-${s.type}${overlay ? ' overlay' : ''}${s.id === app.selectedSeg ? ' sel' : ''}`,
       dataset: { seg: s.id }, tabindex: '0',
       style: { left: `${s.start * pps}px`, width: `${Math.max(6, s.duration * pps)}px`, '--c': c },
       title: s.kind === 'source'
-        ? `${s.id}: ${s.clip} · start ${fmt(s.start)} s · ${fmt(s.duration)} s · drag to move`
+        ? `${s.id}: ${s.clip || s.semantic || s.type}${s.noteId ? ` · note ${s.noteId}` : ''}${s.anchor ? ` · after ${s.anchor.lineId ? `line ${s.anchor.lineId} ${s.anchor.edge || 'start'}` : `${s.anchor.actionId || s.anchor.state} ${s.anchor.event || ''}`}` : ''} · start ${fmt(s.start)} s · ${fmt(s.duration)} s · drag to move`
         : `${s.ruleId} (derived): ${label} at ${fmt(s.start)} s, caused by ${s.cause}. Edit the rule in the inspector.`,
       onpointerdown: (e) => startSegDrag(e, s),
       onkeydown: (e) => {

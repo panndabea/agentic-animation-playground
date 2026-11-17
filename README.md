@@ -132,6 +132,16 @@ Per-actor AnimationMixer, evaluated explicitly for time t   js/engine/actor.js
   hand-to-chest distance), e.g. `Punch_Cross` impact at 0.283. Any action can
   get extra markers in the Inspector.
 
+## Blocking (v6)
+
+Press **Blocking** in the Stage toolbar to stage actors directly. Select an actor, then
+build a plan with **Move To** (click the floor or a named location), **Face**, **Look At**,
+**Stand up**, **Sit down** and **Wait until a line ends**. Preview the route and choose
+an event-based start. **Propose…** sends the plan through the same validated Director
+proposal as AI and voice directions. Scene Health lists spatial, timing and capability
+problems with suggested fixes, and **Run from line** / **Next event** support rehearsal.
+Details and limits: [docs/blocking.md](docs/blocking.md).
+
 ## Camera Studio
 
 Two workspace tabs, **Stage** and **Camera Studio**, share one scene, one

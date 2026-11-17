@@ -4,13 +4,27 @@
 import { actorStateAt } from './schedule.js';
 import { pointAlong } from './nav.js';
 
-export function placementAt(schedule, actor, t) {
+export function placementAt(schedule, actor, t, depth = 0) {
   let position = [...(actor.position || [0, 0, 0])];
   let facing = actor.rotation?.[1] || 0;
   let walking = null;
-  const walks = schedule.segments.filter((s) => s.actorId === actor.id && (s.type === 'walk' || s.placeAt) && s.start <= t).sort((a, b) => a.start - b.start);
+  const walks = schedule.segments.filter((s) => s.actorId === actor.id && (s.type === 'walk' || s.type === 'turn' || s.placeAt) && s.start <= t).sort((a, b) => a.start - b.start);
   for (const s of walks) {
     if (s.placeAt) { position = [...s.placeAt]; facing = s.placeFacing ?? facing; continue; }
+    if (s.type === 'turn') {
+      const u = s.duration > 0 ? Math.min(1, (Math.min(t, s.end) - s.start) / s.duration) : 1;
+      const e = u * u * (3 - 2 * u);
+      // rotate from the evaluated heading; aim at where a faced actor is when the turn starts
+      const from = facing;
+      let want = s.endFacing;
+      if (s.faceActor && depth < 3) {
+        const p = placementAt(schedule, s.faceActor, s.start, depth + 1).position;
+        want = Math.atan2(p[0] - position[0], p[2] - position[2]);
+      }
+      const to = from + Math.atan2(Math.sin(want - from), Math.cos(want - from));
+      facing = from + (to - from) * e;
+      continue;
+    }
     const tt = Math.min(t, s.end) - s.start;
     const p = pointAlong(s.path, tt * s.walkSpeed);
     position = p.position;

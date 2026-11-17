@@ -14,6 +14,7 @@ export const GESTURES = ['tableSlam', 'reach', 'point', 'putDown'];
 export const STATE_EVENTS = ['startWalking', 'arrive', 'leave', 'sitDown', 'standUp', 'frozen'];
 export const CONDITIONS = ['reaching', 'busy', 'walking'];
 export const MAX_ACTORS = 12;
+export const BLOCKING_TYPES = ['turn', 'lookAt', 'hold'];
 export const FADE_S = 0.25;
 export const DEFAULT_LOOKAT_S = 2.5;
 export const DEFAULT_FREEZE_S = 1.5;
@@ -208,7 +209,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
     const c = chain.get(actorId);
     const type = spec.type === 'walk' ? 'walk' : spec.type === 'gesture' || spec.gesture ? 'gesture' : 'playAnimation';
     if (type === 'walk') {
-      const dest = destination(spec.to, warnings, base.id);
+      const dest = destination(spec.to, warnings, base.id, locationsOf(scene));
       if (!dest) return null;
       const avoid = spec.avoidActorId ? avoidCells(spec.avoidActorId) : null;
       const from = hints.get(`walk:${base.id}`);
@@ -268,6 +269,42 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       after: () => { if (posture) c.posture = posture; if (st) { c.position = [...st.seat]; c.facing = st.facing; } } };
   }
 
+  // In-place blocking steps: turn the body, look at something, or hold the current pose.
+  function buildBlocking(spec, base) {
+    const c = chain.get(base.actorId);
+    if (spec.type === 'lookAt') {
+      const point = spec.location ? (locationsOf(scene)[spec.location]?.position || null) : Array.isArray(spec.point) ? spec.point.map(Number) : null;
+      if (!spec.lookAtActorId && !point) { warnings.push(`${base.id}: lookAt needs an actor, location or point`); return null; }
+      if (spec.lookAtActorId && !actors.has(spec.lookAtActorId)) { warnings.push(`${base.id}: unknown look-at actor ${spec.lookAtActorId}`); return null; }
+      return { ...base, type: 'lookAt', lookAtActorId: spec.lookAtActorId || null, lookAtPoint: point, markers: [],
+        duration: clampDuration(spec.durationMs, DEFAULT_LOOKAT_S), semantic: base.semantic || 'look_at' };
+    }
+    if (spec.type === 'hold') {
+      return { ...base, type: 'hold', markers: [], duration: clampDuration(spec.durationMs, 1), semantic: base.semantic || 'hold' };
+    }
+    // turn: rotate toward an actor, a location or an absolute heading without moving
+    let to = null;
+    if (spec.faceActorId) {
+      const o = chain.get(spec.faceActorId);
+      if (!o) { warnings.push(`${base.id}: unknown actor ${spec.faceActorId}`); return null; }
+      const p = o.position;
+      to = Math.atan2(p[0] - c.position[0], p[2] - c.position[2]);
+    } else if (spec.location) {
+      const l = locationsOf(scene)[spec.location];
+      if (!l) { warnings.push(`${base.id}: unknown location ${spec.location}`); return null; }
+      to = Math.atan2(l.position[0] - c.position[0], l.position[2] - c.position[2]);
+    } else if (Number.isFinite(Number(spec.facingDeg))) to = Number(spec.facingDeg) * Math.PI / 180;
+    if (to === null) { warnings.push(`${base.id}: turn needs an actor, location or facingDeg`); return null; }
+    const from = c.facing;
+    const delta = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+    const pos = [...c.position];
+    const fa = spec.faceActorId ? actors.get(spec.faceActorId) : null;
+    return { ...base, type: 'turn', markers: [], fromFacing: from, endFacing: from + delta, turnPosition: pos,
+      ...(fa ? { faceActor: { id: fa.id, position: [...(fa.position || [0, 0, 0])], rotation: fa.rotation ? [...fa.rotation] : undefined } } : {}),
+      duration: Math.max(0.3, Math.abs(delta) / 2.6), semantic: base.semantic || 'turn',
+      after: () => { c.facing = from + delta; } };
+  }
+
   function avoidCells(otherId) {
     const pts = segments.filter((s) => s.actorId === otherId && s.type === 'walk').map((s) => s.path);
     const set = new Set();
@@ -323,9 +360,10 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       anchorTime = r.time + (Number(action.anchor.offsetMs) || 0) / 1000;
       cause = r.eventId;
     }
-    const seg = buildBody(action, action.actorId, { id: action.id, kind: 'source', actorId: action.actorId, ruleId: null, cause: null,
+    const base = { id: action.id, kind: 'source', actorId: action.actorId, ruleId: null, cause: null,
       anchor: action.anchor || null, anchorEvent: cause, noteId: action.noteId || null, patchedBy: action.patchedBy || null,
-      semantic: action.semantic || null, label: action.label || null });
+      semantic: action.semantic || null, label: action.label || null };
+    const seg = BLOCKING_TYPES.includes(action.type) ? buildBlocking(action, base) : buildBody(action, action.actorId, base);
     if (!seg) return true;
     if (anchorTime !== null) seg.start = action.anchor.align === 'end' ? anchorTime - seg.duration : anchorTime;
     else seg.start = Number(action.start) || 0;
@@ -615,9 +653,18 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
   }
 }
 
-function destination(to, warnings, id) {
+/** Built-in set locations plus the scene's own named locations (scene.locations). */
+export function locationsOf(scene) {
+  const out = { ...LOCATIONS };
+  for (const l of scene?.locations || []) {
+    if (l && typeof l.id === 'string' && Array.isArray(l.position)) out[l.id] = { label: l.label || l.id, position: l.position.map(Number), facing: Number.isFinite(l.facing) ? l.facing : null, custom: true };
+  }
+  return out;
+}
+
+function destination(to, warnings, id, locs = LOCATIONS) {
   if (typeof to === 'string') {
-    const l = LOCATIONS[to];
+    const l = locs[to];
     if (l) return { location: to, position: [...l.position], facing: l.facing };
     const st = chairSeat(to);
     if (st) return { location: null, chair: to, position: [...st.seat], facing: st.facing };
