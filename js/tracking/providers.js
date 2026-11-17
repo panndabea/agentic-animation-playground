@@ -63,7 +63,11 @@ export class MarkerTrackingProvider {
   async start() {
     if (!this.stream) await this.requestPermissions();
     this.video = Object.assign(document.createElement('video'), { playsInline: true, muted: true, autoplay: true });
-    this.video.setAttribute('playsinline', ''); this.video.srcObject = this.stream; await this.video.play().catch(() => {});
+    this.video.setAttribute('playsinline', ''); this.video.srcObject = this.stream;
+    // an off-document video may stop delivering new frames (Chrome, iOS Safari), so keep it in the page, invisible
+    Object.assign(this.video.style, { position: 'fixed', left: '0', top: '0', width: '2px', height: '2px', opacity: '0', pointerEvents: 'none' });
+    document.body.append(this.video);
+    await this.video.play().catch(() => {});
     this.canvas = document.createElement('canvas'); this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
     this.worker = new Worker(new URL('./marker-worker.js', import.meta.url));
     this.worker.onmessage = (e) => this.onResult(e.data);
@@ -107,6 +111,7 @@ export class MarkerTrackingProvider {
   async stop() {
     this.on = false; cancelAnimationFrame(this.raf); this.worker?.terminate(); this.worker = null;
     this.stream?.getTracks().forEach((t) => t.stop()); this.stream = null; this.lastValid = null;
+    this.video?.remove(); this.video = null;
   }
 }
 

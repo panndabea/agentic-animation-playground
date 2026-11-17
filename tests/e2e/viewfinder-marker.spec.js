@@ -34,11 +34,9 @@ test('marker tracking: calibration required → tracking → translation from ma
   expect(Math.hypot(...p1.position.map((v, i) => v - p0.position[i]))).toBeLessThan(0.05); // calibration does not jump
 
   // marker half as big in the image → device twice as far away (≈0.49 m → 0.98 m with the assumed 63° FOV)
-  const dbg = () => page.evaluate(() => { const v = window.__app.viewfinder; return { pose: v.tracker.getPose(), cal: v.calibration, cam: v.pose() }; });
-  console.log('before', JSON.stringify(await dbg()));
   await page.evaluate(() => { window.__marker.blackPx = 80; });
-  await page.waitForTimeout(1500);
-  console.log('after', JSON.stringify(await dbg()), errors);
+  await expect.poll(() => page.evaluate(() => window.__app.viewfinder.tracker.getPose().diagnostics.markerPx), { timeout: 15_000 }).toBeLessThan(90);
+  await page.waitForTimeout(2500); // low-pass filter settles
   const p2 = await page.evaluate(() => window.__app.viewfinder.pose());
   const moved = Math.hypot(...p2.position.map((v, i) => v - p1.position[i]));
   expect(moved).toBeGreaterThan(0.35); expect(moved).toBeLessThan(0.65);
