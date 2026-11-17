@@ -362,7 +362,10 @@ export function initStudio(app) {
     const slug = c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || c.id;
     return `cam${indexOf(c.id) + 1}_${slug}${timeTag()}.png`;
   }
-  const captureCanvas = (id, [w] = CAPTURE) => { const c = camData(id); const a = c ? c.sensorWidthMm / c.sensorHeightMm : ASPECT; return stage.capture(rig.camera(id), w, Math.round(w / a), editorObjects()); };
+  const captureCanvas = (id, [w, hh] = CAPTURE) => { // largest frame of the camera's sensor aspect inside w × hh
+    const c = camData(id); const a = c ? c.sensorWidthMm / c.sensorHeightMm : ASPECT; const cw = Math.min(w, Math.round(hh * a));
+    return stage.capture(rig.camera(id), cw, Math.round(cw / a), editorObjects());
+  };
   async function download(cv, name) {
     const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
     const url = URL.createObjectURL(blob);
