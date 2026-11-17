@@ -115,9 +115,12 @@ export function initBreakdown(app, { show }) {
     const sel = items().find((x) => x.id === selected);
     const marks = [];
     for (const x of items()) for (const ev of x.evidence || []) if (ev.located) marks.push({ ...ev, id: x.id, cls: x.type ? 'finding' : x.classification, on: x.id === selected });
-    marks.sort((a, b) => a.start - b.start || b.end - a.end);
+    marks.sort((a, b) => (b.on - a.on) || a.start - b.start || b.end - a.end);
+    const chosen = [];
+    for (const m of marks) if (!chosen.some((c) => c.start < m.end && m.start < c.end)) chosen.push(m);
+    chosen.sort((a, b) => a.start - b.start);
     const out = []; let pos = sc.start;
-    for (const m of marks) {
+    for (const m of chosen) {
       if (m.start < pos) continue;
       out.push(rev.text.slice(pos, m.start));
       out.push(h('mark', { class: `ev ev-${m.cls}${m.on ? ' on' : ''}`, dataset: { evStart: m.start, item: m.id }, tabindex: '0', onclick: () => selectItem(m.id), onkeydown: (e) => { if (e.key === 'Enter') selectItem(m.id); } }, rev.text.slice(m.start, m.end)));
