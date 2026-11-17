@@ -8,6 +8,7 @@ import { validateTakes } from './takes.js';
 import { validateScene } from './validate.js';
 import { serialize } from './scene.js';
 import { phasesOf, effectiveScene } from './schedule.js';
+import { shotIssues } from './shots.js';
 
 export const STATUS = ['passed', 'warning', 'error', 'unverified', 'notChecked'];
 export const AREAS = {
@@ -18,9 +19,10 @@ export const AREAS = {
   events: { label: 'Events', cats: ['timeline'] },
   playback: { label: 'Playback', cats: ['playback'] },
   cameras: { label: 'Cameras', cats: ['cameras'] },
+  shots: { label: 'Shots', cats: ['shots'] },
   persistence: { label: 'Persistence', cats: ['persistence'] },
 };
-export const CATEGORY_LABEL = { script: 'Script & Breakdown', blocking: 'Blocking & Movement', animation: 'Animation & Actor State', props: 'Smart Props', timeline: 'Timeline & Events', playback: 'Playback determinism', cameras: 'Cameras & Shots', takes: 'Takes & Project', persistence: 'Persistence' };
+export const CATEGORY_LABEL = { script: 'Script & Breakdown', blocking: 'Blocking & Movement', animation: 'Animation & Actor State', props: 'Smart Props', timeline: 'Timeline & Events', playback: 'Playback determinism', cameras: 'Cameras', shots: 'Shot Planning', takes: 'Takes & Project', persistence: 'Persistence' };
 
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -183,6 +185,21 @@ export const CHECKS = [
       const v = validateTakes(ctx.project.takes, ctx.base || ctx.scene);
       for (const e of v.errors || []) out.push({ severity: 'error', title: 'Invalid take data', text: e, key: e });
       return { findings: out };
+    } },
+  { id: 'shots.references', category: 'shots', title: 'Shots: cameras, takes, event anchors, storyboard freshness', mandatory: false,
+    run(ctx) {
+      const list = ctx.project?.shots?.list || [];
+      if (!list.length) return { status: 'notChecked', reason: 'No shots planned.', findings: [] };
+      if (!ctx.evaluateTake) return { status: 'unverified', reason: 'Takes could not be evaluated.', findings: [] };
+      const takes = ctx.project.takes?.list || [];
+      const out = [];
+      for (const s of list) {
+        const ev = ctx.evaluateTake(s.takeId);
+        for (const x of shotIssues(s, { cameras: ev?.scene.cameras || ctx.scene.cameras || [], takes, evaluate: ctx.evaluateTake, revision: ctx.revision })) {
+          out.push({ severity: x.severity, title: x.title, text: x.text, key: `${s.id}|${x.frameId || ''}`, provenance: x.provenance || 'deterministic', entities: { shots: [s.id], cameras: s.cameraSetupId ? [s.cameraSetupId] : [] } });
+        }
+      }
+      return { findings: out, evidence: [`${list.length} shot(s), ${list.reduce((n, s) => n + (s.frames || []).length, 0)} storyboard frame(s)`] };
     } },
   { id: 'persistence.roundtrip', category: 'persistence', title: 'Scene survives save & reload', mandatory: true,
     run(ctx) {
