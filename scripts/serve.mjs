@@ -6,7 +6,7 @@ import { extname, join, normalize } from 'node:path';
 const root = process.cwd();
 const port = Number(process.env.PORT || 8080);
 const base = (process.env.BASE_PATH || '/').replace(/\/?$/, '/');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.md': 'text/markdown', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.md': 'text/markdown', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm' };
 
 createServer(async (req, res) => {
   let p;
