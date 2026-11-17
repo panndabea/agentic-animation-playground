@@ -1,7 +1,7 @@
 // Deterministic path planning for blocking: 8-connected A* on a floor grid built
 // from the set's collision geometry, string-pulled into a short polyline. Floor and
 // gallery are joined only by the staircase, so routes between levels climb it.
-import { ROOM, OBSTACLES, STAIRS, GALLERY } from './set90.js';
+import { ROOM, OBSTACLES, STAIRS, GALLERY, chairSeat } from './set90.js';
 
 export const CELL = 0.25;
 export const ACTOR_RADIUS = 0.3;
@@ -15,6 +15,7 @@ const wx = (i) => ROOM.minX + (i + 0.5) * CELL;
 const wz = (j) => ROOM.minZ + (j + 0.5) * CELL;
 
 function blockedByObstacle(o, x, z, pad) {
+  if (pad > 0 && o.pad !== undefined) pad = o.pad;
   if (o.kind === 'rect') {
     const [x0, z0, x1, z1] = o.rect;
     return x > x0 - pad && x < x1 + pad && z > z0 - pad && z < z1 + pad;
@@ -97,8 +98,42 @@ function lineFree(ax, az, bx, bz, extra) {
   return true;
 }
 
-/** A* on the floor grid. Start/goal inside an obstacle (e.g. a seated actor) exit/enter in a straight line. */
+/** The side spots of the chair whose seat `p` is on (a seated actor), or null. Behind the back does not count. */
+function chairExits(p) {
+  const o = OBSTACLES.find((ob) => {
+    if (!ob.chairId) return false;
+    const { seat } = chairSeat(ob.chairId);
+    return Math.abs(p[0] - seat[0]) < 0.25 + ob.pad && Math.abs(p[2] - seat[2]) < 0.25;
+  });
+  if (!o) return null;
+  const free = chairSeat(o.chairId).exits.filter((e) => isFree(e[0], e[2]));
+  return free.length ? free : null;
+}
+
+function polyLength(pts) {
+  let l = 0;
+  for (let k = 1; k < pts.length; k++) l += dist3(pts[k - 1], pts[k]);
+  return l;
+}
+
+/** Floor route; out of and into chairs through the gap beside them, whichever side is shorter. */
 function floorPath(from, to, extra) {
+  if (Math.hypot(to[0] - from[0], to[2] - from[2]) < 1e-3) return [[round(from[0]), 0, round(from[2])]];
+  let best = null;
+  for (const out of chairExits(from) || [null]) {
+    for (const inn of chairExits(to) || [null]) {
+      const mid = gridPath(out || from, inn || to, extra);
+      if (!mid) continue;
+      const pts = dedupe([...(out ? [[round(from[0]), 0, round(from[2])]] : []), ...mid, ...(inn ? [[round(to[0]), 0, round(to[2])]] : [])]);
+      const len = polyLength(pts);
+      if (!best || len < best.len - 1e-9) best = { pts, len };
+    }
+  }
+  return best && best.pts;
+}
+
+/** A* on the floor grid. Start/goal inside an obstacle exit/enter in a straight line. */
+function gridPath(from, to, extra) {
   const s = nearestFree(from[0], from[2], extra);
   const g = nearestFree(to[0], to[2], extra);
   if (!s || !g) return null;

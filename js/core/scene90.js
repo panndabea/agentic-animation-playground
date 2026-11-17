@@ -85,7 +85,7 @@ export function scene90() {
   const actions = [
     // "LACKNER strides in like he owns the mountain, Dr. KLEINKIRCHNER in tow."
     A('lackner_enter', 'lackner', { type: 'walk', to: 'head_of_table', speedMps: 1.6, start: 0.5, clip: 'Walk_Formal_Loop', script: 'LACKNER strides in like he owns the mountain' }),
-    A('kk_follow', 'kleinkirchner', { type: 'walk', to: [-2.4, 0, -1.0], speedMps: 1.5, anchor: { actionId: 'lackner_enter', event: 'start', offsetMs: 700 }, script: 'Dr. KLEINKIRCHNER in tow' }),
+    A('kk_follow', 'kleinkirchner', { type: 'walk', to: 'chair_r1', speedMps: 1.5, anchor: { actionId: 'lackner_enter', event: 'start', offsetMs: 700 }, script: 'Dr. KLEINKIRCHNER in tow' }),
     A('kk_sit', 'kleinkirchner', { clip: 'Sitting_Enter', seat: 'chair_r1', posture: 'sitting', anchor: { actionId: 'kk_follow', event: 'complete' } }),
     // "FALK clicks a remote ... He laser-points at the mountain's guts."
     A('falk_take_laser', 'falk', { type: 'gesture', gesture: 'reach', propId: 'laser_pointer', anchor: { lineId: 'l02', edge: 'start', offsetMs: 1200 } }),
@@ -142,7 +142,7 @@ export function scene90() {
   actions.push(
     A('falk_stand', 'falk', { clip: 'Sitting_Exit', posture: 'standing', noteId: 'note_falk_screen', anchor: { lineId: 'l02', edge: 'end', offsetMs: 200 } }),
     A('falk_to_screen', 'falk', { type: 'walk', to: 'in_front_of_screen', speedMps: 1.2, noteId: 'note_falk_screen', anchor: { actionId: 'falk_stand', event: 'complete' } }),
-    A('falk_back_to_seat', 'falk', { type: 'walk', to: [3.2, 0, -1.0], speedMps: 1.2, noteId: 'note_falk_screen', anchor: { lineId: 'l05b', edge: 'end', offsetMs: 300 }, script: 'He sits. Mission accomplished.' }),
+    A('falk_back_to_seat', 'falk', { type: 'walk', to: 'chair_r5', speedMps: 1.2, noteId: 'note_falk_screen', anchor: { lineId: 'l05b', edge: 'end', offsetMs: 300 }, script: 'He sits. Mission accomplished.' }),
     A('falk_sit', 'falk', { clip: 'Sitting_Enter', seat: 'chair_r5', posture: 'sitting', noteId: 'note_falk_screen', anchor: { actionId: 'falk_back_to_seat', event: 'complete' } }),
   );
   notes[0].patches = [{ lineId: 'l03', set: { anchor: { actionId: 'falk_to_screen', event: 'complete', offsetMs: 300 } } }];

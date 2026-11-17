@@ -17,9 +17,17 @@ export const CHAIRS = [
   ...CHAIR_X.map((x, i) => ({ id: `chair_r${i + 1}`, side: 'room', position: [x, 0, -1.95], rotationY: Math.PI })),
 ];
 
+/** Floor footprint of a chair as [minX, minZ, maxX, maxZ]; matches the seat and back built in crisisroom.js. */
+export function chairFootprint(c) {
+  const f = c.rotationY ? -1 : 1; const z0 = c.position[2] - f * 0.365; const z1 = c.position[2] + f * 0.16;
+  return [c.position[0] - 0.25, Math.min(z0, z1), c.position[0] + 0.25, Math.max(z0, z1)];
+}
+
 /** Walk-blocking geometry on the main floor. Rects are [minX, minZ, maxX, maxZ]; circles {x, z, r}. */
 export const OBSTACLES = [
-  { id: 'table_and_chairs', kind: 'rect', rect: [-3.45, -4.95, 4.25, -1.45], label: 'Conference table and chairs' },
+  { id: 'table', kind: 'rect', rect: [TABLE.minX, TABLE.minZ, TABLE.maxX, TABLE.maxZ], label: 'Conference table' },
+  // chairs get a slimmer clearance so actors can step out sideways into the gap next to their chair
+  ...CHAIRS.map((c) => ({ id: c.id, kind: 'rect', rect: chairFootprint(c), pad: 0.2, chairId: c.id, label: `Chair ${c.id.slice(6)}` })),
   { id: 'boulder_left', kind: 'circle', x: -7.4, z: 4.6, r: 1.25, h: 1.6, label: 'Boulder (left)' },
   { id: 'boulder_right', kind: 'circle', x: 9.6, z: -4.2, r: 1.45, h: 1.9, label: 'Boulder (right)' },
   { id: 'planter_front', kind: 'rect', rect: [-1.6, 3.0, 1.6, 4.6], h: 0.35, label: 'Sunken planter (front)' },
@@ -50,11 +58,14 @@ export function locationOf(id) {
   return LOCATIONS[id] || null;
 }
 
-/** Point on a chair where a seated actor's root sits, and the approach point behind it. */
+/** Gap between neighbouring chairs: actors get in and out of a chair sideways, never through its back. */
+export const CHAIR_SIDE_STEP = 0.7;
+
+/** Point on a chair where a seated actor's root sits, and the two side spots used to get in and out. */
 export function chairSeat(chairId) {
   const c = CHAIRS.find((ch) => ch.id === chairId);
   if (!c) return null;
-  const dir = c.side === 'window' ? -1 : 1;
-  return { seat: [c.position[0], 0, c.position[2]], approach: [c.position[0], 0, c.position[2] + dir * 0.9],
+  const [x, , z] = c.position;
+  return { seat: [x, 0, z], exits: [[x - CHAIR_SIDE_STEP, 0, z], [x + CHAIR_SIDE_STEP, 0, z]],
     facing: c.side === 'window' ? 0 : Math.PI };
 }

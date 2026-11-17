@@ -250,6 +250,9 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
     const posture = spec.posture === 'sitting' || spec.posture === 'standing' ? spec.posture : null;
     const st = spec.seat ? chairSeat(spec.seat) : null;
     if (spec.seat && !st) warnings.push(`${base.id}: unknown chair ${spec.seat}`);
+    if (st && Math.hypot(st.seat[0] - c.position[0], st.seat[2] - c.position[2]) > 0.3) {
+      warnings.push(`${base.id}: ${actorId} is not at ${spec.seat} and would jump into it; walk there first ("to": "${spec.seat}")`);
+    }
     return { ...base, type, clip, speed, clipDuration: cd, duration: (cd / speed) * repeats,
       markers: normalizeMarkers(spec.markers || (base.kind === 'reaction' ? clipMarkers[clip] : null)), posture,
       placeAt: st ? st.seat : null, placeFacing: st ? st.facing : null, seat: spec.seat || null,
@@ -605,8 +608,11 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
 function destination(to, warnings, id) {
   if (typeof to === 'string') {
     const l = LOCATIONS[to];
-    if (!l) { warnings.push(`${id}: unknown location ${to}`); return null; }
-    return { location: to, position: [...l.position], facing: l.facing };
+    if (l) return { location: to, position: [...l.position], facing: l.facing };
+    const st = chairSeat(to);
+    if (st) return { location: null, chair: to, position: [...st.seat], facing: st.facing };
+    warnings.push(`${id}: unknown location ${to}`);
+    return null;
   }
   if (Array.isArray(to) && to.length >= 2) return { location: null, position: [Number(to[0]), Number(to[1]) || 0, Number(to[to.length - 1])], facing: null };
   warnings.push(`${id}: walk needs a destination`);
