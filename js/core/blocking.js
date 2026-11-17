@@ -129,6 +129,12 @@ export function expandPlan(plan, scene) {
     steps.push({ ...desc, actionId: act.id });
     prev = act.id; anchor = null;
   });
+  // the first step(s) without an anchor start at the plan's fixed time (or 0)
+  for (const a of actions) {
+    if (a.anchor) continue;
+    delete a.anchor;
+    if (Number.isFinite(plan.start)) a.start = plan.start;
+  }
   return { actions, patches, errors, warnings, steps };
 }
 

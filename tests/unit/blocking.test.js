@@ -122,3 +122,27 @@ test('custom named locations are usable as destinations and survive serializatio
   assert.ok(back.ok, (back.errors || []).join('\n'));
   assert.deepEqual(back.scene.locations?.[0]?.position, [2, 0, 2]);
 });
+
+test('faceTo aims at where the other actor is when the turn starts, not where it ends up', () => {
+  const s = scene90();
+  const res = validateDirection({ note: { text: 'Kleinkirchner turns to Lackner at 2 s.' },
+    blocking: { actorId: 'kleinkirchner', id: 'kk_face', start: 2, steps: [{ type: 'faceTo', target: 'lackner' }] } }, ctx(s));
+  assert.ok(res.ok, res.errors.join('\n'));
+  const sch = compileSchedule(res.nextScene, cd, {});
+  const turn = sch.segments.find((x) => x.id === 'kk_face_1_faceTo');
+  assert.ok(Math.abs(turn.start - 2) < 1e-6, 'fixed start kept');
+  const st = evaluateSceneAt(sch, res.nextScene, turn.end + 0.01).actors;
+  const kk = st.kleinkirchner; const la = evaluateSceneAt(sch, res.nextScene, turn.start).actors.lackner;
+  const want = Math.atan2(la.position[0] - kk.position[0], la.position[2] - kk.position[2]);
+  assert.ok(Math.abs(Math.atan2(Math.sin(want - kk.facing), Math.cos(want - kk.facing))) < 0.02);
+});
+
+test('fixed plan start applies to a first hesitant move and a first lookAt', () => {
+  const s = scene90();
+  for (const step of [{ type: 'moveTo', target: 'entrance', style: 'hesitantly' }, { type: 'lookAt', target: 'lackner' }]) {
+    const r = expandPlan({ actorId: 'falk', start: 5, steps: [step] }, s);
+    assert.deepEqual(r.errors, []);
+    assert.equal(r.actions[0].start, 5);
+    assert.ok(!('anchor' in r.actions[0]) || r.actions[0].anchor);
+  }
+});
