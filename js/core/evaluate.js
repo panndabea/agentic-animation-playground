@@ -4,7 +4,7 @@
 import { actorStateAt } from './schedule.js';
 import { pointAlong } from './nav.js';
 
-export function placementAt(schedule, actor, t) {
+export function placementAt(schedule, actor, t, depth = 0) {
   let position = [...(actor.position || [0, 0, 0])];
   let facing = actor.rotation?.[1] || 0;
   let walking = null;
@@ -14,7 +14,14 @@ export function placementAt(schedule, actor, t) {
     if (s.type === 'turn') {
       const u = s.duration > 0 ? Math.min(1, (Math.min(t, s.end) - s.start) / s.duration) : 1;
       const e = u * u * (3 - 2 * u);
-      facing = s.fromFacing + (s.endFacing - s.fromFacing) * e;
+      let from = s.fromFacing; let to = s.endFacing;
+      if (s.faceActor && depth < 3) { // aim at where the other actor is when the turn starts
+        from = facing;
+        const p = placementAt(schedule, s.faceActor, s.start, depth + 1).position;
+        const want = Math.atan2(p[0] - position[0], p[2] - position[2]);
+        to = from + Math.atan2(Math.sin(want - from), Math.cos(want - from));
+      }
+      facing = from + (to - from) * e;
       continue;
     }
     const tt = Math.min(t, s.end) - s.start;

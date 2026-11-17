@@ -298,7 +298,9 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
     const from = c.facing;
     const delta = Math.atan2(Math.sin(to - from), Math.cos(to - from));
     const pos = [...c.position];
+    const fa = spec.faceActorId ? actors.get(spec.faceActorId) : null;
     return { ...base, type: 'turn', markers: [], fromFacing: from, endFacing: from + delta, turnPosition: pos,
+      ...(fa ? { faceActor: { id: fa.id, position: [...(fa.position || [0, 0, 0])], rotation: fa.rotation ? [...fa.rotation] : undefined } } : {}),
       duration: Math.max(0.3, Math.abs(delta) / 2.6), semantic: base.semantic || 'turn',
       after: () => { c.facing = from + delta; } };
   }
