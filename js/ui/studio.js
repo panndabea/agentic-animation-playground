@@ -358,7 +358,7 @@ export function initStudio(app) {
     const url = URL.createObjectURL(blob);
     const a = h('a', { href: url, download: name });
     document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setTimeout(() => URL.revokeObjectURL(url), 60000); // slow runners start downloads late
     return name;
   }
   async function captureOne(id) {
@@ -372,7 +372,7 @@ export function initStudio(app) {
     // render every camera at the same instant first, then save
     const shots = cams().filter((c) => c.enabled).map((c) => [captureCanvas(c.id), fileName(c)]);
     const names = [];
-    for (const [cv, name] of shots) { names.push(await download(cv, name)); await new Promise((r) => setTimeout(r, 150)); }
+    for (const [cv, name] of shots) { names.push(await download(cv, name)); await new Promise((r) => setTimeout(r, 400)); }
     app.toast(`Saved ${names.length} PNG(s): ${names.join(', ')}`);
     return names;
   }
