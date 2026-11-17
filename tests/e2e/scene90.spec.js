@@ -98,7 +98,7 @@ test('Scene 90: cameras 90A–90D carry setup metadata; the viewfinder saves a s
   await page.click('#tab-studio');
   await expect(page.locator('.mon .mon-live')).toHaveText(['● IN', '● IN', 'out', '● IN']);
   await page.click('#tab-stage');
-  // viewfinder: drag fallback, lens, move pad, save (replaces the selected camera when all four slots are used)
+  // viewfinder: drag fallback, lens, move pad, save (adds a fifth saved setup; monitors keep showing four)
   await page.evaluate(() => window.__app.studio.selectCamera('camera_04'));
   await page.click('#btn-viewfinder');
   await expect(page.locator('#vf')).toBeVisible();
@@ -112,13 +112,14 @@ test('Scene 90: cameras 90A–90D carry setup metadata; the viewfinder saves a s
   expect(p1.focalLengthMm).toBe(50);
   expect(p1.rotation[1]).not.toBeCloseTo(p0.rotation[1], 2);
   expect(p1.position).not.toEqual(p0.position);
-  page.once('dialog', (d) => d.accept());
   await page.click('#vf-save');
   await page.click('#vf-close');
-  const saved = await page.evaluate(() => window.__app.scene.cameras.find((c) => c.id === 'camera_04'));
+  const saved = await page.evaluate(() => window.__app.scene.cameras.find((c) => c.setupId === 'VF1'));
+  expect(await page.evaluate(() => window.__app.scene.cameras.length)).toBe(5);
   expect(saved.setupId).toBe('VF1');
   expect(saved.focalLengthMm).toBe(50);
   await page.click('#tab-studio');
-  await expect(page.locator('.mon').nth(3)).toContainText('VF1');
+  await expect(page.locator('.mon')).toHaveCount(4);
+  await expect(page.locator('.cam-tab').last()).toContainText('VF1');
   expect(errors).toEqual([]);
 });
