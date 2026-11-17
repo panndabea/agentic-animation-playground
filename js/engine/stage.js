@@ -30,6 +30,7 @@ export class Stage {
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
     sun.position.set(3, 6, 4);
     sun.castShadow = true;
+    this.sun = sun;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 0.5, far: 20 });
     this.scene.add(sun);
@@ -52,7 +53,31 @@ export class Stage {
     this.resize();
   }
 
+  /** 'studio' = neutral grey stage; 'set' = a built set (no ground disc, wider shadows, no fog). */
+  setEnvironment(kind) {
+    if (this.env === kind) return;
+    this.env = kind;
+    const set = kind === 'set';
+    this.ground.visible = !set;
+    this.grid.visible = !set && this.gridWanted !== false;
+    this.scene.fog = set ? null : new THREE.Fog(0x0e1116, 14, 30);
+    this.scene.background = set ? new THREE.Color(0xa9bdd1) : null;
+    const s = this.sun.shadow.camera;
+    Object.assign(s, set ? { left: -13, right: 13, top: 9, bottom: -9, near: 0.5, far: 50 } : { left: -6, right: 6, top: 6, bottom: -6, near: 0.5, far: 20 });
+    this.sun.position.set(...(set ? [4, 14, 9] : [3, 6, 4]));
+    s.updateProjectionMatrix();
+    this.camera.far = set ? 600 : 100; this.camera.updateProjectionMatrix();
+    this.controls.maxDistance = set ? 40 : 20;
+    this.resetCamera();
+  }
+
   resetCamera() {
+    if (this.env === 'set') {
+      this.camera.position.set(6.5, 6.5, 9.5);
+      this.controls.target.set(0, 0.8, -2.6);
+      this.controls.update();
+      return;
+    }
     this.camera.position.copy(CAM_POS);
     this.controls.target.copy(CAM_TARGET);
     this.controls.update();

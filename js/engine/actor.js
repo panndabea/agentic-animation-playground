@@ -20,6 +20,15 @@ function rotateBoneWorld(bone, axisWorld, angle) {
   bone.updateMatrixWorld(true);
 }
 
+const _ikC = new THREE.Vector3();
+const _wq = new THREE.Quaternion();
+function applyWorldRotation(bone, qWorld) {
+  bone.parent.getWorldQuaternion(_pq);
+  _wq.copy(_pq).invert().multiply(qWorld).multiply(_pq);
+  bone.quaternion.premultiply(_wq);
+  bone.updateMatrixWorld(true);
+}
+
 export class ActorView {
   constructor(library, data, color) {
     this.library = library;
@@ -57,9 +66,11 @@ export class ActorView {
     this.group.add(this.model);
     this.mixer = new THREE.AnimationMixer(this.model);
     this._base = null;
+    const b = (n) => this.model.getObjectByName(n);
     this.bones = {
-      head: this.model.getObjectByName('Head'), neck: this.model.getObjectByName('neck_01'),
-      chest: this.model.getObjectByName('spine_03'),
+      head: b('Head'), neck: b('neck_01'), chest: b('spine_03'), spine2: b('spine_02'), spine1: b('spine_01'),
+      upperarm_r: b('upperarm_r'), lowerarm_r: b('lowerarm_r'), hand_r: b('hand_r'), middle_r: b('middle_01_r'),
+      upperarm_l: b('upperarm_l'), lowerarm_l: b('lowerarm_l'), hand_l: b('hand_l'), middle_l: b('middle_01_l'),
     };
     if (this.skeleton) { this.group.parent?.remove(this.skeleton); this.skeleton = null; }
   }
@@ -128,6 +139,67 @@ export class ActorView {
       const r2 = _v.set(1, 0, 0).applyQuaternion(this.group.quaternion).applyAxisAngle(UP, yaw);
       rotateBoneWorld(head, r2, pitch);
     }
+    if (this.skeleton) this.skeleton.updateMatrixWorld(true);
+  }
+
+  /** Palm centre (between wrist and knuckles) in world space. */
+  palmWorld(hand = 'r', target = new THREE.Vector3()) {
+    const w = this.bones[`hand_${hand}`]; const m = this.bones[`middle_${hand}`];
+    if (!w) return target.set(0, 0, 0);
+    w.getWorldPosition(target);
+    if (m) target.lerp(m.getWorldPosition(_ikC), 0.7);
+    return target;
+  }
+
+  /**
+   * Procedural arm reach: bend the spine forward just enough, then solve a two-bone IK
+   * so the palm lands on `targetWorld`. The hand keeps its animated world orientation.
+   * weight 0 leaves the clip pose untouched.
+   */
+  reach(hand, targetWorld, weight = 1, { maxLean = 0.75 } = {}) {
+    const S = this.bones[`upperarm_${hand}`]; const E = this.bones[`lowerarm_${hand}`]; const W = this.bones[`hand_${hand}`];
+    if (!S || !E || !W || !(weight > 0)) return;
+    const rest = this.palmWorld(hand, new THREE.Vector3());
+    const goal = rest.clone().lerp(targetWorld, Math.min(1, weight));
+    const handQ = W.getWorldQuaternion(new THREE.Quaternion());
+    const sp = S.getWorldPosition(new THREE.Vector3());
+    const ep = E.getWorldPosition(new THREE.Vector3());
+    const wp = W.getWorldPosition(new THREE.Vector3());
+    const palmOff = rest.clone().sub(wp).length();
+    const a = sp.distanceTo(ep); const bl = ep.distanceTo(wp) + palmOff;
+    // lean: binary search the smallest spine pitch that brings the goal into reach
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.group.quaternion);
+    const spine = this.bones.spine1; const spine2 = this.bones.spine2;
+    if (spine && sp.distanceTo(goal) > (a + bl) * 0.96) {
+      const q0 = spine.quaternion.clone(); const q1 = spine2?.quaternion.clone();
+      let lo = 0; let hi = maxLean;
+      const tryLean = (ang) => {
+        spine.quaternion.copy(q0); if (spine2) spine2.quaternion.copy(q1);
+        rotateBoneWorld(spine, right, ang * 0.6); if (spine2) rotateBoneWorld(spine2, right, ang * 0.4);
+        return S.getWorldPosition(_ikC).distanceTo(goal) <= (a + bl) * 0.96;
+      };
+      if (tryLean(hi)) { for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; if (tryLean(mid)) hi = mid; else lo = mid; } }
+      tryLean(hi);
+      this.lean = hi;
+    } else this.lean = 0;
+    S.getWorldPosition(sp); E.getWorldPosition(ep);
+    const palm = this.palmWorld(hand, new THREE.Vector3());
+    const d = Math.min(sp.distanceTo(goal), (a + bl) * 0.999);
+    // 1) elbow: set interior angle from the law of cosines
+    const u = sp.clone().sub(ep); const v = palm.clone().sub(ep);
+    const cur = u.angleTo(v);
+    const want = Math.acos(THREE.MathUtils.clamp((a * a + bl * bl - d * d) / (2 * a * bl), -1, 1));
+    let k = u.clone().cross(v);
+    if (k.lengthSq() < 1e-8) k = right.clone();
+    rotateBoneWorld(E, k.normalize(), want - cur);
+    // 2) shoulder: swing the whole arm so the palm points at the goal
+    const p2 = this.palmWorld(hand, new THREE.Vector3());
+    const q = new THREE.Quaternion().setFromUnitVectors(p2.sub(sp).normalize(), goal.clone().sub(sp).normalize());
+    applyWorldRotation(S, q);
+    // 3) keep the animated hand orientation in world space
+    W.parent.getWorldQuaternion(_pq).invert();
+    W.quaternion.copy(_pq.multiply(handQ));
+    W.updateMatrixWorld(true);
     if (this.skeleton) this.skeleton.updateMatrixWorld(true);
   }
 

@@ -30,9 +30,11 @@
           <option value="gallery">A · Animation gallery</option>
           <option value="group">B · Group reaction</option>
           <option value="director">C · AI Director (3 actors, no rules)</option>
+          <option value="scene90">90 · KREUZZUG Scene 90 — crisis room</option>
         </select>
       </label>
-      <button id="btn-add-actor" type="button" title="Add an actor (max 5)">+ Actor</button>
+      <button id="btn-scene90" type="button" class="accent" title="Load the Scene 90 acceptance scene (11 actors, Eibsee crisis room)">Load Scene 90</button>
+      <button id="btn-add-actor" type="button" title="Add an actor (max 12)">+ Actor</button>
       <button id="btn-undo" type="button" title="Undo last scene change (Ctrl+Z)" disabled>Undo</button>
       <button id="btn-export" type="button">Export</button>
       <label class="btn" tabindex="0" id="btn-import-label">Import<input id="file-import" type="file" accept="application/json,.json" hidden></label>
@@ -57,6 +59,7 @@
     <section class="stage" aria-label="3D viewport">
       <div id="viewport" class="viewport"></div>
       <div id="labels" class="labels" aria-hidden="true"></div>
+      <div id="subtitles" class="subtitles" aria-live="polite" hidden></div>
       <div id="cam-labels" class="cam-labels"></div>
       <div id="pip" class="pip" hidden>
         <button id="pip-open" type="button" class="pip-head" title="Open in Camera Studio"><span id="pip-label"></span> ⛶</button>

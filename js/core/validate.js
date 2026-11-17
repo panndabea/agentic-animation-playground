@@ -1,6 +1,6 @@
 // Validation for structured directions (from the LLM or pasted JSON) and for
 // imported scenes. Nothing from outside is applied before it passes here.
-import { compileSchedule, REACTION_TYPES, MAX_ACTORS, EVENT_START, EVENT_COMPLETE, reactionId } from './schedule.js';
+import { compileSchedule, REACTION_TYPES, GESTURES, MAX_ACTORS, EVENT_START, EVENT_COMPLETE, reactionId } from './schedule.js';
 import { EMOTION_IDS } from './catalog.js';
 import { MAX_CAMERAS, SHOT_PRESETS, FOCAL_RANGE, makeCamera, nextCameraId, presetCamera, validateCameras } from './camera.js';
 
@@ -249,13 +249,17 @@ export function validateScene(data, clipDuration) {
   for (const k of ['actions', 'rules']) if (data[k] !== undefined && !Array.isArray(data[k])) errors.push(`"${k}" must be an array.`);
   if (errors.length) return { ok: false, errors };
   const scene = {
-    meta: isObj(data.meta) ? pick(data.meta, ['title', 'description', 'demo']) : {},
+    meta: isObj(data.meta) ? pick(data.meta, ['title', 'description', 'demo', 'set']) : {},
     actors: actors.map((a) => ({
       id: a.id, name: String(a.name || a.id).slice(0, 40), personality: String(a.personality || '').slice(0, 200),
       emotion: a.emotion || 'neutral', character: a.character === 'f' ? 'f' : 'm',
       currentAnimation: typeof a.currentAnimation === 'string' ? a.currentAnimation : 'Idle_Loop',
       speed: Number(a.speed) || 1, loop: a.loop !== false,
       position: a.position || [0, 0, 0], rotation: Array.isArray(a.rotation) ? a.rotation.map(Number) : [0, 0, 0],
+      ...(typeof a.role === 'string' ? { role: a.role.slice(0, 120) } : {}),
+      ...(a.posture === 'sitting' || a.posture === 'standing' ? { posture: a.posture } : {}),
+      ...(typeof a.chair === 'string' && validId(a.chair) ? { chair: a.chair } : {}),
+      ...(isObj(a.business) ? { business: sanitizeJson(a.business) } : {}),
     })),
     actions: [],
     rules: [],
@@ -266,13 +270,18 @@ export function validateScene(data, clipDuration) {
   for (const a of scene.actors) {
     if (!clipDuration(a.currentAnimation)) { warnings.push(`${a.id}: unknown animation "${String(a.currentAnimation).slice(0, 40)}" replaced by Idle_Loop.`); a.currentAnimation = 'Idle_Loop'; }
     a.speed = num(a.speed, 0.25, 2, 1);
-    a.position = a.position.map((v) => num(v, -8, 8, 0));
+    a.position = a.position.map((v, k) => num(v, k === 1 ? 0 : -13, k === 1 ? 4 : 13, 0));
   }
   const actionIds = new Set();
   for (const [i, x] of (data.actions || []).entries()) {
     const at = `actions[${i}]`;
     if (!isObj(x) || !validId(x.id) || actionIds.has(x.id)) { warnings.push(`${at}: invalid or duplicate id, dropped.`); continue; }
     if (!ids.has(x.actorId)) { warnings.push(`${at} (${x.id}): unknown actor, dropped.`); continue; }
+    if (isSemanticAction(x)) {
+      if (x.type !== 'walk' && x.type !== 'gesture' && !clipDuration(x.clip)) { warnings.push(`${at} (${x.id}): unknown clip "${String(x.clip).slice(0, 40)}", dropped.`); continue; }
+      if (x.type === 'gesture' && !GESTURES.includes(x.gesture)) { warnings.push(`${at} (${x.id}): unknown gesture, dropped.`); continue; }
+      actionIds.add(x.id); scene.actions.push(sanitizeJson(x)); continue;
+    }
     if (!clipDuration(x.clip)) { warnings.push(`${at} (${x.id}): unknown clip "${String(x.clip).slice(0, 40)}", dropped.`); continue; }
     actionIds.add(x.id);
     const markers = (Array.isArray(x.markers) ? x.markers : [])
@@ -287,6 +296,9 @@ export function validateScene(data, clipDuration) {
     const okReaction = isObj(rx) && REACTION_TYPES.includes(rx.type)
       && (rx.type !== 'playAnimation' || clipDuration(rx.animation))
       && (rx.type !== 'lookAt' || ids.has(rx.targetActorId));
+    if (isObj(r) && validId(r.id) && !ruleIds.has(r.id) && isObj(r.trigger) && isObj(rx) && REACTION_TYPES.includes(rx.type) && isSemanticRule(r)) {
+      ruleIds.add(r.id); scene.rules.push(sanitizeJson(r)); continue;
+    }
     if (!isObj(r) || !validId(r.id) || ruleIds.has(r.id) || !isObj(r.trigger) || !ids.has(r.trigger.actorId) || !ids.has(r.targetActorId) || !okReaction) {
       warnings.push(`${at}${r?.id ? ` (${String(r.id).slice(0, 40)})` : ''}: invalid rule, dropped.`); continue;
     }
@@ -297,6 +309,18 @@ export function validateScene(data, clipDuration) {
       delayMs: num(r.delayMs, 0, 10000, 0), source: ['ai', 'json', 'demo', 'manual'].includes(r.source) ? r.source : 'manual', enabled: r.enabled !== false,
     });
   }
+  for (const k of ['dialogue', 'props', 'notes', 'constraints', 'changes']) {
+    if (data[k] === undefined) continue;
+    if (!Array.isArray(data[k])) { warnings.push(`"${k}" must be an array; ignored.`); continue; }
+    const seen = new Set();
+    scene[k] = data[k].filter((x, i) => {
+      const ok = isObj(x) && validId(x.id) && !seen.has(x.id) && (k !== 'dialogue' || typeof x.text === 'string');
+      if (!ok) warnings.push(`${k}[${i}]: invalid or duplicate entry, dropped.`);
+      else seen.add(x.id);
+      return ok;
+    }).map((x) => sanitizeJson(x));
+  }
+  if (isObj(data.groups)) scene.groups = Object.fromEntries(Object.entries(data.groups).filter(([g, m]) => validId(g) && Array.isArray(m)).map(([g, m]) => [g, m.filter((id) => ids.has(id))]));
   const schedule = compileSchedule(scene, clipDuration);
   return { ok: true, errors: [], warnings: [...warnings, ...schedule.warnings], scene };
 }
@@ -321,6 +345,30 @@ function arr(v, name, errors) {
 }
 function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 function validId(v) { return typeof v === 'string' && ID_RE.test(v); }
+function isSemanticAction(x) {
+  return x.type === 'walk' || x.type === 'gesture' || isObj(x.anchor) || typeof x.seat === 'string' || typeof x.noteId === 'string' || typeof x.posture === 'string' || typeof x.semantic === 'string';
+}
+function isSemanticRule(r) {
+  const t = r.trigger;
+  return t.lineId !== undefined || t.state !== undefined || t.eventId !== undefined || r.targetGroup !== undefined || Array.isArray(r.targetActorIds)
+    || ['freeze', 'release', 'walk', 'gesture'].includes(r.reaction.type) || r.onlyIf !== undefined || r.noteId !== undefined || r.offsetMs !== undefined || r.reaction.point || r.reaction.location;
+}
+const SECRET_KEY = /^(api_?key|apikey|token|authorization|secret|password)$/i;
+/** Deep copy of plain JSON with size limits; drops anything that looks like a credential. */
+export function sanitizeJson(v, depth = 0) {
+  if (depth > 8) return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  if (typeof v === 'string') return v.slice(0, 2000);
+  if (typeof v === 'boolean' || v === null) return v;
+  if (Array.isArray(v)) return v.slice(0, 500).map((x) => sanitizeJson(x, depth + 1));
+  if (isObj(v)) {
+    const out = {};
+    for (const [k, x] of Object.entries(v)) if (/^[A-Za-z0-9_]{1,40}$/.test(k) && !SECRET_KEY.test(k) && x !== undefined) out[k] = sanitizeJson(x, depth + 1);
+    return out;
+  }
+  return null;
+}
+
 function pick(o, keys) {
   const out = {};
   for (const k of keys) if (o[k] !== undefined) out[k] = o[k];
