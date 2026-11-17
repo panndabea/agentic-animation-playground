@@ -14,7 +14,7 @@ export function initLibrary(app) {
   tc.setSize(0.8);
   const helper = tc.getHelper();
   stage.scene.add(helper);
-  app.editorExtras = [helper];
+  (app.editorExtras ||= []).push(helper);
   let tool = 'translate'; let query = ''; let pane = 'animations';
 
   const findItem = (id) => (app.scene.setPieces || []).find((p) => p.id === id) || (app.scene.props || []).find((p) => p.id === id);

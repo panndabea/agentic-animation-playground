@@ -166,6 +166,8 @@ export function initDirector(app) {
     renderPreview();
   }
 
+  app.proposeDirection = (obj, source = 'json') => { open(true); preview(obj, JSON.stringify(obj, null, 2), source); $('ai-proposal')?.scrollIntoView({ block: 'nearest' }); };
+
   function renderPreview() { const p = $('ai-preview'); if (p) p.replaceChildren(previewView()); }
 
   function stepText(st) {
@@ -185,7 +187,7 @@ export function initDirector(app) {
     if (!proposal) return h('p', { class: 'note' }, 'No proposal yet.');
     const { res, raw, source, obj } = proposal;
     return h('div', { class: 'preview', id: 'ai-proposal' },
-      h('h3', {}, `Proposal (${source === 'ai' ? `AI · ${proposal.model}` : 'pasted JSON'}) — ${res.ok ? 'valid' : 'rejected'}`),
+      h('h3', {}, `Proposal (${source === 'ai' ? `AI · ${proposal.model}` : source === 'blocking' ? 'Blocking tools' : source === 'health' ? 'Scene Health' : 'pasted JSON'}) — ${res.ok ? 'valid' : 'rejected'}`),
       obj?.summary ? h('p', {}, String(obj.summary)) : null,
       res.changes.length ? [h('strong', {}, 'Changes'), h('ul', { class: 'changes' }, res.changes.map((c) => h('li', {}, c.text)))] : null,
       res.blocking?.length ? [h('strong', {}, 'Blocking plan'), h('ol', { class: 'blocking-plan', id: 'ai-blocking' }, res.blocking.flatMap((p) => p.steps.map((st) => h('li', {},

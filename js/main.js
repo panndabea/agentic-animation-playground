@@ -21,6 +21,7 @@ import { initTimeline } from './ui/timeline.js';
 import { initDirector } from './ui/director.js';
 import { initStudio } from './ui/studio.js';
 import { initViewfinder } from './ui/viewfinder.js';
+import { initBlocking } from './ui/blocking.js';
 import { h } from './ui/dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -417,6 +418,7 @@ function setupViewportInput() {
   let drag = null;
   canvas.addEventListener('pointerdown', (ev) => {
     if (app.studio.pointerDown(ev)) return;
+    if (app.blocking?.pointerDown(ev)) return;
     if (app.library?.gizmoBusy()) return;
     const id = stage.pick(ev, [...app.views.values()].map((v) => v.model));
     if (!id) {
@@ -550,6 +552,7 @@ async function main() {
   initTimeline(app);
   initDirector(app);
   app.studio = initStudio(app);
+  app.blocking = initBlocking(app);
   app.viewfinder = initViewfinder(app, { stage, studio: app.studio });
   app.workspace = initWorkspace(app);
   if (app.phoneMode) stage.setQuality(0.6); // iPhone 7 class GPUs: fewer pixels, steadier frame rate

@@ -124,6 +124,7 @@ export function expandPlan(plan, scene) {
     const act = tag(a, i, step);
     const anc = chain();
     if (anc) act.anchor = anc;
+    else if (Number.isFinite(plan.start)) act.start = plan.start;
     actions.push(act);
     steps.push({ ...desc, actionId: act.id });
     prev = act.id; anchor = null;
