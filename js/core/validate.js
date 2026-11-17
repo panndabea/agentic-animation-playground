@@ -353,7 +353,6 @@ export function validateScene(data, clipDuration) {
   if (!isObj(data)) return { ok: false, errors: ['File is not a JSON object.'] };
   if (data.format !== 'agentic-animation-playground/scene') errors.push('Missing "format": "agentic-animation-playground/scene".');
   const actors = Array.isArray(data.actors) ? data.actors : [];
-  if (!actors.length) errors.push('Scene needs at least one actor.');
   if (actors.length > MAX_ACTORS) errors.push(`At most ${MAX_ACTORS} actors are supported.`);
   const ids = new Set();
   for (const [i, a] of actors.entries()) {
@@ -366,7 +365,7 @@ export function validateScene(data, clipDuration) {
   for (const k of ['actions', 'rules']) if (data[k] !== undefined && !Array.isArray(data[k])) errors.push(`"${k}" must be an array.`);
   if (errors.length) return { ok: false, errors };
   const scene = {
-    meta: isObj(data.meta) ? { ...pick(data.meta, ['title', 'description', 'demo', 'set']), ...(Number.isInteger(data.meta.revision) && data.meta.revision > 0 ? { revision: data.meta.revision } : {}) } : {},
+    meta: isObj(data.meta) ? { ...pick(data.meta, ['title', 'description', 'demo', 'set', 'template']), ...(Number.isInteger(data.meta.revision) && data.meta.revision > 0 ? { revision: data.meta.revision } : {}) } : {},
     actors: actors.map((a) => ({
       id: a.id, name: String(a.name || a.id).slice(0, 40), personality: String(a.personality || '').slice(0, 200),
       emotion: a.emotion || 'neutral', character: a.character === 'f' ? 'f' : 'm',
@@ -426,13 +425,13 @@ export function validateScene(data, clipDuration) {
       delayMs: num(r.delayMs, 0, 10000, 0), source: ['ai', 'json', 'demo', 'manual'].includes(r.source) ? r.source : 'manual', enabled: r.enabled !== false,
     });
   }
-  for (const k of ['dialogue', 'props', 'notes', 'constraints', 'changes']) {
+  for (const k of ['dialogue', 'props', 'notes', 'constraints', 'changes', 'setPieces']) {
     if (data[k] === undefined) continue;
     if (!Array.isArray(data[k])) { warnings.push(`"${k}" must be an array; ignored.`); continue; }
     const seen = new Set();
     scene[k] = data[k].filter((x, i) => {
       const ok = isObj(x) && validId(x.id) && !seen.has(x.id) && (k !== 'dialogue' || typeof x.text === 'string')
-        && (k !== 'props' || (Array.isArray(x.position) && x.position.length === 3 && x.position.every((v) => Number.isFinite(v))));
+        && ((k !== 'props' && k !== 'setPieces') || (Array.isArray(x.position) && x.position.length === 3 && x.position.every((v) => Number.isFinite(v))));
       if (!ok) warnings.push(`${k}[${i}]: invalid or duplicate entry, dropped.`);
       else seen.add(x.id);
       return ok;
