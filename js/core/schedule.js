@@ -482,9 +482,9 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
       while (grew) {
         grew = false;
         for (const s of segments) {
-          if (!drop.has(s.id) && s.cause && removed.has(s.cause)) {
+          if (!drop.has(s.id) && ((s.cause && removed.has(s.cause)) || (s.anchorEvent && removed.has(s.anchorEvent)))) {
             drop.add(s.id); grew = true;
-            warnings.push(`${s.id} does not happen: its cue ${s.cause} was interrupted`);
+            warnings.push(`${s.id} does not happen: its cue ${s.cause || s.anchorEvent} was interrupted`);
             for (const e of events) if (e.segmentId === s.id) removed.add(e.id);
           }
         }
