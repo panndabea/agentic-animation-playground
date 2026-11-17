@@ -6,8 +6,8 @@ export const MONITOR_SLOTS = 4; // Camera Studio shows the first four enabled ca
 export const SENSOR = { width: 36, height: 24 }; // mm, full frame (default)
 /** Sensor presets. Super 35 varies by camera; this preset is the ARRI ALEXA 35 4:3 Super 35 area (27.99 × 19.22 mm). */
 export const SENSORS = {
-  ff: { id: 'ff', label: 'Full Frame 36 × 24 mm', width: 36, height: 24 },
-  s35: { id: 's35', label: 'Super 35 27.99 × 19.22 mm (ALEXA 35, 4:3)', width: 27.99, height: 19.22 },
+  ff: { id: 'ff', short: 'FF 36×24', label: 'Full Frame 36 × 24 mm', width: 36, height: 24 },
+  s35: { id: 's35', short: 'S35 27.99×19.22', label: 'Super 35 27.99 × 19.22 mm (ALEXA 35, 4:3)', width: 27.99, height: 19.22 },
 };
 export const sensorOf = (c) => ({ width: c?.sensorWidthMm || SENSOR.width, height: c?.sensorHeightMm || SENSOR.height });
 export const LENS_PRESETS = [18, 24, 35, 50, 85];

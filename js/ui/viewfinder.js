@@ -184,7 +184,7 @@ export function initViewfinder(app, { stage, studio }) {
   function paint() {
     $('vf-lenses').replaceChildren(...LENS_PRESETS.map((f) => h('button', { type: 'button', class: 'chip lens', 'aria-pressed': String(f === focal), onclick: () => { focal = f; paint(); } }, `${f}`)),
       h('input', { type: 'number', min: 8, max: 300, step: 1, value: focal, class: 'vf-focal', 'aria-label': 'Custom focal length (mm)', onchange: (e) => { const v = Number(e.target.value); if (v >= 8 && v <= 300) { focal = v; paint(); } } }));
-    fill($('vf-sensor'), Object.values(SENSORS).map((s) => h('option', { value: s.id, selected: s.id === sensorKey }, s.label)));
+    fill($('vf-sensor'), Object.values(SENSORS).map((s) => h('option', { value: s.id, selected: s.id === sensorKey, title: s.label }, s.short)));
     $('vf-mode').value = mode;
     $('vf-sensors').setAttribute('aria-pressed', String(mode === 'gyro'));
     $('vf-sensors').textContent = mode === 'gyro' ? 'Gyro on' : 'Gyro';
