@@ -8,9 +8,9 @@ import { MAX_CAMERAS, SHOT_PRESETS, FOCAL_RANGE, makeCamera, nextCameraId, prese
 
 const ID_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
 const DIRECTION_KEYS = new Set(['summary', 'actions', 'rules', 'emotions', 'removeRules', 'cameras', 'notes', 'note', 'patches', 'constraints', 'baseRevision', 'blocking']);
-const ACTION_FIELDS = ['id', 'actorId', 'clip', 'start', 'speed', 'repeats', 'type', 'to', 'speedMps', 'gesture', 'target', 'propId', 'hand', 'phases',
+const ACTION_FIELDS = ['business', 'until', 'targetId', 'surface', 'id', 'actorId', 'clip', 'start', 'speed', 'repeats', 'type', 'to', 'speedMps', 'gesture', 'target', 'propId', 'hand', 'phases',
   'anchor', 'seat', 'posture', 'semantic', 'label', 'avoidActorId', 'script', 'faceActorId', 'location', 'facingDeg', 'lookAtActorId', 'point', 'durationMs', 'blockingPlanId'];
-const RX_FIELDS = ['type', 'animation', 'targetActorId', 'speed', 'durationMs', 'gesture', 'propId', 'target', 'to', 'speedMps', 'location', 'point', 'hand', 'phases', 'avoidActorId', 'semantic'];
+const RX_FIELDS = ['business', 'targetId', 'surface', 'type', 'animation', 'targetActorId', 'speed', 'durationMs', 'gesture', 'propId', 'target', 'to', 'speedMps', 'location', 'point', 'hand', 'phases', 'avoidActorId', 'semantic'];
 const PATCH_FIELDS = ['phases', 'anchor', 'speed', 'start', 'speedMps'];
 const CONDITIONS = ['reaching', 'walking', 'busy'];
 const LIMITS = { start: [0, 120], speed: [0.25, 2], delayMs: [0, 10000], durationMs: [100, 20000], repeats: [1, 20] };
