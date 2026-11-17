@@ -65,7 +65,7 @@ export function initLibrary(app) {
     const clips = app.lib.clips.filter((c) => q && c.name.toLowerCase().includes(q)).slice(0, 8);
     $('asset-lib').replaceChildren(
       h('input', { type: 'search', id: 'asset-search', value: query, placeholder: 'Search assets (table, phone, room…)', 'aria-label': 'Search asset library', oninput: (e) => { query = e.target.value; renderLibrary(); $('asset-search').focus(); } }),
-      ASSET_CATEGORIES.map((cat) => {
+      ...ASSET_CATEGORIES.map((cat) => {
         const items = cat === 'Animations' ? null : list.filter((a) => a.category === cat);
         if (cat === 'Animations') return h('section', { class: 'lib-cat' }, h('h3', {}, cat), clips.length ? h('ul', {}, clips.map((c) => h('li', {}, h('button', { type: 'button', class: 'lib-item', onclick: () => app.selectedId ? app.setBaseClip(app.selectedId, c.name) : app.toast('Select an actor first.', true) }, c.name)))) : null,
           h('button', { type: 'button', class: 'ghost', onclick: () => show('animations') }, `Browse all ${app.lib.clips.length} clips →`));
@@ -73,7 +73,7 @@ export function initLibrary(app) {
         return h('section', { class: 'lib-cat' }, h('h3', {}, cat), h('ul', {}, items.map((a) => h('li', {},
           h('button', { type: 'button', class: 'lib-item', draggable: 'true', dataset: { asset: a.id }, title: 'Click to add, or drag into the viewport',
             ondragstart: (e) => e.dataTransfer.setData('text/x-asset', a.id), onclick: () => add(a) }, a.label)))));
-      }),
+      }).filter(Boolean),
       h('p', { class: 'fineprint' }, 'Furniture and architecture are simple procedural shapes. Props use the Scene 90 prop models; they can be held through reach actions. Snapping is not implemented.'));
   }
 
