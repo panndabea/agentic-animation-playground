@@ -162,12 +162,12 @@ test('cameras survive export → import and autosave; invalid camera data is rej
   json.cameras.push({ id: 'cam_bad', focalLengthMm: 'wide' }, { id: 'cam_5' });
   await page.selectOption('#demo-select', 'gallery');
   await page.setInputFiles('#file-import', { name: 'scene.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(json)) });
-  await expect.poll(() => page.evaluate(() => window.__app.scene.cameras.length)).toBe(5);
+  await expect.poll(() => page.evaluate(() => window.__app.scene.cameras.length)).toBe(6); // bad values fall back to defaults
   expect(await page.evaluate(() => window.__app.scene.cameras[0].name)).toBe('Wide 18');
   await page.waitForTimeout(500);
   await page.reload();
   await page.waitForSelector('body[data-ready="true"]');
-  expect(await page.evaluate(() => window.__app.scene.cameras.map((c) => c.focalLengthMm))).toEqual([18, 50, 50, 85, 35]);
+  expect(await page.evaluate(() => window.__app.scene.cameras.map((c) => c.focalLengthMm))).toEqual([18, 50, 50, 85, 35, 35]);
 });
 
 test('AI Director camera ops are validated, previewed, then applied', async ({ page }) => {

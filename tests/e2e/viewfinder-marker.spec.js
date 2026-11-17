@@ -26,6 +26,7 @@ test('marker tracking: calibration required → tracking → translation from ma
   await expect(page.locator('#vf-track')).toContainText('Calibration required');
   await page.click('#vf-settings');
   await expect(page.locator('#vf-diag')).toContainText(/marker image size: 1[56]\d px/, { timeout: 15_000 });
+  await expect.poll(() => page.evaluate(() => window.__app.viewfinder.tracker.getPose().trackingState), { timeout: 15_000 }).toBe('tracking');
   const p0 = await page.evaluate(() => window.__app.viewfinder.pose());
   await page.click('#vf-origin');
   await expect(page.locator('#vf-track')).toContainText(/Tracking|Limited/);

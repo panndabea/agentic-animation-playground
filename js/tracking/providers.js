@@ -103,7 +103,8 @@ export class MarkerTrackingProvider {
     const v = this.lastValid; const now = performance.now();
     if (!v) return { position: null, rotation: null, timestamp: now, trackingState: 'lost', diagnostics: { ...this.diag, lastPoseAgeMs: null } };
     const age = now - v.timestamp;
-    const state = age > 500 ? 'lost' : (v.sizePx < 45 || v.reprojErrorPx > 3 ? 'limited' : 'tracking');
+    const interval = this.times.length > 1 ? (this.times[this.times.length - 1] - this.times[0]) / (this.times.length - 1) : 500;
+    const state = age > Math.max(600, 3 * interval) ? 'lost' : (v.sizePx < 45 || v.reprojErrorPx > 3 ? 'limited' : 'tracking');
     return { position: v.position, rotation: v.rotation, timestamp: v.timestamp, trackingState: state,
       diagnostics: { ...this.diag, markerPx: Math.round(v.sizePx), reprojErrorPx: +v.reprojErrorPx.toFixed(2), lastPoseAgeMs: Math.round(age) } };
   }

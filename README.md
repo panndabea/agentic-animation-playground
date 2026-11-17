@@ -83,11 +83,19 @@ screenplay and shown as subtitles.
 - **Cameras 90A–90D** (master wide, Lackner close-up, Falk medium, phone
   reaction) carry setup ID, lens, sensor, in/out cue and a note; the Camera
   Studio monitors show which setups are live.
-- **Viewfinder** (top bar): full-screen 3:2 hand-held camera. On a phone it
-  uses the orientation sensors (iOS asks for permission); otherwise drag to
-  aim. Pad buttons move the camera, chips set 18–85 mm, *Save setup* adds it
-  to the Camera Studio (replacing the selected camera when four exist), *Copy
-  JSON* exports it as a Director proposal for another device.
+- **Viewfinder** (top bar): full-screen hand-held camera with the frame of
+  the chosen sensor (Full Frame 36 × 24 mm or Super 35 27.99 × 19.22 mm).
+  Modes: drag + pad, *Gyro* (“3DoF Orientation + Virtual Position”: the phone
+  aims, the pad moves — translation is never measured) and *Marker 6DoF*
+  (approximate, printed ArUco marker). Lenses 18–85 mm or custom, Fine /
+  Normal / Fast move speed, guides (16:9, 2.39, 1.85, thirds, centre, safe
+  frame), horizon, height, framing target, PNG still. *Save setup* adds a
+  setup (VF1, VF2 …) to the Camera Studio.
+- **Connect Viewfinder** (top bar): pairs an iPhone over a WebRTC data
+  channel without any server — see [docs/viewfinder.md](docs/viewfinder.md).
+  The phone mirrors the desktop scene and clock; *Drop Camera* saves the next
+  setup (90E, 90F … in Scene 90) on the desktop, confirmed only after the
+  desktop's acknowledgment. Up to 16 setups per scene; the monitors show four.
 
 ![Cameras 90A–90D in the Camera Studio at the slam](docs/scene90-studio.png)
 
@@ -269,11 +277,12 @@ current Chrome and Edge (WebGL2).
 - **Scene 90:** ten actors, not eleven: Falk is counted as one of the seven
   officials at the table instead of an extra figure. The table slam is
   procedural on top of an existing clip.
-- **Viewfinder:** sensor control was only tested with synthetic orientation
-  events in Chromium, not on a real phone. iOS 15 loading relies on the
-  vendored `es-module-shims` and is untested on a device. There is no live
-  phone ↔ desktop link (WebRTC needs a signalling server that a static Pages
-  site does not have); setups move between devices via *Copy JSON* and import.
+- **Viewfinder / iPhone:** pairing, sync and Drop Camera were tested with two
+  Chromium pages over a real WebRTC channel, marker tracking with a synthetic
+  camera stream and orientation with synthetic events. Nothing has run on a
+  real iPhone yet (target: iPhone 7, iOS 15). Marker poses use an assumed
+  camera field of view, so they are approximate. Details and the hardware
+  test plan: [docs/viewfinder.md](docs/viewfinder.md).
 - **Voice:** recognition was verified only with synthetic speech on a Linux
   VM (Whisper Tiny/WASM in Chromium, native en-US in Chrome 157), not with a
   human voice or real microphone; WebGPU, Safari, Firefox and mobile are
