@@ -49,7 +49,10 @@ test('switching clips in the gallery cross-fades instead of snapping', async ({ 
   }));
   const blended = samples.filter((s) => s.length === 2 && s.some(([n]) => n === 'Punch_Cross'));
   expect(blended.length).toBeGreaterThan(0);
-  expect(samples.at(-1)).toEqual([['Punch_Cross', 1]]);
+  const [last] = samples.at(-1);
+  expect(samples.at(-1)).toHaveLength(1);
+  expect(last[0]).toBe('Punch_Cross');
+  expect(last[1]).toBeCloseTo(1, 2); // the fade can end a float step below 1
   expect(errors).toEqual([]);
 });
 
