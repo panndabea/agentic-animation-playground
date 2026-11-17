@@ -115,10 +115,10 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
     out = compileOnce(sceneIn, clipDuration, clipMarkers, hints);
     // each pass settles at least one more freeze in a release chain
     max = Math.min(64, Math.max(max, out.segments.filter((s) => s.type === 'freeze').length + 2));
-    const moved = out.segments.filter((s) => s.type === 'freeze' && (s.releasedBy || s.open) && !hints.has(s.id) || hints.has(s.id) && Math.abs(hints.get(s.id).end - s.end) > 1e-6);
+    const moved = out.segments.filter((s) => s.type === 'freeze' && (s.releasedBy || s.open || s.interruptedAt !== undefined) && !hints.has(s.id) || hints.has(s.id) && Math.abs(hints.get(s.id).end - s.end) > 1e-6);
     if (!moved.length) break;
     if (pass === max - 1) out.warnings.push('Freeze timing did not settle; some release cues may be late');
-    for (const s of moved) hints.set(s.id, { end: s.end, releasedBy: s.releasedBy || null, open: !!s.open });
+    for (const s of moved) hints.set(s.id, { end: s.end, releasedBy: s.releasedBy || null, open: !!s.open, cut: s.interruptedAt });
   }
   return out;
 }
@@ -343,7 +343,8 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       if (seg.start < 0) seg.start = 0;
       const h = seg.type === 'freeze' && hints.get(seg.id);
       if (h) {
-        seg.duration = Math.max(0.001, h.end - seg.start);
+        seg.duration = Math.max(h.cut !== undefined ? 0 : 0.001, h.end - seg.start);
+        if (h.cut !== undefined) seg.interruptedAt = h.cut;
         if (h.open) seg.open = true; else { seg.holdUntilReleased = false; seg.releasedBy = h.releasedBy; }
       }
       place(seg);

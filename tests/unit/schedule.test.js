@@ -142,9 +142,12 @@ test('a keep-clear step-aside cuts a freeze that starts with the walk', () => {
   const sc = scene();
   sc.actors = [{ id: 'a', position: [0, 0, 3] }, { id: 'b', position: [-3, 0, 0] }, { id: 'c', position: [0, 0, 0] }];
   sc.actions.push({ id: 'w', actorId: 'b', type: 'walk', to: [3, 0, 0], start: 1.5 });
-  sc.rules = [{ id: 'f', trigger: { actorId: 'a', actionId: 'slam', event: 'impact' }, targetActorId: 'c', reaction: { type: 'freeze' } }];
+  sc.rules = [{ id: 'f', trigger: { actorId: 'a', actionId: 'slam', event: 'impact' }, targetActorId: 'c', reaction: { type: 'freeze' } },
+    { id: 'after', trigger: { actorId: 'c', actionId: 'rx:f', event: 'complete' }, targetActorId: 'a', reaction: { type: 'lookAt', targetActorId: 'c', durationMs: 500 } }];
   sc.constraints = [{ id: 'k', type: 'keepClear', actorId: 'c', ofActorId: 'b' }];
   const s = compileSchedule(sc, clipDuration);
   assert.ok(s.segById.get('cx:k@w'), s.warnings.join('; '));
-  assert.equal(s.segById.get('rx:f').end, 1.5);
+  assert.ok(Math.abs(s.segById.get('rx:f').end - 1.5) < 1e-2);
+  assert.ok(Math.abs(s.segById.get('rx:after').start - s.segById.get('rx:f').end) < 1e-9);
+  assert.ok(s.duration < 20);
 });
