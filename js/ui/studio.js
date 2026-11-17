@@ -360,7 +360,8 @@ export function initStudio(app) {
   const timeTag = () => ($('st-time').checked ? `_t${app.time.toFixed(2)}s` : '');
   function fileName(c) {
     const slug = c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || c.id;
-    return `cam${indexOf(c.id) + 1}_${slug}${timeTag()}.png`;
+    const t = app.take?.(); const sc = (app.scene.meta?.title || '').match(/Scene\s*\d+/i)?.[0].replace(/\s+/g, '').toLowerCase();
+    return `${sc ? `${sc}_` : ''}${t ? `take-${t.label.toLowerCase()}_` : ''}cam${indexOf(c.id) + 1}_${c.setupId ? `${c.setupId.toLowerCase()}_` : ''}${slug}${timeTag()}.png`;
   }
   const captureCanvas = (id, [w, hh] = CAPTURE) => { // largest frame of the camera's sensor aspect inside w × hh
     const c = camData(id); const a = c ? c.sensorWidthMm / c.sensorHeightMm : ASPECT; const cw = Math.min(w, Math.round(hh * a));

@@ -46,10 +46,12 @@ export const DIRECTION_SCHEMA = `{
                            | { "type": "speak", "lineId": "<this actor's line id>", "offsetMs": 300 } ] } ],
   "constraints": [ { "type": "keepClear", "actorId": "<actor id>", "ofActorId": "<actor id>", "margin": 0.9 } ],
   "baseRevision": 0,
+  "scope": "take | base (optional; default take = only the active take changes)",
+  "newTake": { "name": "<optional: create a new take from the active one and put these changes there>" },
   "notes": [ "limitations, e.g. a requested motion that does not exist in the library" ]
 }`;
 
-export function buildMessages(scene, clips, clipMarkers, instruction, { events = [] } = {}) {
+export function buildMessages(scene, clips, clipMarkers, instruction, { events = [], take = null } = {}) {
   const actors = scene.actors.map((a) => ({ id: a.id, name: a.name, personality: a.personality, emotion: a.emotion, idleClip: a.currentAnimation }));
   const actions = scene.actions.map((a) => ({ id: a.id, actorId: a.actorId, ...(a.type ? { type: a.type, gesture: a.gesture, to: a.to, phases: a.phases?.map((p) => p.id) } : { clip: a.clip, start: a.start }), markers: (a.markers || []).map((m) => m.id) }));
   const rules = scene.rules.map((r) => ({ id: r.id, trigger: r.trigger, targetActorId: r.targetActorId, targetGroup: r.targetGroup, onlyIf: r.onlyIf, reaction: r.reaction, delayMs: r.offsetMs ?? r.delayMs ?? 0 }));
@@ -102,6 +104,6 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
   };
   return [
     { role: 'system', content: system },
-    { role: 'user', content: `Scene context:\n${JSON.stringify(context)}\n\nDirection:\n${instruction}\n\nReminder: actors who react get rules, not new actions. Emotion tags must be one of: ${EMOTION_IDS.join(', ')}.` },
+    { role: 'user', content: `Scene context:\n${JSON.stringify(context)}\n\nDirection:\n${instruction}\n\nReminder: actors who react get rules, not new actions. Emotion tags must be one of: ${EMOTION_IDS.join(', ')}.${take ? `\n\nActive take: Take ${take.label} — ${take.name} (${take.id}). Changes apply to this take only. Use "scope": "base" only when the direction explicitly asks to change the base scene / all takes; use "newTake" when it asks for a new variation or another version.` : ''}` },
   ];
 }

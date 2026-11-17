@@ -126,7 +126,7 @@ export class Stage {
    * {camera, x, y, w, h} view (CSS px, top-left origin) into its own scissor rect.
    * Objects in `hide` (editor gizmos) are hidden for those views only.
    */
-  render({ main = true, views = [], hide = [] } = {}) {
+  render({ main = true, views = [], hide = [], clear = true } = {}) {
     const r = this.renderer;
     const W = this.container.clientWidth; const H = this.container.clientHeight;
     r.shadowMap.needsUpdate = true;
@@ -135,7 +135,7 @@ export class Stage {
     if (main) {
       this.controls.update();
       r.render(this.scene, this.camera);
-    } else {
+    } else if (clear) {
       r.setClearColor(0x090b0f);
       r.clear();
       r.setClearColor(0x000000);

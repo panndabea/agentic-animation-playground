@@ -25,10 +25,11 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><button id="btn-projects" type="button" class="ghost" title="Projects: continue, create or import"><span class="brand-mark" aria-hidden="true">◆</span> <span id="project-title" class="project-title">Agentic Animation Playground</span></button></div>
+    <div class="brand"><button id="btn-projects" type="button" class="ghost" title="Projects: continue, create or import"><span class="brand-mark" aria-hidden="true">◆</span> <span id="project-title" class="project-title">Agentic Animation Playground</span></button><button id="take-indicator" type="button" class="take-indicator" hidden></button></div>
     <div class="mode-tabs" aria-label="Workspace">
       <button id="tab-script" type="button" aria-pressed="false" aria-controls="script-drawer">Script</button>
       <button id="tab-breakdown" type="button" aria-pressed="false" aria-controls="breakdown-drawer">Breakdown</button>
+      <button id="tab-takes" type="button" aria-pressed="false" aria-controls="takes-drawer">Takes</button>
       <span role="tablist" aria-label="View" class="mode-group">
       <button id="tab-stage" type="button" role="tab" aria-selected="true" aria-controls="viewport">Stage</button>
       <button id="tab-studio" type="button" role="tab" aria-selected="false" aria-controls="studio">Camera Studio</button>
@@ -89,8 +90,14 @@
       <div id="breakdown-body"></div>
     </aside>
 
+    <aside id="takes-drawer" class="drawer takes-drawer" aria-label="Takes" hidden>
+      <div class="panel-head"><h2>Takes · <span id="takes-count">1</span></h2><button type="button" class="ghost" aria-label="Close Takes" onclick="document.getElementById('tab-takes').click()">✕</button></div>
+      <div id="takes-body"></div>
+    </aside>
+
     <section class="stage" aria-label="3D viewport">
       <div id="viewport" class="viewport"></div>
+      <div id="compare" class="compare" role="dialog" aria-label="Compare takes" tabindex="-1" hidden></div>
       <div id="labels" class="labels" aria-hidden="true"></div>
       <div id="subtitles" class="subtitles" aria-live="polite" hidden></div>
       <div id="cam-labels" class="cam-labels"></div>

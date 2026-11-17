@@ -2,6 +2,7 @@
 // one canonical scene. Stored per project in localStorage; never holds credentials.
 import { serialize } from './scene.js';
 import { validateScene } from './validate.js';
+import { validateTakes, ensureTakes } from './takes.js';
 import { parseScreenplay } from './screenplay.js';
 
 export const PROJECT_FORMAT = 'agentic-animation-playground/project';
@@ -81,9 +82,12 @@ export const activeProjectId = () => { try { return store().getItem(ACTIVE); } c
 export const setActiveProject = (id) => { try { store().setItem(ACTIVE, id); } catch { /* private mode */ } };
 
 // ---- file export / import (whitelisted; no keys, no settings) ----------
+const TAKE_KEYS = ['id', 'label', 'name', 'description', 'baseTakeId', 'sceneRevision', 'createdAt', 'updatedAt', 'notes', 'rev', 'operations', 'log'];
+const cleanTake = (t) => Object.fromEntries(TAKE_KEYS.filter((k) => t[k] !== undefined).map((k) => [k, t[k]]));
+function exportTakes(takes) { return { activeId: takes.activeId, list: takes.list.map(cleanTake) }; }
 export function exportProject(p, scene) {
   return { format: PROJECT_FORMAT, version: 1, exportedAt: now(), id: p.id, title: p.title, kind: p.kind, template: p.template,
-    script: p.script, sceneId: p.sceneId, breakdown: p.breakdown, review: p.review, mappings: p.mappings, scene: serialize(scene) };
+    script: p.script, sceneId: p.sceneId, breakdown: p.breakdown, review: p.review, mappings: p.mappings, scene: serialize(scene), ...(p.takes ? { takes: exportTakes(p.takes) } : {}) };
 }
 export function importProject(data, clipDuration) {
   if (data?.format === 'agentic-animation-playground/scene') {
@@ -101,5 +105,14 @@ export function importProject(data, clipDuration) {
   p.breakdown = data.breakdown && typeof data.breakdown === 'object' ? data.breakdown : null;
   p.review = data.review && typeof data.review === 'object' ? data.review : {};
   p.mappings = data.mappings && typeof data.mappings === 'object' ? data.mappings : {};
-  return { ok: true, warnings: res.warnings, project: p, scene: res.scene };
+  const warnings = [...res.warnings];
+  if (data.takes !== undefined) {
+    const takes = JSON.parse(JSON.stringify(data.takes));
+    const v = validateTakes(takes, res.scene);
+    if (v.errors.length) return { ok: false, errors: v.errors.map((e) => `Takes: ${e}`) };
+    warnings.push(...v.warnings);
+    p.takes = { activeId: takes.activeId, list: takes.list.map(cleanTake) };
+  }
+  ensureTakes(p, res.scene);
+  return { ok: true, warnings, project: p, scene: res.scene };
 }

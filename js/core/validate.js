@@ -7,7 +7,7 @@ import { EMOTION_IDS } from './catalog.js';
 import { MAX_CAMERAS, SHOT_PRESETS, FOCAL_RANGE, makeCamera, nextCameraId, presetCamera, validateCameras } from './camera.js';
 
 const ID_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
-const DIRECTION_KEYS = new Set(['summary', 'actions', 'rules', 'emotions', 'removeRules', 'cameras', 'notes', 'note', 'patches', 'constraints', 'baseRevision', 'blocking']);
+const DIRECTION_KEYS = new Set(['summary', 'actions', 'rules', 'emotions', 'removeRules', 'cameras', 'notes', 'note', 'patches', 'constraints', 'baseRevision', 'blocking', 'scope', 'newTake']);
 const ACTION_FIELDS = ['business', 'until', 'targetId', 'surface', 'id', 'actorId', 'clip', 'start', 'speed', 'repeats', 'type', 'to', 'speedMps', 'gesture', 'target', 'propId', 'hand', 'phases',
   'anchor', 'seat', 'posture', 'semantic', 'label', 'avoidActorId', 'script', 'faceActorId', 'location', 'facingDeg', 'lookAtActorId', 'point', 'durationMs', 'blockingPlanId'];
 const RX_FIELDS = ['business', 'targetId', 'surface', 'type', 'animation', 'targetActorId', 'speed', 'durationMs', 'gesture', 'propId', 'target', 'to', 'speedMps', 'location', 'point', 'hand', 'phases', 'avoidActorId', 'semantic'];
@@ -36,6 +36,8 @@ export function validateDirection(direction, ctx) {
   direction = blk.direction;
   for (const k of Object.keys(direction)) if (!DIRECTION_KEYS.has(k)) errors.push(`Unsupported top-level field "${k}".`);
 
+  if (direction.scope !== undefined && !['take', 'base'].includes(direction.scope)) errors.push('scope must be "take" or "base".');
+  if (direction.newTake !== undefined && !(isObj(direction.newTake) && (direction.newTake.name === undefined || (typeof direction.newTake.name === 'string' && direction.newTake.name.length <= 80)))) errors.push('newTake must be an object with an optional "name" (max 80 characters).');
   const next = cloneScene(scene);
   const actorIds = new Set(next.actors.map((a) => a.id));
   const hasClip = (c) => typeof c === 'string' && clipDuration(c) > 0;
