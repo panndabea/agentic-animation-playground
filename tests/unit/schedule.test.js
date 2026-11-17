@@ -122,3 +122,18 @@ test('timed freezes released early and long release chains settle', () => {
   assert.ok(Math.abs(s.segById.get('rx:f8').end - (2.5 + 7 * 0.5)) < 1e-9);
   assert.ok(s.duration < 20);
 });
+
+test('a timed freeze that moves earlier keeps its configured length', () => {
+  const sc = scene();
+  const impact = { actorId: 'a', actionId: 'slam', event: 'impact' };
+  sc.rules = [
+    { id: 'f1', trigger: impact, targetActorId: 'b', reaction: { type: 'freeze' } },
+    { id: 'r1', trigger: { actorId: 'a', actionId: 'slam', event: 'complete' }, targetActorId: 'b', offsetMs: 1000, reaction: { type: 'release' } },
+    { id: 'f2', trigger: { actorId: 'b', actionId: 'rx:f1', event: 'complete' }, targetActorId: 'c', offsetMs: -999996000, anticipate: true, reaction: { type: 'freeze', durationMs: 1000 } },
+    { id: 'r2', trigger: impact, targetActorId: 'c', offsetMs: 4500, reaction: { type: 'release' } },
+  ];
+  const s = compileSchedule(sc, clipDuration);
+  assert.equal(s.segById.get('rx:f1').end, 3);
+  assert.equal(s.segById.get('rx:f2').start, 0);
+  assert.equal(s.segById.get('rx:f2').end, 1);
+});

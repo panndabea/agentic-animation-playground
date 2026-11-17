@@ -373,7 +373,8 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
     }
     if (rx.type === 'freeze') {
       const held = !(Number(rx.durationMs) > 0);
-      return { ...base, type: 'freeze', holdUntilReleased: held, duration: held ? 1e6 : clampDuration(rx.durationMs, DEFAULT_FREEZE_S) };
+      const duration = held ? 1e6 : clampDuration(rx.durationMs, DEFAULT_FREEZE_S);
+      return { ...base, type: 'freeze', holdUntilReleased: held, duration, configured: duration };
     }
     if (rx.type === 'release') return { ...base, type: 'release', duration: 0.001 };
     warnings.push(`Rule ${rule.id}: unsupported reaction type ${rx.type}`);
@@ -486,8 +487,12 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       for (const f of segments.filter((s) => s.type === 'freeze')) {
         const later = segments.filter((s) => s.actorId === f.actorId && s.kind === 'reaction' && s !== f && s.start > f.start + 1e-9
           && (s.type === 'release' || s.type === 'playAnimation' || s.type === 'walk' || s.type === 'gesture'));
-        const until = Math.min(f.end, ...later.map((s) => s.start));
-        if (until < f.end) { f.end = until; f.duration = f.end - f.start; f.releasedBy = later.find((s) => s.start === until)?.id || null; f.holdUntilReleased = false; }
+        // from the configured length, not a previous pass's end hint, so a moved freeze never outlasts it
+        const natural = f.start + (f.configured ?? f.duration);
+        const until = Math.min(natural, ...later.map((s) => s.start));
+        if (Math.abs(until - f.end) > 1e-9) { f.end = until; f.duration = f.end - f.start; }
+        if (until < natural - 1e-9) { f.releasedBy = later.find((s) => s.start === until)?.id || null; f.holdUntilReleased = false; }
+        else if (f.releasedBy && !f.open) { f.releasedBy = null; f.holdUntilReleased = f.configured >= 1e6; }
         for (const s of segments) {
           if (s.actorId !== f.actorId || s === f || s.type === 'lookAt' || s.type === 'freeze' || s.type === 'release') continue;
           if (s.start < f.start - 1e-9 && s.end > f.start + 1e-9) {
