@@ -350,7 +350,7 @@ export function validateScene(data, clipDuration) {
   for (const k of ['actions', 'rules']) if (data[k] !== undefined && !Array.isArray(data[k])) errors.push(`"${k}" must be an array.`);
   if (errors.length) return { ok: false, errors };
   const scene = {
-    meta: isObj(data.meta) ? pick(data.meta, ['title', 'description', 'demo', 'set']) : {},
+    meta: isObj(data.meta) ? { ...pick(data.meta, ['title', 'description', 'demo', 'set']), ...(Number.isInteger(data.meta.revision) && data.meta.revision > 0 ? { revision: data.meta.revision } : {}) } : {},
     actors: actors.map((a) => ({
       id: a.id, name: String(a.name || a.id).slice(0, 40), personality: String(a.personality || '').slice(0, 200),
       emotion: a.emotion || 'neutral', character: a.character === 'f' ? 'f' : 'm',
