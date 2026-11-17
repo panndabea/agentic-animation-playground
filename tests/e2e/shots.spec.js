@@ -79,6 +79,7 @@ test('I/J/K: CSV, storyboard PDF, shot-list PDF and production package open and 
   const csv = await dl(page, '#export-csv'); const text = await readFile(csv.path, 'utf8');
   expect(text.startsWith('\ufeffScene,Shot Number,Shot Name')).toBe(true); expect(text).toContain(`"'=Lackner, ""close"""`);
   const sb = await dl(page, '#export-sb-pdf'); expect(sb.name).toMatch(/storyboard\.pdf$/);
+  if (process.env.KEEP_EXPORTS) await (await import('node:fs/promises')).copyFile(sb.path, '/home/ubuntu/notes/storyboard.pdf');
   expect(execFileSync('pdfinfo', [sb.path]).toString()).toMatch(/Pages:\s+1/);
   expect(execFileSync('pdftotext', [sb.path, '-']).toString()).toContain('Storyboard');
   expect(execFileSync('pdfimages', ['-list', sb.path]).toString()).toMatch(/jpeg/);
