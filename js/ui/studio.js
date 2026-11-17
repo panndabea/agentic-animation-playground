@@ -208,6 +208,7 @@ export function initStudio(app) {
         h('button', { type: 'button', disabled: !a, onclick: () => aimAt(c.id) }, `Aim at ${a?.name || 'actor'}`),
         h('button', { type: 'button', onclick: () => matchView(c.id), title: 'Copy the current Stage orbit view into this camera' }, 'Match Stage view'),
         h('button', { type: 'button', onclick: () => captureOne(c.id) }, 'Capture PNG'),
+        h('button', { type: 'button', id: 'cam-create-shot', title: 'New shot with this camera, the active take and the playhead (also for iPhone-dropped cameras)', onclick: () => app.shotsUi?.create({ cameraSetupId: c.id, name: `${c.setupId || c.name}`, source: 'camera' }) }, 'Create shot from camera'),
         h('button', { type: 'button', class: 'danger', onclick: () => removeCamera(c.id) }, `Remove ${c.name}`)),
     ];
   }
