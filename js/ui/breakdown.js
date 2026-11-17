@@ -1,6 +1,6 @@
 // Breakdown drawer: AI (or prepared) scene breakdown with evidence, findings
 // review, asset mapping and assembly into the Stage. Source text is read-only here.
-import { h } from './dom.js';
+import { h, fill } from './dom.js';
 import { keyStore, settingsStore, chat, parseModelJson } from '../core/nebius.js';
 import { breakdownMessages, validateBreakdown, assetFindings, SECTIONS } from '../core/breakdown.js';
 import { BREAKDOWN90_RAW } from '../core/breakdown90.js';
@@ -207,7 +207,7 @@ export function initBreakdown(app, { show }) {
     const p = P(); if (!p) return;
     const rev = currentRevision(p); const sc = sceneOf(p); const b = p.breakdown;
     if (busy) {
-      body.replaceChildren(h('div', { class: 'bd-progress', role: 'status', 'aria-live': 'polite', id: 'bd-progress' },
+      fill(body, h('div', { class: 'bd-progress', role: 'status', 'aria-live': 'polite', id: 'bd-progress' },
         h('ol', {}, STEPS.map((s, i) => h('li', { class: i < busy.step ? 'done' : i === busy.step ? 'now' : '' }, s))),
         h('p', { class: 'muted' }, 'Steps follow the actual request; there is no time estimate.'),
         h('button', { type: 'button', onclick: () => ctrl?.abort(), disabled: !ctrl }, 'Cancel')));
@@ -225,7 +225,7 @@ export function initBreakdown(app, { show }) {
       b ? h('p', { class: 'muted', id: 'bd-origin' }, b.origin === 'curated' ? 'Prepared example breakdown (written by hand, not AI output).' : b.origin === 'director' ? 'Manual breakdown.' : `AI breakdown · ${b.model} · ${new Date(b.createdAt).toLocaleString()}`) : null,
       actions].filter(Boolean);
     if (pending) {
-      body.replaceChildren(...head, h('section', { class: 'bd-diff', id: 'bd-diff' }, h('h3', {}, `Differences after re-analysis (${pending.diff.length})`),
+      fill(body, ...head, h('section', { class: 'bd-diff', id: 'bd-diff' }, h('h3', {}, `Differences after re-analysis (${pending.diff.length})`),
         pending.diff.length ? h('ul', {}, pending.diff.map((d, i) => h('li', {}, h('label', { class: 'field-inline' },
           h('input', { type: 'checkbox', checked: pending.accepted.has(i), onchange: (e) => { e.target.checked ? pending.accepted.add(i) : pending.accepted.delete(i); } }),
           h('span', { class: `chg chg-${d.change}` }, d.change), ` ${d.section}: ${d.item.name || d.item.title || d.item.text || d.id}`)))) : h('p', {}, 'No differences.'),
@@ -233,7 +233,7 @@ export function initBreakdown(app, { show }) {
       return;
     }
     if (!b || !rev || !sc) {
-      body.replaceChildren(...head, h('p', { class: 'note' }, sc ? 'No breakdown yet. The AI reads the selected scene and lists cast, set, props, dialogue, actions and possible inconsistencies, each with a quoted source. Nothing changes until you assemble.' : 'This project has no screenplay. Open Script to add one, or keep building by hand on the Stage.'));
+      fill(body, ...head, h('p', { class: 'note' }, sc ? 'No breakdown yet. The AI reads the selected scene and lists cast, set, props, dialogue, actions and possible inconsistencies, each with a quoted source. Nothing changes until you assemble.' : 'This project has no screenplay. Open Script to add one, or keep building by hand on the Stage.'));
       return;
     }
     const finds = allFindings();
@@ -246,7 +246,7 @@ export function initBreakdown(app, { show }) {
       return h('section', { class: 'bd-sec', id: `bd-${k}` }, h('h3', {}, `${label} (${list.length})`, k !== 'location' ? h('button', { type: 'button', class: 'ghost', 'aria-label': `Add to ${label}`, onclick: () => addItem(k) }, '+') : null),
         h('ul', { class: 'bd-list' }, list.map((x) => row(x, k))));
     });
-    body.replaceChildren(...head, h('div', { class: 'bd-split' }, sourcePane(rev, sc), h('section', { class: 'bd-struct', 'aria-label': 'Structured breakdown' }, lists)),
+    fill(body, ...head, h('div', { class: 'bd-split' }, sourcePane(rev, sc), h('section', { class: 'bd-struct', 'aria-label': 'Structured breakdown' }, lists)),
       p.assembly ? assemblyReport(p) : null);
   }
   function assemblyReport(p) {

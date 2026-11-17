@@ -34,3 +34,9 @@ export function replaceKeepFocus(container, nodes) {
 }
 
 export const fmt = (n, d = 2) => Number(n || 0).toFixed(d);
+
+/** replaceChildren that skips null/false and flattens arrays. */
+export function fill(el, ...kids) {
+  el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
+  return el;
+}

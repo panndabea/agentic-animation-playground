@@ -79,3 +79,65 @@ test('Flow B: empty stage → library room + two actors → animation, camera, c
   expect(await app(page, () => [window.__app.scene.actors.length, window.__app.scene.setPieces.length, window.__app.scene.rules.length, window.__app.scene.cameras.length])).toEqual([2, 1, 1, 2]);
   expect(errors).toEqual([]);
 });
+
+test('Flow D: revise the screenplay → outdated breakdown → mocked AI re-analysis → select changes; stage edits kept', async ({ page }) => {
+  const { BREAKDOWN90_RAW } = await import('../../js/core/breakdown90.js');
+  const errors = await fresh(page);
+  const requests = [];
+  await page.route('https://api.tokenfactory.nebius.com/**', async (route) => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    const raw = structuredClone(BREAKDOWN90_RAW);
+    raw.characters.push({ id: 'waiter', name: 'Waiter', kind: 'individual', speaking: false, classification: 'explicit', evidence: [{ excerpt: 'A WAITER brings coffee.' }] });
+    raw.characters.push({ id: 'ghost', name: 'Ghost', kind: 'individual', speaking: false, classification: 'inferred', evidence: [{ excerpt: 'This sentence is not in the script.' }] });
+    await route.fulfill({ json: { choices: [{ message: { content: '```json\n' + JSON.stringify(raw) + '\n```' } }] } });
+  });
+  await page.click('#start-example');
+  await page.click('#script-analyze');
+  await page.click('#bd-prepared');
+  await page.click('#bd-assemble');
+  await page.evaluate(() => window.__app.edit((s) => { s.actors.find((a) => a.id === 'falk').position = [3.3, 0, 2.2]; }));
+  await page.click('#tab-script');
+  await page.click('#script-edit-btn');
+  const ta = page.locator('#script-edit');
+  await ta.fill((await ta.inputValue()).replace('like he\'s\ndefusing bombs.', 'like he\'s\ndefusing bombs. A WAITER brings coffee.'));
+  await page.fill('#script-rev-note', 'waiter added');
+  await page.click('#script-save');
+  await expect(page.locator('#outdated-notice')).toContainText('outdated');
+  expect(await app(page, () => window.__app.project.script.revisions.map((r) => r.id))).toEqual(['r1', 'r2']);
+  expect(await app(page, () => window.__app.project.script.revisions[0].text.includes('WAITER'))).toBe(false);
+  await page.evaluate(() => sessionStorage.setItem('aap.nebius.key', 'sk-test-SHOULD-NOT-LEAK'));
+  await page.locator('#outdated-notice button').click();
+  await expect(page.locator('#bd-diff')).toContainText('Waiter');
+  expect(requests).toHaveLength(1);
+  expect(JSON.stringify(requests[0])).toContain('A WAITER brings coffee.');
+  await page.locator('#bd-diff label', { hasText: 'Ghost' }).locator('input').uncheck();
+  await page.click('#bd-apply-diff');
+  const names = await app(page, () => window.__app.project.breakdown.characters.map((c) => c.name));
+  expect(names).toContain('Waiter');
+  expect(names).not.toContain('Ghost');
+  await expect(page.locator('#bd-outdated')).toHaveCount(0);
+  await page.locator('[data-item="waiter"] .bd-open').click();
+  await expect(page.locator('mark.ev.on')).toHaveText('A WAITER brings coffee.');
+  expect(await app(page, () => window.__app.scene.actors.find((a) => a.id === 'falk').position)).toEqual([3.3, 0, 2.2]);
+  expect(await app(page, () => window.__app.project.script.currentId)).toBe('r2');
+  expect(errors).toEqual([]);
+});
+
+test('analysis failure keeps the screenplay and offers retry/manual; malformed AI output is rejected', async ({ page }) => {
+  const errors = await fresh(page);
+  let n = 0;
+  await page.route('https://api.tokenfactory.nebius.com/**', (route) => (n++ === 0 ? route.fulfill({ status: 500, body: 'boom' }) : route.fulfill({ json: { choices: [{ message: { content: '{"characters": "not a list"}' } }] } })));
+  await page.click('#start-example');
+  await page.evaluate(() => sessionStorage.setItem('aap.nebius.key', 'sk-test-x'));
+  await page.click('#script-analyze');
+  await expect(page.locator('#bd-error')).toContainText('Analysis failed');
+  await page.click('#bd-analyze');
+  await expect(page.locator('#bd-error')).toContainText('did not match');
+  expect(await app(page, () => window.__app.project.breakdown)).toBeNull();
+  await page.click('#bd-manual');
+  expect(await app(page, () => window.__app.project.breakdown.origin)).toBe('director');
+  expect(await app(page, () => window.__app.project.breakdown.characters.map((c) => c.name))).toContain('Lackner');
+  expect(await app(page, () => window.__app.project.script.revisions[0].text.length)).toBeGreaterThan(5000);
+  expect(errors.filter((e) => !/500/.test(e))).toEqual([]);
+});

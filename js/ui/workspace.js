@@ -1,6 +1,6 @@
 // Rehearsal-stage workspace: first-run landing, workspace switcher and the
 // Script drawer. Every view edits the one project + canonical scene.
-import { h } from './dom.js';
+import { h, fill } from './dom.js';
 import { demoScene, blankScene } from '../core/scene.js';
 import { createProject, listProjects, loadProject, deleteProject, addRevision, currentRevision, sceneOf } from '../core/project.js';
 import { validateScene } from '../core/validate.js';
@@ -41,7 +41,7 @@ export function initWorkspace(app) {
     const recent = listProjects();
     const fileIn = h('input', { type: 'file', accept: '.txt,.fountain,text/plain', hidden: true, id: 'landing-file', onchange: async (e) => { const f = e.target.files[0]; if (f) startImport(await f.text(), f.name.replace(/\.[^.]+$/, '')); } });
     const paste = h('textarea', { id: 'landing-paste', rows: 6, placeholder: 'Or paste screenplay text here…', 'aria-label': 'Paste screenplay text' });
-    landing.replaceChildren(h('div', { class: 'landing-inner' },
+    fill(landing, h('div', { class: 'landing-inner' },
       h('p', { class: 'landing-brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, '◆'), ' Agentic Animation Playground'),
       h('h1', { id: 'landing-title' }, 'Start with a scene.'),
       h('p', { class: 'landing-sub' }, 'Turn your screenplay into a playable 3D rehearsal.'),
@@ -90,7 +90,7 @@ export function initWorkspace(app) {
     $('script-title').textContent = p?.title || 'Script';
     if (!rev) {
       const ta = h('textarea', { id: 'script-new', rows: 14, placeholder: 'Paste screenplay text…' });
-      body.replaceChildren(h('p', { class: 'note' }, 'This project has no screenplay yet. Paste one or import a .txt / .fountain file. The stage you built stays as it is.'), ta,
+      fill(body, h('p', { class: 'note' }, 'This project has no screenplay yet. Paste one or import a .txt / .fountain file. The stage you built stays as it is.'), ta,
         h('div', { class: 'btn-row' }, h('button', { type: 'button', class: 'accent', onclick: () => { if (!ta.value.trim()) return; addRevision(p, ta.value, 'Original'); app.projectChanged(); renderScript(); } }, 'Save as screenplay'), importBtn()));
       return;
     }
@@ -107,7 +107,7 @@ export function initWorkspace(app) {
     if (editing) {
       const ta = h('textarea', { id: 'script-edit', rows: 24, class: 'mono', value: rev.text });
       const noteIn = h('input', { type: 'text', id: 'script-rev-note', placeholder: 'What changed? (optional)', maxlength: 200 });
-      body.replaceChildren(head, h('p', { class: 'note' }, `Saving creates a new revision; ${rev.id} stays unchanged.`), ta, noteIn,
+      fill(body, head, h('p', { class: 'note' }, `Saving creates a new revision; ${rev.id} stays unchanged.`), ta, noteIn,
         h('div', { class: 'btn-row' },
           h('button', { type: 'button', class: 'accent', id: 'script-save', onclick: () => { const r = addRevision(p, ta.value, noteIn.value.trim()); editing = false; if (r) { app.projectChanged(); app.toast(`Saved ${r.id}. ${p.breakdown ? 'The breakdown is now marked outdated.' : ''}`); } else app.toast('No changes.'); renderScript(); } }, 'Save new revision'),
           h('button', { type: 'button', onclick: () => { editing = false; renderScript(); } }, 'Cancel')));
@@ -115,7 +115,7 @@ export function initWorkspace(app) {
       return;
     }
     const lineMap = dialogueTimes(rev);
-    body.replaceChildren(head, notice,
+    fill(body, head, notice,
       h('div', { class: 'btn-row' },
         h('button', { type: 'button', id: 'script-edit-btn', onclick: () => { editing = true; renderScript(); } }, 'Edit'),
         importBtn(),

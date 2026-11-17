@@ -1,7 +1,7 @@
 // Left drawer: scene hierarchy and searchable asset library; floating inspector
 // with transform gizmo for set pieces and props. Animations stay in their own tab.
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { h } from './dom.js';
+import { h, fill } from './dom.js';
 import { ASSETS, ASSET_CATEGORIES, assetById } from '../core/assets.js';
 import { MAX_ACTORS } from '../core/schedule.js';
 
@@ -63,7 +63,7 @@ export function initLibrary(app) {
     const q = query.toLowerCase();
     const list = ASSETS.filter((a) => !q || `${a.label} ${a.category} ${a.keywords.join(' ')}`.toLowerCase().includes(q));
     const clips = app.lib.clips.filter((c) => q && c.name.toLowerCase().includes(q)).slice(0, 8);
-    $('asset-lib').replaceChildren(
+    fill($('asset-lib'), 
       h('input', { type: 'search', id: 'asset-search', value: query, placeholder: 'Search assets (table, phone, room…)', 'aria-label': 'Search asset library', oninput: (e) => { query = e.target.value; renderLibrary(); $('asset-search').focus(); } }),
       ...ASSET_CATEGORIES.map((cat) => {
         const items = cat === 'Animations' ? null : list.filter((a) => a.category === cat);
@@ -81,7 +81,7 @@ export function initLibrary(app) {
     const s = app.scene; const sel = (on) => (on ? ' on' : '');
     const group = (label, items) => h('li', {}, h('span', { class: 'tree-h' }, `${label} (${items.length})`), items.length ? h('ul', {}, items) : null);
     const item = (text, on, onclick, extra) => h('li', {}, h('button', { type: 'button', class: `tree-item${sel(on)}`, onclick }, text, extra));
-    $('scene-tree').replaceChildren(h('ul', { class: 'tree', 'aria-label': 'Scene hierarchy' },
+    fill($('scene-tree'), h('ul', { class: 'tree', 'aria-label': 'Scene hierarchy' },
       h('li', {}, h('strong', {}, s.meta?.title || app.project?.title || 'Scene')),
       group('Location', [item(s.meta?.set === 'eibsee_crisis_room' ? 'Eibsee crisis room' : 'Neutral studio', false, () => show('library'))]),
       group('Characters', s.actors.map((a) => item(a.name, a.id === app.selectedId, () => app.select(a.id), h('span', { class: 'dot', style: { background: app.actorColor(a.id) } })))),
@@ -102,7 +102,7 @@ export function initLibrary(app) {
     const setNum = (k, i, v) => app.edit((s) => { const x = (prop ? s.props : s.setPieces).find((y) => y.id === it.id); if (k === 'rotationY') x.rotationY = v * Math.PI / 180; else x[k][i] = v; });
     const num = (label, v, on) => h('label', { class: 'field-inline' }, label, h('input', { type: 'number', step: 0.1, value: String(r2(v)), style: { width: '62px' }, onchange: (e) => on(Number(e.target.value) || 0) }));
     box.hidden = false;
-    box.replaceChildren(
+    fill(box, 
       h('div', { class: 'panel-head' }, h('h2', {}, prop ? 'Prop' : it.kind === 'placeholder' ? 'Placeholder' : 'Set piece'), h('button', { type: 'button', class: 'ghost', 'aria-label': 'Close', onclick: () => app.selectPiece(null) }, '✕')),
       h('p', {}, h('strong', {}, it.label || it.name || it.id), h('span', { class: 'muted mono' }, ` ${it.id}`)),
       it.kind === 'placeholder' ? h('p', { class: 'note warn' }, 'Asset not found. This placeholder only marks the position of a screenplay element and supports no interactions. Pick an asset in Breakdown.') : null,
