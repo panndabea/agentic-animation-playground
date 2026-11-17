@@ -2,6 +2,7 @@
 Branch devin/1794925276-iphone-viewfinder (from main e017db8, PR #7 merged + live verified).
 PRD: /home/ubuntu/attachments/9f0bca2d-b8dd-4c1c-b524-e54be5d6b912/pasted-1794924129113.txt
 Plan sent to user (German). Open questions asked: iPhone model/iOS (earlier iPhone 7 / iOS 15 → app uses es-module-shims for importmap), desktop webcam / Mac.
+Done: vendored libs + js/net/vendor.js (loadAruco, loadQrEncoder, loadQrDecoder; classic-script globals AR, POS, qrcode, jsQR), ASSET_CREDITS.
 Libs (npm pack in /tmp/pk): js-aruco2 2.0.0 MIT (src/aruco.js, cv.js, posit1.js, svd.js, dictionaries), jsqr 1.4.0 Apache-2.0 (dist/jsQR.js), qrcode-generator 2.0.4 MIT (dist/qrcode.js). Vendor into vendor/, credit in ASSET_CREDITS.md.
 Design:
 - js/core/link.js: message protocol {v:1, session, type, ...} + validateMessage; types hello/scene/clock(ping/pong)/time(play,pause,seek)/pose/drop/ack/bye.
