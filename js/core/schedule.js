@@ -107,6 +107,20 @@ export function effectiveScene(scene) {
  * @param {object} [clipMarkers]  { [clip]: [{id, normalizedTime, label}] } defaults for derived reactions
  */
 export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
+  // A held freeze only learns its real end (release / scene end) after everything is placed. Recompile with
+  // that end known, so cues on its completion are resolved like any other cue (offsets, clamps, anchors, lines).
+  const hints = new Map();
+  let out;
+  for (let pass = 0; pass < 6; pass++) {
+    out = compileOnce(sceneIn, clipDuration, clipMarkers, hints);
+    const moved = out.segments.filter((s) => s.type === 'freeze' && (s.releasedBy || s.open) && !hints.has(s.id) || hints.has(s.id) && Math.abs(hints.get(s.id).end - s.end) > 1e-6);
+    if (!moved.length) break;
+    for (const s of moved) hints.set(s.id, { end: s.end, releasedBy: s.releasedBy || null, open: !!s.open });
+  }
+  return out;
+}
+
+function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
   const scene = effectiveScene(sceneIn);
   const actors = new Map(scene.actors.map((a) => [a.id, a]));
   const segments = [];
@@ -324,6 +338,11 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
       if (!seg) continue;
       seg.start = rule.align === 'end' ? t0 - seg.duration : t0;
       if (seg.start < 0) seg.start = 0;
+      const h = seg.type === 'freeze' && seg.holdUntilReleased && hints.get(seg.id);
+      if (h) {
+        seg.duration = Math.max(0.001, h.end - seg.start);
+        if (h.open) seg.open = true; else { seg.holdUntilReleased = false; seg.releasedBy = h.releasedBy; }
+      }
       place(seg);
     }
     return true;
@@ -412,7 +431,6 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
   events.sort((a, b) => a.time - b.time); // stable: causes stay before their effects
   const finiteEnd = Math.max(0, ...segments.filter((s) => !s.holdUntilReleased).map((s) => s.end), ...lines.map((l) => l.end));
   for (const s of segments) if (s.holdUntilReleased && s.end > finiteEnd + 2) { s.end = finiteEnd + 2; s.duration = s.end - s.start; s.open = true; }
-  for (const s of segments) if (s.open) moveComplete(s);
   checkProps();
   const duration = Math.max(finiteEnd, ...segments.map((s) => s.end));
   const emotions = Object.fromEntries(scene.actors.map((a) => [a.id, a.emotion]));
@@ -459,20 +477,6 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
   }
 
   // ---------------------------------------------------------------- freeze / interruption
-  /** A held freeze got a real end: move its completion event, and everything cued by it, there. */
-  function moveComplete(seg) {
-    const e = events.find((x) => x.segmentId === seg.id && x.kind === EVENT_COMPLETE);
-    if (!e || Math.abs(e.time - seg.end) < 1e-9) return;
-    const shift = (eventId, d, seen) => {
-      for (const s of segments) {
-        if (s.cause !== eventId || seen.has(s)) continue;
-        seen.add(s); s.start += d; s.end += d;
-        for (const x of events) if (x.segmentId === s.id) { x.time += d; shift(x.id, d, seen); }
-      }
-    };
-    const d = seg.end - e.time; e.time = seg.end; shift(e.id, d, new Set());
-  }
-
   function applyFreezes() {
     for (let pass = 0; pass < 6; pass++) {
       const removed = new Set();
@@ -480,7 +484,7 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
         const later = segments.filter((s) => s.actorId === f.actorId && s.kind === 'reaction' && s !== f && s.start > f.start + 1e-9
           && (s.type === 'release' || s.type === 'playAnimation' || s.type === 'walk' || s.type === 'gesture'));
         const until = Math.min(f.end, ...later.map((s) => s.start));
-        if (until < f.end) { f.end = until; f.duration = f.end - f.start; f.releasedBy = later.find((s) => s.start === until)?.id || null; f.holdUntilReleased = false; moveComplete(f); }
+        if (until < f.end) { f.end = until; f.duration = f.end - f.start; f.releasedBy = later.find((s) => s.start === until)?.id || null; f.holdUntilReleased = false; }
         for (const s of segments) {
           if (s.actorId !== f.actorId || s === f || s.type === 'lookAt' || s.type === 'freeze' || s.type === 'release') continue;
           if (s.start < f.start - 1e-9 && s.end > f.start + 1e-9) {

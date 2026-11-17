@@ -85,3 +85,22 @@ test('forward notifications come from the compiled event list', () => {
   const s = compileSchedule(scene(), clipDuration);
   assert.deepEqual(eventsBetween(s, 1.4, 1.55).map((e) => e.id), ['slam@impact', 'rx:r1@start']);
 });
+
+test('a released held freeze resolves cues on its completion at the release time', () => {
+  const sc = scene();
+  const impact = { actorId: 'a', actionId: 'slam', event: 'impact' };
+  sc.rules = [
+    { id: 'f', trigger: impact, targetActorId: 'c', reaction: { type: 'freeze' } },
+    { id: 'rel', trigger: { actorId: 'a', actionId: 'slam', event: 'complete' }, targetActorId: 'c', offsetMs: 1000, reaction: { type: 'release' } },
+    { id: 'ant', trigger: { actorId: 'c', actionId: 'rx:f', event: 'complete' }, targetActorId: 'b', offsetMs: -5000, anticipate: true, reaction: { type: 'playAnimation', animation: 'Hit_Chest' } },
+    { id: 'aft', trigger: { actorId: 'c', actionId: 'rx:f', event: 'complete' }, targetActorId: 'a', offsetMs: 500, reaction: { type: 'lookAt', targetActorId: 'c', durationMs: 500 } },
+  ];
+  sc.actions.push({ id: 'cue', actorId: 'b', clip: 'Interact', anchor: { actorId: 'c', actionId: 'rx:f', event: 'complete', offsetMs: 200 } });
+  const s = compileSchedule(sc, clipDuration);
+  assert.equal(s.segById.get('rx:f').end, 3);
+  assert.equal(s.segById.get('rx:f').releasedBy, 'rx:rel');
+  assert.equal(s.segById.get('rx:ant').start, 0);
+  assert.ok(Math.abs(s.segById.get('rx:aft').start - 3.5) < 1e-9);
+  assert.ok(Math.abs(s.segById.get('cue').start - 3.2) < 1e-9);
+  assert.ok(s.duration < 10);
+});
