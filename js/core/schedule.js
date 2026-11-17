@@ -644,7 +644,18 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
     // where an actor stands at time t: the end of the last finished walk, else its start position
     const whereAt = (id, t) => {
       let pos = actors.get(id)?.position || null; let last = -Infinity;
-      for (const s of segments) if (s.actorId === id && s.type === 'walk' && !s.suppressed && s.end <= t + 1e-9 && s.end > last && s.path?.length) { last = s.end; pos = s.path[s.path.length - 1]; }
+      for (const s of segments) {
+        if (s.actorId !== id || s.type !== 'walk' || s.suppressed || !s.path?.length || s.start > t + 1e-9 || s.start < last) continue;
+        last = s.start;
+        if (s.end <= t + 1e-9) { pos = s.path[s.path.length - 1]; continue; }
+        // mid-walk: the point along the path at this time
+        let want = (s.pathLength || 0) * (t - s.start) / Math.max(1e-6, s.end - s.start); pos = s.path[0];
+        for (let i = 1; i < s.path.length; i++) {
+          const a = s.path[i - 1]; const b = s.path[i]; const L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+          if (want <= L) { const u = L > 0 ? want / L : 0; pos = [a[0] + (b[0] - a[0]) * u, 0, a[2] + (b[2] - a[2]) * u]; break; }
+          want -= L; pos = b;
+        }
+      }
       return pos;
     };
     for (const e of [...events].sort((a, b) => a.time - b.time)) {
@@ -659,6 +670,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
         if (hands.has(hk) && hands.get(hk) !== e.prop.propId) { warnings.push(`${e.id}: ${e.prop.actorId}'s ${e.prop.hand === 'l' ? 'left' : 'right'} hand already holds ${hands.get(hk)}`); e.rejected = true; continue; }
         owner.set(e.prop.propId, e.prop.actorId); hands.set(hk, e.prop.propId);
       } else if (e.prop.op === 'place') {
+        if (owner.get(e.prop.propId) !== e.actorId) { warnings.push(`${e.id}: ${e.actorId} does not hold ${e.prop.propId}; nothing is put down`); e.rejected = true; continue; }
         propAt.set(e.prop.propId, e.prop.position);
         for (const [k, v] of hands) if (v === e.prop.propId) hands.delete(k);
         owner.delete(e.prop.propId);
