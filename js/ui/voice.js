@@ -97,6 +97,8 @@ export function initVoice(app, { getText, setText }) {
       const c = await cacheStatus(WHISPER_MODELS[prefs.model].id);
       cacheEl.textContent = !c.supported ? 'Cache API unavailable — the model is downloaded each session.' : c.files ? `${c.files} file(s) cached${c.bytes ? `, ${(c.bytes / 1e6).toFixed(1)} MB` : ''}` : 'not downloaded yet';
     } catch { cacheEl.textContent = 'unknown (storage blocked)'; }
+    // Language packs are only queried on demand: some Chromium builds (e.g. headless) crash on available().
+    if (prefs.engine !== 'native-local' && !el.querySelector('#voice-settings')?.open) { packEl.textContent = 'open to check'; installBtn.hidden = true; return; }
     const { SR, reason } = nativeSupport();
     const st = await packStatus(SR, prefs.language);
     packEl.textContent = SR ? `${prefs.language}: ${PACK_LABELS[st]}` : reason;
@@ -213,6 +215,7 @@ export function initVoice(app, { getText, setText }) {
       same && w.text.trim() !== n.text.trim() ? h('p', { class: 'note' }, `Differences: ${diffWords(w.text, n.text)}`) : null);
   }
 
+  el.querySelector('#voice-settings').addEventListener('toggle', (e) => { if (e.target.open) refreshSettings(); });
   refresh(); setPhase('idle');
   return { el, refresh, busy: () => phase !== 'idle', getText };
 }
