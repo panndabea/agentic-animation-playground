@@ -14,6 +14,7 @@ import { createProject, saveProject, loadProject, activeProjectId, setActiveProj
 import { SetPiecesView } from './engine/setpieces.js';
 import { initWorkspace } from './ui/workspace.js';
 import { initViewfinderLink } from './ui/vflink.js';
+import { initPhoneLink } from './ui/vfphone.js';
 import { initGallery } from './ui/gallery.js';
 import { initInspector } from './ui/inspector.js';
 import { initTimeline } from './ui/timeline.js';
@@ -525,6 +526,8 @@ async function main() {
     throw err;
   }
   $('loading').hidden = true;
+  app.phoneMode = new URLSearchParams(location.search).get('viewfinder') === 'phone';
+  document.body.classList.toggle('phone-mode', app.phoneMode);
   app.pieces = new SetPiecesView(stage.scene);
   let project = loadProject(activeProjectId());
   let scene = null;
@@ -549,7 +552,7 @@ async function main() {
   app.studio = initStudio(app);
   app.viewfinder = initViewfinder(app, { stage, studio: app.studio });
   app.workspace = initWorkspace(app);
-  app.vflinkUi = initViewfinderLink(app);
+  if (app.phoneMode) app.phone = initPhoneLink(app); else app.vflinkUi = initViewfinderLink(app);
   app.seek(0);
   app.emit('scene');
   document.body.dataset.ready = 'true';

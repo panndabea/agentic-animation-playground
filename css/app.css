@@ -352,3 +352,8 @@ mark.ev.on { background: #ffd877; }
 .vf-link-state { font-weight: 600; }
 .st-connected { color: var(--ok); } .st-failed, .st-lost { color: var(--err); } .st-pairing, .st-connecting { color: var(--warn); }
 #btn-vf-link[data-state="connected"] { border-color: var(--ok); color: var(--ok); }
+.vfp { position: fixed; z-index: 35; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); top: max(6px, env(safe-area-inset-top)); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #0b0e12d0; padding: 6px 10px; border-radius: 8px; font-size: 14px; }
+.vfp button { min-height: 44px; min-width: 44px; }
+.vfp-drop { font-size: 16px; padding: 0 22px; border-radius: 22px; }
+.vfp-answer { flex-basis: 100%; display: grid; gap: 6px; max-width: 320px; }
+body.phone-mode .vf-link { display: none; }
