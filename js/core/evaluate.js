@@ -8,9 +8,15 @@ export function placementAt(schedule, actor, t) {
   let position = [...(actor.position || [0, 0, 0])];
   let facing = actor.rotation?.[1] || 0;
   let walking = null;
-  const walks = schedule.segments.filter((s) => s.actorId === actor.id && (s.type === 'walk' || s.placeAt) && s.start <= t).sort((a, b) => a.start - b.start);
+  const walks = schedule.segments.filter((s) => s.actorId === actor.id && (s.type === 'walk' || s.type === 'turn' || s.placeAt) && s.start <= t).sort((a, b) => a.start - b.start);
   for (const s of walks) {
     if (s.placeAt) { position = [...s.placeAt]; facing = s.placeFacing ?? facing; continue; }
+    if (s.type === 'turn') {
+      const u = s.duration > 0 ? Math.min(1, (Math.min(t, s.end) - s.start) / s.duration) : 1;
+      const e = u * u * (3 - 2 * u);
+      facing = s.fromFacing + (s.endFacing - s.fromFacing) * e;
+      continue;
+    }
     const tt = Math.min(t, s.end) - s.start;
     const p = pointAlong(s.path, tt * s.walkSpeed);
     position = p.position;
