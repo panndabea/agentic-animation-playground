@@ -338,7 +338,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       if (!seg) continue;
       seg.start = rule.align === 'end' ? t0 - seg.duration : t0;
       if (seg.start < 0) seg.start = 0;
-      const h = seg.type === 'freeze' && seg.holdUntilReleased && hints.get(seg.id);
+      const h = seg.type === 'freeze' && hints.get(seg.id);
       if (h) {
         seg.duration = Math.max(0.001, h.end - seg.start);
         if (h.open) seg.open = true; else { seg.holdUntilReleased = false; seg.releasedBy = h.releasedBy; }
