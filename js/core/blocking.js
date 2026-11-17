@@ -3,9 +3,10 @@
 // form: expandPlan turns it into ordinary scene actions chained by anchors (and line
 // patches), so the canonical scene stays the single source of truth.
 import { locationsOf, GESTURES } from './schedule.js';
-import { chairSeat } from './set90.js';
+import { chairSeat, TABLE } from './set90.js';
+import { BUSINESS, PROP_KINDS, REACH_M, can } from './props.js';
 
-export const STEP_TYPES = ['standUp', 'moveTo', 'faceTo', 'lookAt', 'wait', 'sitDown', 'takeProp', 'speak'];
+export const STEP_TYPES = ['standUp', 'moveTo', 'faceTo', 'lookAt', 'wait', 'sitDown', 'takeProp', 'pickUp', 'putDown', 'pointAt', 'business', 'speak'];
 
 /** Walking speeds per style. Only speed changes; there are no stylised walk cycles. */
 export const STYLES = {
@@ -28,7 +29,11 @@ export const CAPABILITIES = {
   faceTo: { clip: null, fidelity: 'procedural', note: 'body yaw is interpolated; there is no turn-in-place clip' },
   lookAt: { clip: null, fidelity: 'procedural', note: 'neck/head bones are aimed on top of the body action' },
   wait: { clip: null, fidelity: 'procedural', note: 'keeps position and posture; the body plays the posture idle' },
-  takeProp: { clip: null, fidelity: 'procedural', note: 'arm IK reach; the prop attaches to the hand at contact' },
+  takeProp: { clip: null, fidelity: 'procedural', note: 'arm IK reach; the prop attaches to the hand at the secured marker' },
+  pickUp: { clip: null, fidelity: 'procedural', note: 'approach (walk) → arm IK reach → contact → secured (ownership) → lift' },
+  putDown: { clip: null, fidelity: 'procedural', note: 'arm IK lower → contact → released (placed on the surface) → withdraw' },
+  pointAt: { clip: null, fidelity: 'procedural', note: 'arm IK aim; with the laser pointer a beam runs from its tip' },
+  business: { clip: null, fidelity: 'procedural', note: 'procedural arm loop; no dedicated business clips in the library' },
   speak: { clip: null, fidelity: 'procedural' },
 };
 
@@ -108,10 +113,45 @@ export function expandPlan(plan, scene) {
     } else if (step.type === 'wait') {
       if (until) { anchor = { ...until, offsetMs: Number(until.offsetMs) || 0 }; steps.push({ ...desc, until }); return; }
       a = { type: 'hold', durationMs: Number(step.durationMs) || 1000, semantic: 'hold' };
-    } else if (step.type === 'takeProp') {
-      if (!tgt?.propId) { errors.push(`${at}: takeProp needs a prop id.`); return; }
-      if (!GESTURES.includes('reach')) return;
-      a = { type: 'gesture', gesture: 'reach', propId: tgt.propId, semantic: 'take_prop' };
+    } else if (step.type === 'takeProp' || step.type === 'pickUp') {
+      const pr = (scene.props || []).find((x) => x.id === (tgt?.propId || step.propId));
+      if (!pr) { errors.push(`${at}: ${step.type} needs a prop id.`); return; }
+      if (!can(pr, 'pickUp')) { errors.push(`${at}: ${pr.id} (${pr.kind}) cannot be picked up (it supports: ${(PROP_KINDS[pr.kind]?.capabilities || []).join(', ') || 'nothing'}).`); return; }
+      // approach: walk to the table edge (or next to the prop) when it is out of reach from where the actor starts
+      const from = actor.position || [0, 0, 0];
+      if (step.approach === true || (step.approach !== false && Math.hypot(pr.position[0] - from[0], pr.position[2] - from[2]) > REACH_M)) {
+        const onTable = pr.position[0] >= TABLE.minX && pr.position[0] <= TABLE.maxX && pr.position[2] >= TABLE.minZ && pr.position[2] <= TABLE.maxZ;
+        const dz = from[2] < TABLE.centerZ ? -1 : 1;
+        const to = onTable ? [pr.position[0], 0, dz < 0 ? TABLE.minZ - 0.4 : TABLE.maxZ + 0.4] : [pr.position[0] + 0.5, 0, pr.position[2]];
+        const wid = `${pid}_${i + 1}_approach`;
+        actions.push({ id: wid, actorId: actor.id, type: 'walk', to: to.map((v) => Math.round(v * 1000) / 1000), speedMps: st?.speedMps || 1.25, blockingPlanId: pid, semantic: 'approach',
+          ...(chain() ? { anchor: chain() } : {}), ...(plan.noteId ? { noteId: plan.noteId } : {}) });
+        steps.push({ type: 'moveTo', point: to, capability: CAPABILITIES.moveTo, approach: true, actionId: wid });
+        prev = wid; anchor = null;
+      }
+      a = { type: 'gesture', gesture: 'reach', propId: pr.id, semantic: `pickup_${ID_SAFE(pr.id)}`,
+        ...(Number(step.reachMs) > 0 ? { phases: [{ id: 'reach', duration: Number(step.reachMs) / 1000, marker: 'contact', label: 'Contact', type: 'contact' }, { id: 'secure', duration: 0.3, marker: 'secured', label: 'Secured' }, { id: 'lift', duration: 0.8 }] } : {}) };
+    } else if (step.type === 'putDown') {
+      const pr = (scene.props || []).find((x) => x.id === (tgt?.propId || step.propId));
+      if (!pr) { errors.push(`${at}: putDown needs a prop id.`); return; }
+      const where = Array.isArray(step.at) && step.at.length === 3 ? { target: step.at.map(Number) } : step.surface === 'floor' ? { surface: 'floor' } : {};
+      a = { type: 'gesture', gesture: 'putDown', propId: pr.id, ...where, semantic: step.surface === 'floor' ? `drop_${ID_SAFE(pr.id)}` : `putdown_${ID_SAFE(pr.id)}` };
+    } else if (step.type === 'pointAt') {
+      if (!tgt || tgt.chair) { errors.push(`${at}: pointAt needs a target (screen, actor or prop).`); return; }
+      const hold = Math.max(0.5, (Number(step.durationMs) || 2500) / 1000);
+      a = { type: 'gesture', gesture: 'point', ...(tgt.point ? { target: tgt.point } : tgt.location ? { location: tgt.location } : { targetId: tgt.actorId || tgt.propId }),
+        phases: [{ id: 'raise', duration: 0.5, marker: 'on_target', label: 'On target' }, { id: 'hold', duration: hold }, { id: 'lower', duration: 0.5 }], semantic: 'point_at' };
+    } else if (step.type === 'business') {
+      const b = BUSINESS[step.business];
+      if (!b) { errors.push(`${at}: business must be one of ${Object.keys(BUSINESS).join(', ')}.`); return; }
+      const kinds = b.needs || b.needsHeld || [];
+      const own = (scene.props || []).filter((x) => kinds.includes(x.kind));
+      const from = actor.position || [0, 0, 0];
+      const pr = tgt?.propId ? own.find((x) => x.id === tgt.propId) : own.sort((x, y) => Math.hypot(x.position[0] - from[0], x.position[2] - from[2]) - Math.hypot(y.position[0] - from[0], y.position[2] - from[2]))[0];
+      if (tgt?.propId && !pr) { errors.push(`${at}: ${tgt.propId} does not support ${step.business}.`); return; }
+      if (!step.until && !(Number(step.durationMs) > 0)) warnings.push(`${at}: ${step.business} has no "until" cue; it runs 4 s.`);
+      a = { type: 'gesture', gesture: 'business', business: step.business, ...(pr ? { propId: pr.id } : {}), semantic: step.business,
+        ...(until ? { until } : { phases: [{ id: 'loop', duration: Math.max(0.5, (Number(step.durationMs) || 4000) / 1000) }] }) };
     } else if (step.type === 'speak') {
       const line = (scene.dialogue || []).find((l) => l.id === step.lineId);
       if (!line) { errors.push(`${at}: dialogue line "${step.lineId}" does not exist.`); return; }
