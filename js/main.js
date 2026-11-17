@@ -414,6 +414,7 @@ function setupViewportInput() {
   let drag = null;
   canvas.addEventListener('pointerdown', (ev) => {
     if (app.studio.pointerDown(ev)) return;
+    if (app.library?.gizmoBusy()) return;
     const id = stage.pick(ev, [...app.views.values()].map((v) => v.model));
     if (!id) {
       const pid = stage.pick(ev, app.pieces.pickables(), 'pieceId') || (app.propsView && stage.pick(ev, [app.propsView.root], 'propId'));

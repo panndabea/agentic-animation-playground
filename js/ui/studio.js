@@ -37,7 +37,7 @@ export function initStudio(app) {
   const camData = (id) => cams().find((c) => c.id === id);
   const indexOf = (id) => cams().findIndex((c) => c.id === id);
   const full = () => cams().length >= MAX_CAMERAS;
-  const editorObjects = () => [stage.grid, tcHelper, ...rig.editorObjects(),
+  const editorObjects = () => [stage.grid, tcHelper, ...(app.editorExtras || []), ...rig.editorObjects(),
     ...[...app.views.values()].flatMap((v) => [v.ring, v.skeleton]).filter(Boolean)];
   const v3 = new THREE.Vector3();
 
@@ -97,6 +97,7 @@ export function initStudio(app) {
 
   function setMode(m) {
     mode = m;
+    app.emit('mode');
     document.body.classList.toggle('mode-studio', m === 'studio');
     $('tab-stage').setAttribute('aria-selected', String(m === 'stage'));
     $('tab-studio').setAttribute('aria-selected', String(m === 'studio'));

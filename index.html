@@ -20,10 +20,14 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">◆</span> Agentic Animation Playground</div>
-    <div class="mode-tabs" role="tablist" aria-label="Workspace">
+    <div class="brand"><button id="btn-projects" type="button" class="ghost" title="Projects: continue, create or import"><span class="brand-mark" aria-hidden="true">◆</span> <span id="project-title" class="project-title">Agentic Animation Playground</span></button></div>
+    <div class="mode-tabs" aria-label="Workspace">
+      <button id="tab-script" type="button" aria-pressed="false" aria-controls="script-drawer">Script</button>
+      <button id="tab-breakdown" type="button" aria-pressed="false" aria-controls="breakdown-drawer">Breakdown</button>
+      <span role="tablist" aria-label="View" class="mode-group">
       <button id="tab-stage" type="button" role="tab" aria-selected="true" aria-controls="viewport">Stage</button>
       <button id="tab-studio" type="button" role="tab" aria-selected="false" aria-controls="studio">Camera Studio</button>
+      </span>
     </div>
     <nav class="top-actions" aria-label="Scene">
       <label class="field-inline">Demo
@@ -38,7 +42,8 @@
       <button id="btn-scene90" type="button" class="accent" title="Load the Scene 90 acceptance scene (10 actors, Eibsee crisis room)">Load Scene 90</button>
       <button id="btn-add-actor" type="button" title="Add an actor (max 12)">+ Actor</button>
       <button id="btn-undo" type="button" title="Undo last scene change (Ctrl+Z)" disabled>Undo</button>
-      <button id="btn-export" type="button">Export</button>
+      <button id="btn-redo" type="button" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+      <button id="btn-export" type="button" title="Save the project as a JSON file (no API key)">Export</button>
       <label class="btn" tabindex="0" id="btn-import-label">Import<input id="file-import" type="file" accept="application/json,.json" hidden></label>
       <button id="btn-reset" type="button" title="Clear saved scene and favourites">Reset</button>
       <button id="btn-viewfinder" type="button" aria-pressed="false" title="Hand-held virtual viewfinder (phone sensors or drag)">Viewfinder</button>
@@ -48,7 +53,15 @@
   </header>
 
   <main class="layout">
-    <aside class="panel gallery" aria-label="Animation library">
+    <aside class="panel gallery" aria-label="Scene, library and animations">
+      <div class="panel-tabs" role="tablist" aria-label="Left panel">
+        <button id="ltab-scene" type="button" role="tab" aria-selected="false" aria-controls="left-scene">Scene</button>
+        <button id="ltab-library" type="button" role="tab" aria-selected="false" aria-controls="left-library">Library</button>
+        <button id="ltab-animations" type="button" role="tab" aria-selected="true" aria-controls="left-animations">Animations</button>
+      </div>
+      <div id="left-scene" class="left-pane" hidden><div id="scene-tree"></div></div>
+      <div id="left-library" class="left-pane" hidden><div id="asset-lib"></div></div>
+      <div id="left-animations" class="left-pane">
       <div class="panel-head">
         <h2>Animations</h2>
         <span id="clip-count" class="muted" aria-live="polite">loading…</span>
@@ -57,6 +70,17 @@
       <div id="category-chips" class="chips" role="group" aria-label="Category"></div>
       <ul id="clip-list" class="clip-list" aria-label="Animation clips"></ul>
       <p class="fineprint">Clips are read from the loaded Quaternius UAL1 + UAL2 Standard GLBs (CC0). Click a clip to play it on the selected actor. ★ to favourite.</p>
+      </div>
+    </aside>
+    <aside id="script-drawer" class="drawer script-drawer" aria-label="Script" hidden>
+      <div class="panel-head"><h2>Script · <span id="script-title"></span></h2><button type="button" class="ghost" aria-label="Close Script" onclick="document.getElementById('tab-script').click()">✕</button></div>
+      <div id="script-body"></div>
+    </aside>
+    <aside id="breakdown-drawer" class="drawer breakdown-drawer" aria-label="Breakdown" hidden>
+      <div class="panel-head"><h2>Breakdown</h2>
+        <span class="legend"><span class="src src-explicit">In script</span><span class="src src-inferred">AI inference</span><span class="src src-unresolved">Unresolved</span><span class="src src-director">Director</span><span class="src src-lib">Asset library</span></span>
+        <button type="button" class="ghost" aria-label="Close Breakdown" onclick="document.getElementById('tab-breakdown').click()">✕</button></div>
+      <div id="breakdown-body"></div>
     </aside>
 
     <section class="stage" aria-label="3D viewport">
@@ -96,6 +120,7 @@
         <button id="btn-skeleton" type="button" aria-pressed="false">Skeleton</button>
         <button id="btn-grid" type="button" aria-pressed="true">Grid</button>
       </div>
+      <div id="piece-panel" class="piece-panel" hidden></div>
       <div id="loading" class="loading" role="status">Loading mannequin and animation library…</div>
       <div class="clip-player" role="group" aria-label="Clip player (selected actor)">
         <button id="cp-play" type="button" aria-label="Pause">❚❚</button>
@@ -153,6 +178,7 @@
       <ol id="cue-log" class="cue-log" aria-label="Cue log" aria-live="polite"></ol>
     </section>
   </main>
+  <div id="landing" class="landing" role="dialog" aria-modal="true" aria-labelledby="landing-title" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
