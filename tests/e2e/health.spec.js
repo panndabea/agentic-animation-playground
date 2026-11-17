@@ -46,7 +46,7 @@ test('F: a broken reaction rule offers a replacement marker that only applies af
   await page.evaluate(() => window.__app.edit((s) => { s.rules.find((r) => r.id === 'freeze_technician').trigger.event = 'impactt'; }));
   const f = page.locator('#health-checks li.hcheck[data-check="timeline.references"] .hf').first();
   await f.locator('.hf-head').click();
-  await f.locator('.hf-fix').first().click();
+  await f.locator('.hf-fix', { hasText: '“impact”' }).click();
   await expect(page.locator('#ai-apply')).toBeEnabled();
   expect(await page.evaluate(() => window.__app.scene.rules.find((r) => r.id === 'freeze_technician').trigger.event)).toBe('impactt');
   await page.click('#ai-apply');
