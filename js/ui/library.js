@@ -3,6 +3,7 @@
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { h, fill } from './dom.js';
 import { ASSETS, ASSET_CATEGORIES, assetById } from '../core/assets.js';
+import { capabilitiesOf, kindOf, gripOf, BUSINESS } from '../core/props.js';
 import { MAX_ACTORS } from '../core/schedule.js';
 
 const $ = (id) => document.getElementById(id);
@@ -91,6 +92,43 @@ export function initLibrary(app) {
       group('Actions', s.actions.slice(0, 40).map((x) => item(`${app.actorName(x.actorId)} · ${x.semantic || x.gesture || x.clip || x.type || x.id}`, x.id === app.selectedSeg, () => app.selectSeg(x.id))))));
   }
 
+  // Smart prop details: capabilities, state at the playhead, its actions and contextual directions
+  function propInfo(it) {
+    const st = app.sceneState?.props?.[it.id] || {};
+    const caps = capabilitiesOf(it); const kind = kindOf(it);
+    const acts = app.scene.actions.filter((a) => a.propId === it.id);
+    const notes = (app.scene.notes || []).filter((n) => acts.some((a) => a.noteId === n.id));
+    const actorSel = h('select', { id: 'prop-actor', 'aria-label': 'Actor' }, app.scene.actors.map((a) => h('option', { value: a.id, selected: a.id === (st.owner || app.selectedId) }, a.name)));
+    const propose = (label, steps) => {
+      const actorId = actorSel.value; const name = app.actorName(actorId);
+      app.proposeDirection({ summary: `${name}: ${label}.`, note: { text: `${name}: ${label}.`, scope: { actors: [actorId] } },
+        blocking: [{ actorId, id: `prop_${Date.now().toString(36)}`, start: Math.round(app.time * 100) / 100, steps }] }, 'json');
+    };
+    const btn = (cap, text, steps) => (caps.includes(cap) ? h('button', { type: 'button', id: `prop-${cap}`, onclick: () => propose(text, steps) }, text) : null);
+    const g = gripOf(it);
+    const grip = (k, i, label) => h('label', { class: 'field-inline' }, label, h('input', { type: 'number', step: k === 'offset' ? 0.01 : 5, style: { width: '56px' },
+      value: String(k === 'offset' ? g.offset[i] : Math.round(g.rotation[i] * 180 / Math.PI)),
+      onchange: (e) => app.edit((s) => { const x = s.props.find((y) => y.id === it.id); const cur = gripOf(x); const v = Number(e.target.value) || 0;
+        cur[k] = [...cur[k]]; cur[k][i] = k === 'offset' ? v : v * Math.PI / 180; x.grip = { offset: cur.offset, rotation: cur.rotation }; }) }));
+    return h('div', { class: 'prop-info' },
+      h('p', {}, `${it.kind || 'prop'} · ${kind?.type || 'static'} · `, h('strong', {}, st.owner ? `held by ${app.actorName(st.owner)} (${st.hand === 'l' ? 'left' : 'right'} hand)` : 'resting')),
+      h('p', { class: 'muted' }, 'Can: ', caps.length ? caps.join(', ') : 'no interactions'),
+      acts.length ? h('ul', { class: 'prop-acts' }, acts.map((a) => h('li', {}, h('button', { type: 'button', class: 'linkish', onclick: () => app.selectSeg(a.id) }, `${app.actorName(a.actorId)} · ${a.semantic || a.gesture}`)))) : null,
+      notes.length ? h('p', { class: 'muted' }, 'Notes: ', notes.map((n) => `“${n.text}”`).join(' ')) : null,
+      caps.length ? h('div', { class: 'row' }, actorSel) : null,
+      h('div', { class: 'btn-row', role: 'toolbar', 'aria-label': 'Prop actions' },
+        btn('pickUp', 'Pick up', [{ type: 'pickUp', target: it.id }]),
+        st.owner ? btn('putDown', 'Put down', [{ type: 'putDown', target: it.id }]) : null,
+        st.owner ? btn('point', 'Point at screen', [{ type: 'pointAt', target: (app.scene.props || []).find((x) => x.kind === 'screen')?.id || 'screen' }]) : null,
+        (kind?.business || []).map((b) => btn(b, BUSINESS[b].label, [{ type: 'business', business: b, target: it.id, durationMs: 4000 }]))),
+      caps.includes('hold') ? h('details', { class: 'prop-grip' }, h('summary', {}, 'Grip calibration'),
+        h('div', { class: 'row' }, grip('offset', 0, 'X'), grip('offset', 1, 'Y'), grip('offset', 2, 'Z')),
+        h('div', { class: 'row' }, grip('rotation', 0, 'Rx°'), grip('rotation', 1, 'Ry°'), grip('rotation', 2, 'Rz°')),
+        h('div', { class: 'btn-row' },
+          h('button', { type: 'button', onclick: () => { const all = JSON.parse(localStorage.getItem('aap.gripPresets') || '{}'); all[`${it.kind}@ual`] = gripOf(it); localStorage.setItem('aap.gripPresets', JSON.stringify(all)); app.toast(`Saved grip preset for ${it.kind}.`); } }, 'Save preset'),
+          h('button', { type: 'button', onclick: () => { const pr = JSON.parse(localStorage.getItem('aap.gripPresets') || '{}')[`${it.kind}@ual`]; if (!pr) { app.toast('No preset saved for this prop kind.'); return; } app.edit((s) => { s.props.find((y) => y.id === it.id).grip = pr; }); } }, 'Apply preset'))) : null);
+  }
+
   function renderPiece() {
     const box = $('piece-panel');
     const it = app.selectedPiece && findItem(app.selectedPiece);
@@ -106,7 +144,7 @@ export function initLibrary(app) {
       h('div', { class: 'panel-head' }, h('h2', {}, prop ? 'Prop' : it.kind === 'placeholder' ? 'Placeholder' : 'Set piece'), h('button', { type: 'button', class: 'ghost', 'aria-label': 'Close', onclick: () => app.selectPiece(null) }, '✕')),
       h('p', {}, h('strong', {}, it.label || it.name || it.id), h('span', { class: 'muted mono' }, ` ${it.id}`)),
       it.kind === 'placeholder' ? h('p', { class: 'note warn' }, 'Asset not found. This placeholder only marks the position of a screenplay element and supports no interactions. Pick an asset in Breakdown.') : null,
-      prop ? h('p', { class: 'note' }, `Can be held: a reach action with this prop moves it to the actor's hand. Owner now: ${app.sceneState?.props?.[it.id]?.owner ? app.actorName(app.sceneState.props[it.id].owner) : 'none (resting)'}.`) : null,
+      prop ? propInfo(it) : null,
       it.sourceId ? h('p', { class: 'note' }, `From the screenplay element “${it.sourceId}”.`) : null,
       h('div', { class: 'row' }, num('X', it.position[0], (v) => setNum('position', 0, v)), num('Z', it.position[2], (v) => setNum('position', 2, v)), num('Rot °', (it.rotationY || 0) * 180 / Math.PI, (v) => setNum('rotationY', 0, v))),
       !prop ? h('div', { class: 'row' }, num('Scale', (it.scale || [1, 1, 1])[0], (v) => app.edit((s) => { s.setPieces.find((y) => y.id === it.id).scale = [v, v, v].map((x) => Math.max(0.1, x)); }))) : null,
