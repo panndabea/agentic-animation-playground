@@ -149,6 +149,14 @@ You can then pick it up, put it down, point at the screen or start a business ac
 phone, shuffling papers, typing or cable work. Every option goes through the Director proposal.
 Ownership changes at the `secured` marker. Failed grabs are reported, not faked. Details: [docs/smart-props.md](docs/smart-props.md).
 
+## Takes & Rehearsal Variations (v8)
+
+Open **Takes** in the top bar (or click the take chip next to the project title, e.g. “Scene 90 / Take B — Delayed Tension”).
+**+ New take** starts a variation from the active take; the old take stays as it was. Edits (Blocking, Props, Director, Voice)
+go to the active take only, unless you switch “Edits go to” to the base scene. **Compare takes…** shows two takes side by side,
+synchronised on a semantic event (e.g. the table-slam impact) or on timecode, with authored differences and their derived
+consequences listed by category. Details and limits: [docs/takes.md](docs/takes.md).
+
 ## Camera Studio
 
 Two workspace tabs, **Stage** and **Camera Studio**, share one scene, one
