@@ -1,7 +1,7 @@
 # Agentic Animation Playground
 
 A static, browser-only 3D playground for **looking at real humanoid animations**
-and **directing up to five actors** that react to each other through semantic
+and **directing up to twelve actors** that react to each other through semantic
 cues — deterministically, so every scrub of the timeline shows the same scene.
 An optional AI Director (Nebius Token Factory) turns natural language into the
 same structured rules you can also build by hand.
@@ -24,13 +24,52 @@ same structured rules you can also build by hand.
 | **Timeline** (bottom) | One track per actor. Solid = timed actions, hatched = **derived** reactions, ◆ = semantic markers. Drag an action or a marker — every dependent reaction follows. Click the ruler to seek. The cue log lists events in order. |
 | **AI Director** (top right) | See below. |
 | **Camera Studio** (tab, top) | Up to four virtual cameras watching the same scene; see [Camera Studio](#camera-studio). |
-| **Top bar** | Demos A/B/C, add actor (max 5), undo (Ctrl+Z), export/import JSON, reset. Space = play/pause. |
+| **Top bar** | Demos A/B/C, Scene 90, Viewfinder, add actor (max 12), undo (Ctrl+Z), export/import JSON, reset. Space = play/pause. |
 
 ### Demos
 
 - **A · Animation gallery** — one actor, every clip, no key needed.
 - **B · Group reaction** — Lena throws `Punch_Cross`; at its measured `impact` marker Tom plays `Hit_Knockback` and then looks at Lena, while Mara turns her head to Lena and plays `Idle_No_Loop` (a head shake). Move Lena's action or its marker and both reactions move with it.
 - **C · AI Director** — the same three actors and marked punch, no rules: describe the reactions in words.
+- **Scene 90 · KREUZZUG** — the acceptance scene; see [Scene 90](#scene-90--kreuzzug).
+
+## Scene 90 — KREUZZUG
+
+![Scene 90 — the reaching officials and the technician freeze at Lackner's table slam](docs/scene90-stage.png)
+
+The Eibsee crisis room (double-height lounge, table with ten chairs, gallery,
+stairs, screen, entrance) with ten actors: Lackner, Dr. Kleinkirchner, Falk,
+the technician and the officials (Bierpriegl, Rothier, police, fire service,
+Red Cross, second disaster coordinator). Dialogue is taken verbatim from the
+screenplay and shown as subtitles.
+
+- **Table slam.** No free clip contains one, so it is composed: an existing
+  clip plus a bounded arm/hand IK that puts Lackner's palm on the real
+  tabletop. `lackner.table_slam.impact` fires exactly at contact.
+- **Freeze.** At the impact the reaching officials, the technician
+  (mid-cabling) and the paper sorter freeze in their current skeleton pose;
+  held phones and radios keep their place and orientation. Nothing blends back
+  to idle; Lackner keeps talking.
+- **One scene model.** Timeline drags and Director Notes produce the same
+  validated changes with provenance. Reactions are derived from semantic
+  markers, so moving the slam moves every reaction. `evaluateSceneAt(scene, t)`
+  is deterministic: seeking forwards, backwards or playing through gives the
+  same poses and prop ownership.
+- **Director Notes** persist with their original text, can be edited,
+  disabled and deleted, and work without a key via pasted JSON. Proposals
+  computed on an outdated scene revision are rejected.
+- **Cameras 90A–90D** (master wide, Lackner close-up, Falk medium, phone
+  reaction) carry setup ID, lens, sensor, in/out cue and a note; the Camera
+  Studio monitors show which setups are live.
+- **Viewfinder** (top bar): full-screen 3:2 hand-held camera. On a phone it
+  uses the orientation sensors (iOS asks for permission); otherwise drag to
+  aim. Pad buttons move the camera, chips set 18–85 mm, *Save setup* adds it
+  to the Camera Studio (replacing the selected camera when four exist), *Copy
+  JSON* exports it as a Director proposal for another device.
+
+![Cameras 90A–90D in the Camera Studio at the slam](docs/scene90-studio.png)
+
+Requirement → implementation → test: [docs/scene90-requirements.md](docs/scene90-requirements.md).
 
 ## How it works
 
@@ -181,9 +220,17 @@ current Chrome and Edge (WebGL2).
   its notes.
 - Look-at is a procedural head/chest rotation, not full-body IK; no foot
   locking, no collision between actors.
-- Up to five actors; transitions use 0.25 s cross-fades.
+- Up to twelve actors; transitions use 0.25 s cross-fades.
 - LLM quality varies by model; proposals that fail validation are never
   applied.
+- **Scene 90:** ten actors, not eleven: Falk is counted as one of the seven
+  officials at the table instead of an extra figure. The table slam is
+  procedural on top of an existing clip.
+- **Viewfinder:** sensor control was only tested with synthetic orientation
+  events in Chromium, not on a real phone. iOS 15 loading relies on the
+  vendored `es-module-shims` and is untested on a device. There is no live
+  phone ↔ desktop link (WebRTC needs a signalling server that a static Pages
+  site does not have); setups move between devices via *Copy JSON* and import.
 - AI camera operations are limited to validated `add` (preset or
   `fromView`), `update` (preset, lens, position, rotation, enabled, name) and
   `remove`. Shot composition from the language model is best effort.

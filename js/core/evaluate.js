@@ -61,6 +61,11 @@ export function evaluateSceneAt(schedule, scene, t) {
   const actors = {};
   for (const a of scene.actors) {
     const body = actorStateAt(schedule, a.id, t);
+    if (body.frozenBy && body.lookAt?.targetActorId) { // a frozen head keeps looking where it looked at the freeze
+      const ta = scene.actors.find((x) => x.id === body.lookAt.targetActorId);
+      const p = ta && placementAt(schedule, ta, body.frozenAt).position;
+      if (p) body.lookAt = { ...body.lookAt, frozenPoint: [p[0], 1.5, p[2]] };
+    }
     // a frozen actor keeps where it was and how it sat or stood at the freeze
     const at = body.frozenBy ? body.frozenAt : t;
     const place = placementAt(schedule, a, at);

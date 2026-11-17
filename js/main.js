@@ -15,6 +15,7 @@ import { initInspector } from './ui/inspector.js';
 import { initTimeline } from './ui/timeline.js';
 import { initDirector } from './ui/director.js';
 import { initStudio } from './ui/studio.js';
+import { initViewfinder } from './ui/viewfinder.js';
 import { h } from './ui/dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,7 +25,7 @@ const app = {
   lib: null, scene: null, schedule: null, clipMarkers: {}, views: new Map(), rt: new Map(), states: new Map(),
   selectedId: null, selectedSeg: null, contacts: new Map(), sceneState: null, setView: null, propsView: null, time: 0, playing: false, loopScene: false, history: [], favorites: loadFavorites(),
   showSkeleton: false,
-  on(evt, fn) { (listeners[evt] ||= []).push(fn); },
+  on(evt, fn) { (listeners[evt] ||= []).push(fn); return () => { listeners[evt] = listeners[evt].filter((f) => f !== fn); }; },
   emit(evt, ...args) { for (const fn of listeners[evt] || []) fn(...args); },
   clipDuration: (name) => app.lib?.clipMap.get(name)?.duration,
   actor: (id) => app.scene.actors.find((a) => a.id === id),
@@ -247,7 +248,7 @@ function restActor(a, ss, r) {
   const rest = ss?.restClip;
   if (!rest || rest === a.currentAnimation) { r.rest = a.currentAnimation; return a; }
   const b = { ...a, currentAnimation: rest, loop: true };
-  if (r.rest && r.rest !== rest && app.clipDuration(r.rest)) r.fade = { clip: r.rest, time: baseLocalTime({ ...a, currentAnimation: r.rest, loop: true }, r.clock), age: 0 };
+  if (app.playing && r.rest && r.rest !== rest && app.clipDuration(r.rest)) r.fade = { clip: r.rest, time: baseLocalTime({ ...a, currentAnimation: r.rest, loop: true }, r.clock), age: 0 };
   r.rest = rest;
   return b;
 }
@@ -285,7 +286,7 @@ function evaluateAll(dt) {
     if (ss) { v.group.position.fromArray(ss.position); v.group.rotation.set(0, ss.facing, 0); }
     const a = ss ? restActor(a0, ss, runtime(a0.id)) : a0;
     const r = runtime(a.id);
-    if (dt && !st.frozenBy) {
+    if (dt && !st.frozenBy && (app.playing || !full)) { // a paused canonical scene stands still
       if (app.playing && r.paused) r.offset -= dt * baseRate(a);
       else if (!app.playing && !r.paused) r.offset += dt * baseRate(a);
     }
@@ -298,9 +299,10 @@ function evaluateAll(dt) {
     const v = app.views.get(a.id);
     const st = app.states.get(a.id);
     if (!v || !st) continue;
-    const target = st.lookAt && app.views.get(st.lookAt.targetActorId);
-    const point = !target && st.lookAt?.point ? _tgt.fromArray(st.lookAt.point) : null;
-    v.overlay({ emotion: a.emotion, clock: app.time + performance.now() * 0, lookAtTarget: target ? target.headWorld(_tgt) : point, lookAtWeight: st.lookAt?.weight || 0 });
+    const fixed = st.lookAt?.frozenPoint || (!st.lookAt?.targetActorId && st.lookAt?.point);
+    const target = !fixed && st.lookAt && app.views.get(st.lookAt.targetActorId);
+    const point = fixed ? _tgt.fromArray(fixed) : null;
+    v.overlay({ emotion: a.emotion, clock: st.frozenBy ? st.frozenAt : app.time, lookAtTarget: target ? target.headWorld(_tgt) : point, lookAtWeight: st.lookAt?.weight || 0 });
     if (st.gesture) app.contacts.set(a.id, applyGesture(v, st, st.gesture.propRest));
     else app.contacts.delete(a.id);
   }
@@ -356,8 +358,8 @@ function frame(now) {
     if (evs.length) app.emit('cues', evs);
   }
   evaluateAll(dt); // once per frame; every camera view below renders this same state
-  if (app.studio.mode === 'stage') updateLabels();
-  app.studio.render();
+  if (app.studio.mode === 'stage' && !app.viewfinder.open) updateLabels();
+  if (!app.viewfinder.render()) app.studio.render();
   app.emit('frame');
   requestAnimationFrame(frame);
 }
@@ -478,6 +480,7 @@ async function main() {
   initTimeline(app);
   initDirector(app);
   app.studio = initStudio(app);
+  app.viewfinder = initViewfinder(app, { stage, studio: app.studio });
   app.seek(0);
   app.emit('scene');
   document.body.dataset.ready = 'true';

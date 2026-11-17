@@ -608,7 +608,7 @@ export function actorStateAt(schedule, actorId, t, exclude = new Set(), inclusiv
     const f = freezes[freezes.length - 1];
     const skip = new Set([...exclude, ...freezes.filter((g) => g.start >= f.start)]);
     const held = actorStateAt(schedule, actorId, f.start, skip, true);
-    return { ...held, fadeFrom: null, frozenBy: f.id, frozenAt: f.start, lookAt: lookAtState(looks, t), active: [f.id, ...held.active] };
+    return { ...held, fadeFrom: null, frozenBy: f.id, frozenAt: f.start, lookAt: lookAtState(segs.filter((s) => s.type === 'lookAt' && s.start <= f.start && f.start < s.end), f.start), active: [f.id, ...held.active] };
   }
 
   const isActive = (s) => s.start <= t && (t < s.end || (inclusive && s.interruptedAt !== undefined && t <= s.end + 1e-9));

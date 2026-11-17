@@ -49,7 +49,7 @@ export function initTimeline(app) {
 
   function segEl(s, c) {
     const overlay = s.type !== 'playAnimation';
-    const label = s.type === 'playAnimation' ? s.clip : s.type === 'lookAt' ? `look → ${app.actorName(s.lookAtActorId)}` : 'freeze';
+    const label = s.type === 'playAnimation' ? s.clip : s.type === 'lookAt' ? `look → ${app.actorName(s.lookAtActorId)}` : s.type === 'walk' ? (s.label || 'walk') : s.type === 'gesture' ? (s.label || s.gesture) : s.type === 'release' ? 'release' : 'freeze';
     const rule = s.ruleId && app.scene.rules.find((r) => r.id === s.ruleId);
     const el = h('div', {
       class: `seg ${s.kind}${overlay ? ' overlay' : ''}${s.id === app.selectedSeg ? ' sel' : ''}`,

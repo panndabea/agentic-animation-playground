@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { CameraRig } from '../engine/cameras.js';
-import { MAX_CAMERAS, LENS_PRESETS, SHOT_PRESETS, SENSOR, fovFromFocal, focalFromVerticalFov, lookAtRotation, makeCamera, nextCameraId, presetCamera } from '../core/camera.js';
+import { MAX_CAMERAS, LENS_PRESETS, SHOT_PRESETS, SENSOR, fovFromFocal, focalFromVerticalFov, cueTime, cameraLive, lookAtRotation, makeCamera, nextCameraId, presetCamera } from '../core/camera.js';
 import { h, options, replaceKeepFocus, fmt } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -131,6 +131,21 @@ export function initStudio(app) {
   });
 
   // ---- camera inspector --------------------------------------------------
+  function cueFields(c, set) {
+    const lines = app.scene.dialogue || [];
+    const opts = (v) => options([['', '— none —'], ...lines.flatMap((l) => ['start', 'end'].map((edge) => [`${l.id}|${edge}`,
+      `${l.id} ${edge} · ${app.actorName(l.speaker)}: ${String(l.text).slice(0, 28)}`]))], v && typeof v === 'object' ? `${v.lineId}|${v.edge || 'start'}` : '');
+    const parse = (v) => { if (!v) return undefined; const [lineId, edge] = v.split('|'); return { lineId, edge }; };
+    const when = (v) => { const t = v === undefined ? null : cueTime(v, app.schedule); return t === null ? '' : ` (${fmt(t, 2)} s)`; };
+    if (!lines.length) return [];
+    return [
+      h('label', { for: 'cam-in' }, `In point${when(c.inPoint)}`),
+      h('select', { id: 'cam-in', onchange: (e) => set({ inPoint: parse(e.target.value) }) }, opts(c.inPoint)),
+      h('label', { for: 'cam-out' }, `Out point${when(c.outPoint)}`),
+      h('select', { id: 'cam-out', onchange: (e) => set({ outPoint: parse(e.target.value) }) }, opts(c.outPoint)),
+    ];
+  }
+
   function numIn(id, value, min, max, step, onchange, label) {
     return h('input', { id, type: 'number', value: String(Math.round(value * 1000) / 1000), min, max, step, 'aria-label': label, title: label,
       onchange: (e) => { const v = Number(e.target.value); if (Number.isFinite(v)) onchange(Math.min(max, Math.max(min, v))); } });
@@ -149,8 +164,12 @@ export function initStudio(app) {
     const set = (patch) => setCam(c.id, patch);
     const a = app.actor(app.selectedId);
     return [
-      h('h3', {}, `CAM ${indexOf(c.id) + 1}`),
+      h('h3', {}, `CAM ${indexOf(c.id) + 1}${c.setupId ? ` · setup ${c.setupId}` : ''}`),
       h('div', { class: 'form' },
+        h('label', { for: 'cam-setup' }, 'Setup ID'),
+        h('input', { id: 'cam-setup', type: 'text', value: c.setupId || '', maxlength: 16, placeholder: 'e.g. 90A',
+          onchange: (e) => { const v = e.target.value.trim(); set({ setupId: /^[A-Za-z0-9_-]{1,16}$/.test(v) ? v : undefined }); } }),
+        ...cueFields(c, set),
         h('label', { for: 'cam-name' }, 'Name'),
         h('input', { id: 'cam-name', type: 'text', value: c.name, maxlength: 40, onchange: (e) => set({ name: e.target.value.trim() || c.id }) }),
         h('label', { for: 'cam-enabled' }, 'Enabled'),
@@ -173,6 +192,9 @@ export function initStudio(app) {
           numIn('cam-near', c.near, 0.01, 10, 0.01, (v) => set({ near: v, far: Math.max(c.far, v + 0.1) }), 'Near clipping plane'),
           numIn('cam-far', c.far, 0.2, 5000, 1, (v) => set({ far: Math.max(v, c.near + 0.1) }), 'Far clipping plane')),
       ),
+      h('label', { for: 'cam-note', class: 'block' }, 'Director note'),
+      h('textarea', { id: 'cam-note', rows: 2, maxlength: 400, value: c.note || '', placeholder: 'What this setup is for',
+        onchange: (e) => set({ note: e.target.value.trim() || undefined }) }),
       h('p', { class: 'note' }, `Full-frame sensor ${SENSOR.width} × ${SENSOR.height} mm (3:2). FOV = 2·atan(sensor ÷ 2·focal). Rotation is pitch / yaw / roll. On the Stage, select Move or Rotate and drag the gizmo handles.`),
       h('div', { class: 'btn-row' },
         h('button', { type: 'button', disabled: !a, onclick: () => aimAt(c.id) }, `Aim at ${a?.name || 'actor'}`),
@@ -249,7 +271,8 @@ export function initStudio(app) {
     return h('div', { class: `mon${sel ? ' sel' : ''}${c.enabled ? '' : ' off'}${max ? ' max' : ''}`, dataset: { id: c.id }, role: 'group',
       'aria-label': `CAM ${i + 1} ${c.name}`, onclick: () => { if (!sel) selectCamera(c.id); } },
     h('div', { class: 'mon-head' },
-      h('span', { class: 'mon-num' }, `CAM ${i + 1}`),
+      h('span', { class: 'mon-num' }, c.setupId || `CAM ${i + 1}`),
+      h('span', { class: 'mon-live', title: 'Inside this setup\'s in/out range' }, ''),
       h('span', { class: 'mon-name' }, c.name),
       h('select', { class: 'mon-lens', 'aria-label': `Lens for ${c.name}`, onclick: stop, onchange: (e) => setCam(c.id, { focalLengthMm: Number(e.target.value) }) }, lensOptions(c.focalLengthMm)),
       h('button', { type: 'button', class: 'ghost mon-cap', title: 'Capture frame (PNG)', 'aria-label': `Capture frame from ${c.name}`, onclick: (e) => { stop(e); captureOne(c.id); } }, '◉'),
@@ -301,7 +324,15 @@ export function initStudio(app) {
       lastViews = monitorViews();
       stage.render({ main: false, views: lastViews, hide: editorObjects() });
       const tcText = `t ${app.time.toFixed(2)} s`;
-      if (tcText !== lastTc) { for (const el of document.querySelectorAll('.mon-tc')) el.textContent = tcText; $('st-clock').textContent = tcText; lastTc = tcText; }
+      if (tcText !== lastTc) {
+        for (const el of document.querySelectorAll('.mon-tc')) el.textContent = tcText;
+        $('st-clock').textContent = tcText; lastTc = tcText;
+        for (const el of $('monitors').children) {
+          const c = camData(el.dataset.id); const live = c ? cameraLive(c, app.schedule, app.time) : null;
+          el.classList.toggle('live', live === true);
+          const tag = el.querySelector('.mon-live'); if (tag) tag.textContent = live === null ? '' : live ? '● IN' : 'out';
+        }
+      }
       return;
     }
     const views = [];
@@ -401,7 +432,7 @@ export function initStudio(app) {
   return {
     get mode() { return mode; },
     get maximized() { return maximized; },
-    rig, render, pointerDown, viewCamera, heads, setMode, selectCamera, showPanel,
+    rig, render, pointerDown, editorObjects, viewCamera, heads, setMode, selectCamera, showPanel,
     views: () => lastViews.map(({ id, x, y, w, h: hh }) => ({ id, x, y, w, h: hh })),
     captureCanvas, captureOne, captureAll, contactSheet,
   };

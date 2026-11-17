@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { openApp } from './helpers.js';
 
-test('up to five independent actors with their own mixers', async ({ page }) => {
+test('independent actors with their own mixers, capped at MAX_ACTORS', async ({ page }) => {
   const errors = await openApp(page, { demo: 'gallery' });
   for (let i = 0; i < 4; i++) await page.click('#btn-add-actor');
   await expect(page.locator('.actor-tab')).toHaveCount(5);
-  await expect(page.locator('#btn-add-actor')).toBeDisabled();
+  await expect(page.locator('#btn-add-actor')).toBeEnabled();
 
   const mixers = await page.evaluate(() => {
     const vs = [...window.__app.views.values()];
@@ -35,5 +35,9 @@ test('up to five independent actors with their own mixers', async ({ page }) => 
   await page.getByRole('button', { name: 'Remove Rex' }).click();
   await expect(page.locator('.actor-tab')).toHaveCount(4);
   expect(await page.evaluate(() => window.__app.views.size)).toBe(4);
+
+  for (let i = 0; i < 8; i++) await page.click('#btn-add-actor');
+  await expect(page.locator('.actor-tab')).toHaveCount(12);
+  await expect(page.locator('#btn-add-actor')).toBeDisabled();
   expect(errors).toEqual([]);
 });

@@ -8,6 +8,8 @@
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/app.css">
+  <!-- import-map polyfill for older Safari (iOS < 16.4); inert where import maps are native -->
+  <script async src="vendor/es-module-shims/es-module-shims.js"></script>
   <script type="importmap">
     { "imports": {
         "three": "./vendor/three/build/three.module.js",
@@ -33,12 +35,13 @@
           <option value="scene90">90 · KREUZZUG Scene 90 — crisis room</option>
         </select>
       </label>
-      <button id="btn-scene90" type="button" class="accent" title="Load the Scene 90 acceptance scene (11 actors, Eibsee crisis room)">Load Scene 90</button>
+      <button id="btn-scene90" type="button" class="accent" title="Load the Scene 90 acceptance scene (10 actors, Eibsee crisis room)">Load Scene 90</button>
       <button id="btn-add-actor" type="button" title="Add an actor (max 12)">+ Actor</button>
       <button id="btn-undo" type="button" title="Undo last scene change (Ctrl+Z)" disabled>Undo</button>
       <button id="btn-export" type="button">Export</button>
       <label class="btn" tabindex="0" id="btn-import-label">Import<input id="file-import" type="file" accept="application/json,.json" hidden></label>
       <button id="btn-reset" type="button" title="Clear saved scene and favourites">Reset</button>
+      <button id="btn-viewfinder" type="button" aria-pressed="false" title="Hand-held virtual viewfinder (phone sensors or drag)">Viewfinder</button>
       <button id="btn-director" type="button" class="accent" aria-expanded="false" aria-controls="director">AI Director</button>
       <a class="btn ghost" href="https://github.com/panndabea/agentic-animation-playground#readme" target="_blank" rel="noopener">Help</a>
     </nav>
@@ -61,6 +64,25 @@
       <div id="labels" class="labels" aria-hidden="true"></div>
       <div id="subtitles" class="subtitles" aria-live="polite" hidden></div>
       <div id="cam-labels" class="cam-labels"></div>
+      <div id="vf" class="vf" hidden aria-label="Virtual viewfinder">
+        <div id="vf-frame" class="vf-frame" aria-hidden="true"></div>
+        <div id="vf-view" class="vf-view" title="Drag to aim"></div>
+        <div class="vf-top">
+          <span class="vf-rec">● VF</span><span id="vf-info" class="mono"></span>
+          <button id="vf-close" type="button" class="ghost" aria-label="Close viewfinder">✕</button>
+        </div>
+        <div class="vf-bottom">
+          <div id="vf-lenses" class="chips" role="group" aria-label="Lens"></div>
+          <div class="vf-actions">
+            <button id="vf-play" type="button" aria-label="Play or pause">▶︎❚❚</button>
+            <button id="vf-sensors" type="button" aria-pressed="false">Sensors</button>
+            <button id="vf-save" type="button" class="accent">Save setup</button>
+            <button id="vf-copy" type="button" title="Copy as AI Director JSON for another device">Copy JSON</button>
+          </div>
+          <p id="vf-status" class="vf-status" aria-live="polite"></p>
+        </div>
+        <div id="vf-pad" class="vf-pad" aria-label="Move camera"></div>
+      </div>
       <div id="pip" class="pip" hidden>
         <button id="pip-open" type="button" class="pip-head" title="Open in Camera Studio"><span id="pip-label"></span> ⛶</button>
         <div id="pip-view" class="pip-view"></div>

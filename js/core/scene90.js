@@ -2,6 +2,7 @@
 // Dialogue is verbatim from the screenplay page in the Agentic Previs Detailed Brief,
 // in original order. Business follows the action lines; director notes add to it.
 import { CHAIRS, TABLE, LOCATIONS, SCREEN_DEFAULT } from './set90.js';
+import { lookAtRotation } from './camera.js';
 
 const seat = (id) => CHAIRS.find((c) => c.id === id);
 const onTable = (chairId, dx = 0, depth = 0.26) => {
@@ -151,11 +152,13 @@ export function scene90() {
   const cam = (id, setupId, name, position, rotation, focalLengthMm, inPoint, outPoint, note) => ({
     id, setupId, name, position, rotation, focalLengthMm, sensorWidthMm: 36, sensorHeightMm: 24, near: 0.1, far: 1000, enabled: true,
     inPoint, outPoint, note });
+  const aim = (pos, target) => lookAtRotation(pos, target).map((v) => Math.round(v * 10000) / 10000);
+  const shot = (id, setupId, name, pos, target, f, inP, outP, note) => cam(id, setupId, name, pos, aim(pos, target), f, inP, outP, note);
   const cameras = [
-    cam('camera_01', '90A', '90A — Master Wide', [9.6, 2.4, 5.6], [-0.16, 0.92, 0], 24, { lineId: 'l01' }, { lineId: 'l20', edge: 'end' }, 'Whole room: table, screen, glass, stairs. Covers the entrance.'),
-    cam('camera_02', '90B', '90B — Lackner Close-up', [-2.2, 1.62, -1.2], [-0.05, -2.2, 0], 85, { lineId: 'l16' }, { lineId: 'l19', edge: 'end' }, 'Lackner from the room side for the slam and STOP.'),
-    cam('camera_03', '90C', '90C — Falk Medium', [2.6, 1.45, 0.6], [-0.08, 2.35, 0], 50, { lineId: 'l03' }, { lineId: 'l15', edge: 'end' }, 'Falk at the screen and the laptop.'),
-    cam('camera_04', '90D', '90D — Phone-Reaction Coverage', [1.0, 2.2, 1.8], [-0.45, 0, 0], 35, { lineId: 'l17' }, { lineId: 'l18', edge: 'end' }, 'Hands on phones and radios across the table.'),
+    shot('camera_01', '90A', '90A — Master Wide', [9.6, 2.6, 5.6], [0.2, 1.0, -3.0], 24, { lineId: 'l01' }, { lineId: 'l20', edge: 'end' }, 'Whole room: table, screen, glass, stairs. Covers the entrance.'),
+    shot('camera_02', '90B', '90B — Lackner Close-up', [0.4, 1.4, -3.1], [-3.45, 1.08, -3.2], 85, { lineId: 'l16' }, { lineId: 'l19', edge: 'end' }, 'Lackner down the table axis: palm on the tabletop for the slam, then STOP.'),
+    shot('camera_03', '90C', '90C — Falk Medium', [2.2, 1.5, -0.2], [5.1, 1.25, -3.2], 50, { lineId: 'l03' }, { lineId: 'l15', edge: 'end' }, 'Falk at the screen with the laser pointer and laptop.'),
+    shot('camera_04', '90D', '90D — Phone-Reaction Coverage', [0.6, 3.3, 0.4], [-0.4, 0.8, -3.2], 35, { lineId: 'l17' }, { lineId: 'l18', edge: 'end' }, 'Hands on phones and radios across the table; covers the freeze.'),
   ];
 
   return {

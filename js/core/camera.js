@@ -141,3 +141,19 @@ export function validateCameras(list, warnings) {
 export function cameraLabel(c, i) {
   return `CAM ${i + 1} · ${c.name} · ${Math.round(c.focalLengthMm)} mm`;
 }
+
+/** Resolve an in/out cue ({lineId, edge} or seconds) against a compiled schedule. */
+export function cueTime(cue, schedule) {
+  if (typeof cue === 'number') return cue;
+  const l = cue?.lineId && schedule?.lineById?.get(cue.lineId);
+  return l ? l[cue.edge === 'end' ? 'end' : 'start'] : null;
+}
+
+/** True while t lies between the camera's in and out points (open ends are unbounded). */
+export function cameraLive(c, schedule, t) {
+  if (c.inPoint === undefined && c.outPoint === undefined) return null;
+  const a = c.inPoint === undefined ? -Infinity : cueTime(c.inPoint, schedule);
+  const b = c.outPoint === undefined ? Infinity : cueTime(c.outPoint, schedule);
+  if (a === null || b === null) return null;
+  return t >= a && t <= b;
+}
