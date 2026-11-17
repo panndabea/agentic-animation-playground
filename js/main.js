@@ -39,6 +39,7 @@ const app = {
   },
   commit(next, { record = true } = {}) {
     if (record) app.checkpoint();
+    next.meta = { ...(next.meta || {}), revision: (Number(app.scene?.meta?.revision) || 0) + 1 };
     app.scene = next;
     recompile();
     scheduleSave();
@@ -84,6 +85,13 @@ const app = {
     app.emit('play');
   },
   pause() { app.playing = false; app.emit('play'); },
+  /** Jump to the previous/next dialogue line start (beat stepping). */
+  stepLine(dir) {
+    const starts = (app.schedule.lines || []).map((l) => l.start).sort((a, b) => a - b);
+    const t = app.time;
+    const to = dir > 0 ? starts.find((s) => s > t + 0.01) : [...starts].reverse().find((s) => s < t - 0.05);
+    if (to !== undefined) app.seek(to);
+  },
   togglePlay() { app.playing ? app.pause() : app.play(); },
 
   setBaseClip(actorId, clip) {
@@ -151,7 +159,6 @@ const app = {
 };
 app.runtime = (id) => runtime(id);
 window.__app = app; // for debugging and end-to-end tests
-window.__stage = stage;
 
 // Base-layer clock = deterministic function of scene time + an offset that only
 // gallery interactions (restart, scrub, free preview while the scene is paused) change.
@@ -192,6 +199,7 @@ function scheduleSave() {
 }
 
 let stage;
+Object.defineProperty(window, "__stage", { get: () => stage });
 function recompile() {
   app.schedule = compileSchedule(app.scene, app.clipDuration, app.clipMarkers);
   if (app.selectedSeg && !app.schedule.segById.has(app.selectedSeg)) app.selectedSeg = null;
@@ -387,6 +395,8 @@ function setupTopbar() {
   app.on('scene', () => { $('btn-add-actor').disabled = app.scene.actors.length >= MAX_ACTORS; });
   window.addEventListener('pagehide', () => { clearTimeout(saveTimer); saveScene(app.scene); });
   $('btn-undo').onclick = () => app.undo();
+  $('tl-prev-line').onclick = () => app.stepLine(-1);
+  $('tl-next-line').onclick = () => app.stepLine(1);
   $('btn-scene90').onclick = () => { app.loadScene(demoScene('scene90'), 'Loaded Scene 90 — press ▶ or jump to a dialogue line in the timeline.'); };
   $('demo-select').onchange = (e) => {
     const v = e.target.value;

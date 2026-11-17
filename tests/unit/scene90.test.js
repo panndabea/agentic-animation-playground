@@ -1,0 +1,102 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { scene90 } from '../../js/core/scene90.js';
+import { compileSchedule } from '../../js/core/schedule.js';
+import { evaluateSceneAt } from '../../js/core/evaluate.js';
+import { validateDirection, validateScene, cloneScene } from '../../js/core/validate.js';
+import { TABLE } from '../../js/core/set90.js';
+import { serialize } from '../../js/core/scene.js';
+
+const cd = () => 2;
+const compile = (s) => compileSchedule(s, cd, {});
+const impactOf = (sch) => sch.events.find((e) => e.name === 'lackner.table_slam.impact');
+const ctx = (s) => ({ scene: s, clipDuration: cd, clipMarkers: {}, source: 'json' });
+
+test('scene 90 emits lackner.table_slam.impact exactly once, on the tabletop', () => {
+  const sch = compile(scene90());
+  const hits = sch.events.filter((e) => e.name === 'lackner.table_slam.impact');
+  assert.equal(hits.length, 1);
+  const seg = sch.segById.get(hits[0].segmentId);
+  assert.ok(Math.abs(seg.target[1] - TABLE.topY) < 0.05, `target y ${seg.target[1]}`);
+  assert.ok(seg.target[0] >= TABLE.minX && seg.target[0] <= TABLE.maxX && seg.target[2] >= TABLE.minZ && seg.target[2] <= TABLE.maxZ);
+});
+
+test('the impact freezes technician, paper sorter and reaching officials; non-reaching actors keep going', () => {
+  const s = scene90(); const sch = compile(s); const t = impactOf(sch).time;
+  const st = evaluateSceneAt(sch, s, t + 0.5);
+  for (const id of ['technician', 'coordinator']) assert.ok(st.actors[id].frozenBy, `${id} frozen`);
+  const reaching = ['police', 'redcross', 'rothier', 'fire'].filter((id) => st.actors[id].frozenBy);
+  assert.ok(reaching.length >= 2, `frozen reachers: ${reaching}`);
+  assert.equal(st.actors.lackner.frozenBy, null);
+});
+
+test('evaluateSceneAt is path-independent (forward, backward, fresh compile)', () => {
+  const s = scene90(); const a = compile(s); const b = compile(cloneScene(s));
+  const t0 = impactOf(a).time;
+  const times = [0, 30, t0 - 1, t0, t0 + 0.3, t0 + 5, 120, 10, t0 + 0.3];
+  const snap = (sch, t) => JSON.stringify(evaluateSceneAt(sch, s, t));
+  const fwd = times.map((t) => snap(a, t));
+  const back = [...times].reverse().map((t) => snap(b, t)).reverse();
+  assert.deepEqual(fwd, back);
+});
+
+test('event ids are stable across recompiles and unrelated edits', () => {
+  const s = scene90(); const ids = compile(s).events.map((e) => e.id);
+  assert.deepEqual(compile(cloneScene(s)).events.map((e) => e.id), ids);
+  assert.equal(new Set(ids).size, ids.length, 'event ids are unique');
+});
+
+test('retiming before contact moves the impact; after contact it does not', () => {
+  const s = scene90(); const t0 = impactOf(compile(s)).time;
+  const slam = (x) => x.actions.find((a) => a.id === 'lackner_table_slam');
+  const pre = cloneScene(s); slam(pre).phases = [{ id: 'raise', duration: 1.6 }];
+  assert.ok(Math.abs(impactOf(compile(pre)).time - (t0 + 1.0)) < 1e-6);
+  const post = cloneScene(s); slam(post).phases = [{ id: 'settle', duration: 4 }];
+  assert.ok(Math.abs(impactOf(compile(post)).time - t0) < 1e-6);
+});
+
+test('prop ownership is reconstructed identically when seeking', () => {
+  const s = scene90(); const sch = compile(s);
+  for (const t of [5, 60, impactOf(sch).time + 1, sch.duration - 1]) {
+    const own = (st) => Object.values(st.props).map((p) => `${p.id}:${p.owner}`).sort().join();
+    assert.equal(own(evaluateSceneAt(sch, s, t)), own(evaluateSceneAt(compile(s), s, t)));
+    const owners = Object.values(evaluateSceneAt(sch, s, t).props).filter((p) => p.owner);
+    for (const p of owners) assert.ok(s.actors.some((a) => a.id === p.owner));
+  }
+});
+
+test('persistent note: validated, tagged, disabled removes its effect, survives export/import', () => {
+  const s = scene90(); s.meta.revision = 7;
+  const res = validateDirection({ baseRevision: 7, note: { text: 'Falk, hesitate before picking up the laser pointer.', scope: { actors: ['falk'] } },
+    patches: [{ actionId: 'falk_take_laser', set: { phases: [{ id: 'reach', duration: 2.4 }] } }] }, ctx(s));
+  assert.ok(res.ok, res.errors.join('; '));
+  const n = res.nextScene.notes.at(-1);
+  assert.equal(n.text, 'Falk, hesitate before picking up the laser pointer.');
+  const contact = (sc) => compile(sc).events.find((e) => e.id === 'falk_take_laser@contact')?.time;
+  assert.ok(Math.abs(contact(res.nextScene) - contact(s) - 1.5) < 1e-6, 'lengthening the pre-contact phase moves contact');
+  const off = cloneScene(res.nextScene); off.notes.find((x) => x.id === n.id).enabled = false;
+  assert.equal(contact(off), contact(s));
+  const back = validateScene(JSON.parse(JSON.stringify(serialize(res.nextScene))), cd);
+  assert.ok(back.ok, (back.errors || []).join('; '));
+  assert.ok(back.scene.notes.some((x) => x.id === n.id && x.text === n.text));
+  assert.equal(contact(back.scene), contact(res.nextScene));
+});
+
+test('stale proposals and unknown anchors/groups are rejected without applying anything', () => {
+  const s = scene90(); s.meta.revision = 3;
+  const stale = validateDirection({ baseRevision: 2, rules: [] }, ctx(s));
+  assert.equal(stale.ok, false); assert.match(stale.errors[0], /Stale proposal/);
+  const bad = validateDirection({ rules: [{ trigger: { lineId: 'nope' }, targetGroup: 'xx', reaction: { type: 'freeze' } }] }, ctx(s));
+  assert.equal(bad.ok, false); assert.equal(bad.errors.length, 2);
+  assert.ok(!bad.nextScene);
+});
+
+test('group note "everyone stop reaching on impact" freezes only actors that are reaching', () => {
+  const s = scene90();
+  const res = validateDirection({ note: { text: 'Everyone, stop reaching for your phones when Lackner hits the table.', scope: { group: 'all' } },
+    rules: [{ id: 'all_stop', trigger: { actorId: 'lackner', actionId: 'lackner_table_slam', event: 'impact' }, targetGroup: 'all', onlyIf: 'reaching', reaction: { type: 'freeze' } }] }, ctx(s));
+  assert.ok(res.ok, res.errors.join('; '));
+  const sch = compile(res.nextScene); const st = evaluateSceneAt(sch, res.nextScene, impactOf(sch).time + 0.3);
+  assert.equal(st.actors.lackner.frozenBy, null);
+  assert.equal(st.actors.kleinkirchner?.frozenBy ?? null, null);
+});

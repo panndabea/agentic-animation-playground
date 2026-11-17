@@ -5,7 +5,12 @@ import { EMOTION_IDS } from './catalog.js';
 import { MAX_CAMERAS, SHOT_PRESETS, FOCAL_RANGE, makeCamera, nextCameraId, presetCamera, validateCameras } from './camera.js';
 
 const ID_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
-const DIRECTION_KEYS = new Set(['summary', 'actions', 'rules', 'emotions', 'removeRules', 'cameras', 'notes']);
+const DIRECTION_KEYS = new Set(['summary', 'actions', 'rules', 'emotions', 'removeRules', 'cameras', 'notes', 'note', 'patches', 'constraints', 'baseRevision']);
+const ACTION_FIELDS = ['id', 'actorId', 'clip', 'start', 'speed', 'repeats', 'type', 'to', 'speedMps', 'gesture', 'target', 'propId', 'hand', 'phases',
+  'anchor', 'seat', 'posture', 'semantic', 'label', 'avoidActorId', 'script'];
+const RX_FIELDS = ['type', 'animation', 'targetActorId', 'speed', 'durationMs', 'gesture', 'propId', 'target', 'to', 'speedMps', 'location', 'point', 'hand', 'phases', 'avoidActorId', 'semantic'];
+const PATCH_FIELDS = ['phases', 'anchor', 'speed', 'start', 'speedMps'];
+const CONDITIONS = ['reaching', 'walking', 'busy'];
 const LIMITS = { start: [0, 120], speed: [0.25, 2], delayMs: [0, 10000], durationMs: [100, 20000], repeats: [1, 20] };
 
 export function cloneScene(scene) {
@@ -29,13 +34,52 @@ export function validateDirection(direction, ctx) {
   const next = cloneScene(scene);
   const actorIds = new Set(next.actors.map((a) => a.id));
   const hasClip = (c) => typeof c === 'string' && clipDuration(c) > 0;
+  const rev = sceneRevision(scene);
+  if (direction.baseRevision !== undefined && direction.baseRevision !== rev) {
+    return fail([`Stale proposal: it was made for scene revision ${direction.baseRevision}, but the scene is now at revision ${rev}. Nothing was applied — regenerate or re-validate it on the current scene.`]);
+  }
+  const groups = next.groups || {};
+  const lineIds = new Set((next.dialogue || []).map((l) => l.id));
+  const newIds = new Set();
+  let baseSched = null;
+
+  // A persistent director note owns everything this direction adds (provenance + enable/disable/delete).
+  let noteId = null;
+  if (direction.note !== undefined) {
+    const n = direction.note;
+    if (!isObj(n) || typeof n.text !== 'string' || !n.text.trim()) errors.push('note.text must be the original natural-language direction.');
+    else {
+      const used = new Set((next.notes || []).map((x) => x.id));
+      if (n.id !== undefined && (!validId(n.id) || used.has(n.id))) errors.push(`note.id "${String(n.id).slice(0, 40)}" is invalid or already used.`);
+      noteId = validId(n.id) && !used.has(n.id) ? n.id : uniqueId('note', used);
+      const scope = {};
+      if (isObj(n.scope)) {
+        if (Array.isArray(n.scope.actors)) {
+          scope.actors = n.scope.actors.filter((id) => actorIds.has(id));
+          for (const id of n.scope.actors) if (!actorIds.has(id)) errors.push(`note.scope: actor "${id}" does not exist.`);
+        }
+        if (n.scope.group !== undefined) {
+          if (n.scope.group === 'all' || groups[n.scope.group]) scope.group = n.scope.group;
+          else errors.push(`note.scope: group "${n.scope.group}" does not exist (available: all, ${Object.keys(groups).join(', ')}).`);
+        }
+      }
+      next.notes = [...(next.notes || []), { id: noteId, text: n.text.trim().slice(0, 500), enabled: true, source: ctx.source || 'ai', scope,
+        ...(ctx.model ? { model: String(ctx.model).slice(0, 80) } : {}), revision: rev + 1 }];
+      changes.push({ kind: 'note.add', id: noteId, text: `Persistent director note ${noteId}: “${n.text.trim().slice(0, 120)}”` });
+    }
+  }
+  const tag = (x) => (noteId ? { ...x, noteId } : x);
 
   for (const [i, a] of arr(direction.actions, 'actions', errors).entries()) {
     const at = `actions[${i}]`;
     if (!isObj(a)) { errors.push(`${at} must be an object.`); continue; }
     if (!validId(a.id)) { errors.push(`${at}.id must be a short identifier.`); continue; }
     if (!actorIds.has(a.actorId)) errors.push(`${at} (${a.id}): actor "${a.actorId}" does not exist.`);
-    if (!hasClip(a.clip)) errors.push(`${at} (${a.id}): animation "${a.clip}" is not in the loaded library.`);
+    if (a.type === 'gesture') { if (!GESTURES.includes(a.gesture)) errors.push(`${at} (${a.id}): gesture must be one of ${GESTURES.join(', ')}.`); }
+    else if (a.type === 'walk') { if (!(typeof a.to === 'string' || (Array.isArray(a.to) && a.to.length === 3 && a.to.every(Number.isFinite)))) errors.push(`${at} (${a.id}): walk needs "to" (a named location or [x, 0, z]).`); }
+    else if (a.type !== undefined && a.type !== 'playAnimation') errors.push(`${at} (${a.id}): type must be playAnimation, walk or gesture.`);
+    else if (!hasClip(a.clip)) errors.push(`${at} (${a.id}): animation "${a.clip}" is not in the loaded library.`);
+    if (a.anchor !== undefined) anchorErrors(a.anchor, `${at}.anchor`, next, lineIds, errors);
     checkRange(a, 'start', at, errors, true);
     checkRange(a, 'speed', at, errors);
     checkRange(a, 'repeats', at, errors);
@@ -50,16 +94,18 @@ export function validateDirection(direction, ctx) {
         errors.push(`${at}.markers[${j}]: normalizedTime must be a number between 0 and 1.`);
       }
     }
-    const clean = pick(a, ['id', 'actorId', 'clip', 'start', 'speed', 'repeats']);
+    const clean = sanitizeJson(pick(a, ACTION_FIELDS));
+    newIds.add(a.id);
     clean.markers = markers.filter(isObj).map((m) => pick(m, ['id', 'label', 'normalizedTime']));
     const idx = next.actions.findIndex((x) => x.id === a.id);
     if (idx >= 0) {
       if (next.actions[idx].actorId !== a.actorId) errors.push(`${at}: action "${a.id}" belongs to another actor.`);
+      if (noteId) errors.push(`${at}: a persistent note cannot overwrite existing action "${a.id}"; use "patches" instead.`);
       next.actions[idx] = { ...next.actions[idx], ...clean, markers: a.markers ? clean.markers : next.actions[idx].markers };
-      changes.push({ kind: 'action.update', id: a.id, text: `Update action ${a.id}: ${a.actorId} plays ${a.clip} at ${fmt(a.start)}s` });
+      changes.push({ kind: 'action.update', id: a.id, text: `Update action ${a.id}: ${describeAction(a)}` });
     } else {
-      next.actions.push({ start: 0, speed: 1, ...clean });
-      changes.push({ kind: 'action.add', id: a.id, text: `Add action ${a.id}: ${a.actorId} plays ${a.clip} at ${fmt(a.start ?? 0)}s` });
+      next.actions.push(tag({ ...(a.type ? {} : { start: 0, speed: 1 }), ...clean }));
+      changes.push({ kind: 'action.add', id: a.id, text: `Add action ${a.id}: ${describeAction(a)}` });
     }
   }
 
@@ -79,37 +125,53 @@ export function validateDirection(direction, ctx) {
     usedRuleIds.add(id);
     const t = r.trigger;
     if (!isObj(t)) { errors.push(`${at}.trigger is required.`); continue; }
-    if (!actorIds.has(t.actorId)) errors.push(`${at}: trigger actor "${t.actorId}" does not exist.`);
-    const trig = findTriggerSource(next, t.actionId, clipMarkers);
-    if (!trig) errors.push(`${at}: trigger action "${t.actionId}" does not exist.`);
-    else {
+    newIds.add(id);
+    let trig = null;
+    if (t.lineId !== undefined) {
+      if (!lineIds.has(t.lineId)) errors.push(`${at}: dialogue line "${t.lineId}" does not exist.`);
+    } else if (t.state !== undefined) {
+      if (!actorIds.has(t.actorId)) errors.push(`${at}: trigger actor "${t.actorId}" does not exist.`);
+      if (!validId(t.state)) errors.push(`${at}: trigger.state must be an actor state such as leave, sitDown, standUp, frozen.`);
+    } else {
+      if (!actorIds.has(t.actorId)) errors.push(`${at}: trigger actor "${t.actorId}" does not exist.`);
+      trig = findTriggerSource(next, t.actionId, clipMarkers, () => (baseSched ||= compileSchedule(next, clipDuration, clipMarkers)));
+      if (!trig) errors.push(`${at}: trigger action "${t.actionId}" does not exist.`);
+    }
+    if (trig) {
       if (trig.actorId && trig.actorId !== t.actorId) errors.push(`${at}: action "${t.actionId}" is performed by "${trig.actorId}", not "${t.actorId}".`);
       if (!trig.events.includes(t.event)) {
         errors.push(`${at}: event "${t.event}" does not exist on "${t.actionId}" (available: ${trig.events.join(', ')}).`);
       }
     }
-    if (!actorIds.has(r.targetActorId)) errors.push(`${at}: target actor "${r.targetActorId}" does not exist.`);
+    if (r.targetGroup !== undefined) {
+      if (r.targetGroup !== 'all' && !groups[r.targetGroup]) errors.push(`${at}: group "${r.targetGroup}" does not exist (available: all, ${Object.keys(groups).join(', ')}).`);
+    } else if (Array.isArray(r.targetActorIds)) {
+      for (const x of r.targetActorIds) if (!actorIds.has(x)) errors.push(`${at}: target actor "${x}" does not exist.`);
+    } else if (!actorIds.has(r.targetActorId)) errors.push(`${at}: target actor "${r.targetActorId}" does not exist.`);
+    if (r.onlyIf !== undefined && !CONDITIONS.includes(r.onlyIf)) errors.push(`${at}: onlyIf must be one of ${CONDITIONS.join(', ')}.`);
     const rx = r.reaction;
     if (!isObj(rx) || !REACTION_TYPES.includes(rx.type)) {
       errors.push(`${at}: reaction.type must be one of ${REACTION_TYPES.join(', ')}.`);
       continue;
     }
     if (rx.type === 'playAnimation' && !hasClip(rx.animation)) errors.push(`${at}: animation "${rx.animation}" is not in the loaded library.`);
-    if (rx.type === 'lookAt') {
+    if (rx.type === 'lookAt' && !rx.location && !rx.point) {
       if (!actorIds.has(rx.targetActorId)) errors.push(`${at}: lookAt target "${rx.targetActorId}" does not exist.`);
       if (rx.targetActorId === r.targetActorId) errors.push(`${at}: an actor cannot look at itself.`);
     }
+    if (rx.type === 'gesture' && !GESTURES.includes(rx.gesture)) errors.push(`${at}: gesture must be one of ${GESTURES.join(', ')}.`);
+    if (rx.type === 'walk' && rx.to === undefined) errors.push(`${at}: a walk reaction needs "to".`);
     checkRange(r, 'delayMs', at, errors);
     checkRange(rx, 'speed', `${at}.reaction`, errors);
     checkRange(rx, 'durationMs', `${at}.reaction`, errors);
-    const rule = {
+    const rule = tag({
       id,
-      trigger: pick(t, ['actorId', 'actionId', 'event']),
-      targetActorId: r.targetActorId,
-      reaction: pick(rx, ['type', 'animation', 'targetActorId', 'speed', 'durationMs']),
+      trigger: pick(t, ['actorId', 'actionId', 'event', 'lineId', 'edge', 'state', 'location', 'occurrence']),
+      ...pick(r, ['targetActorId', 'targetGroup', 'targetActorIds', 'onlyIf', 'label']),
+      reaction: sanitizeJson(pick(rx, RX_FIELDS)),
       delayMs: r.delayMs ?? 0,
       source: ctx.source || 'ai',
-    };
+    });
     const dup = next.rules.find((x) => x.targetActorId === rule.targetActorId && sameTrigger(x.trigger, rule.trigger) && x.reaction.type === rule.reaction.type);
     if (dup) warnings.push(`${at}: "${dup.id}" already reacts to the same event with the same reaction type.`);
     next.rules.push(rule);
@@ -123,12 +185,38 @@ export function validateDirection(direction, ctx) {
     changes.push({ kind: 'emotion', id: e.actorId, text: `Set ${e.actorId} emotion tag to ${e.emotion}` });
   }
 
+  const patches = arr(direction.patches, 'patches', errors);
+  if (patches.length && !noteId) errors.push('"patches" change existing timing and must belong to a persistent "note".');
+  const note = noteId && next.notes.find((n) => n.id === noteId);
+  for (const [i, p] of patches.entries()) {
+    const at = `patches[${i}]`;
+    if (!isObj(p) || !isObj(p.set)) { errors.push(`${at} needs "set".`); continue; }
+    const bad = Object.keys(p.set).filter((k) => !PATCH_FIELDS.includes(k));
+    if (bad.length) errors.push(`${at}: cannot patch ${bad.join(', ')} (allowed: ${PATCH_FIELDS.join(', ')}).`);
+    if (p.lineId !== undefined) { if (!lineIds.has(p.lineId)) errors.push(`${at}: dialogue line "${p.lineId}" does not exist.`); }
+    else if (!next.actions.some((a) => a.id === p.actionId)) errors.push(`${at}: action "${p.actionId}" does not exist.`);
+    if (p.set.anchor !== undefined) anchorErrors(p.set.anchor, `${at}.set.anchor`, next, lineIds, errors);
+    if (note) {
+      (note.patches ||= []).push(sanitizeJson({ ...(p.lineId !== undefined ? { lineId: p.lineId } : { actionId: p.actionId }), set: pick(p.set, PATCH_FIELDS) }));
+      changes.push({ kind: 'patch', id: p.lineId || p.actionId, text: `Retime ${p.lineId ? `line ${p.lineId}` : `action ${p.actionId}`}: ${JSON.stringify(pick(p.set, PATCH_FIELDS))}` });
+    }
+  }
+  for (const [i, c] of arr(direction.constraints, 'constraints', errors).entries()) {
+    const at = `constraints[${i}]`;
+    if (!isObj(c) || c.type !== 'keepClear' || !actorIds.has(c.actorId) || !actorIds.has(c.ofActorId)) { errors.push(`${at}: only {"type":"keepClear","actorId","ofActorId","margin"} is supported.`); continue; }
+    const used = new Set((next.constraints || []).map((x) => x.id));
+    const cid = validId(c.id) && !used.has(c.id) ? c.id : uniqueId('keep_clear', used);
+    next.constraints = [...(next.constraints || []), tag({ id: cid, type: 'keepClear', actorId: c.actorId, ofActorId: c.ofActorId, margin: clampNum(c.margin, 0.3, 3, 0.9) })];
+    changes.push({ kind: 'constraint.add', id: cid, text: `${c.actorId} keeps ${fmt(clampNum(c.margin, 0.3, 3, 0.9))} m clear of ${c.ofActorId}'s path` });
+  }
+
   cameraOps(direction.cameras, next, ctx, errors, changes);
 
   if (errors.length) return fail(errors, warnings);
 
   const schedule = compileSchedule(next, clipDuration, clipMarkers);
-  for (const w of schedule.warnings) (w.includes('cyclic') ? errors : warnings).push(w);
+  const mentionsNew = (w) => [...newIds].some((id) => w.includes(id));
+  for (const w of schedule.warnings) (w.includes('cyclic') || (mentionsNew(w) && /not found|unknown|does not exist|never reaches|needs a target/.test(w)) ? errors : warnings).push(w);
   warnings.push(...overlapWarnings(schedule));
   if (!changes.length) errors.push('The direction contains no changes.');
   if (errors.length) return fail(errors, warnings);
@@ -196,8 +284,12 @@ function cameraOps(list, next, ctx, errors, changes) {
   }
 }
 
-function findTriggerSource(scene, actionId, clipMarkers) {
+function findTriggerSource(scene, actionId, clipMarkers, sched) {
   const a = scene.actions.find((x) => x.id === actionId);
+  if (a && (a.type === 'walk' || a.type === 'gesture' || a.anchor)) {
+    const evs = sched().events.filter((e) => e.segmentId === actionId && e.kind !== 'state').map((e) => e.event);
+    return { actorId: a.actorId, events: [...new Set([EVENT_START, EVENT_COMPLETE, ...evs, ...(a.markers || []).map((m) => m.id)])] };
+  }
   if (a) return { actorId: a.actorId, events: [EVENT_START, EVENT_COMPLETE, ...(a.markers || []).map((m) => m.id)] };
   const r = scene.rules.find((x) => reactionId(x.id) === actionId);
   if (r) {
@@ -223,12 +315,21 @@ function overlapWarnings(schedule) {
 
 export function describeRule(rule, scene) {
   const name = (id) => scene.actors.find((a) => a.id === id)?.name || id;
-  const rx = rule.reaction;
+  const rx = rule.reaction || {};
   const what = rx.type === 'playAnimation' ? `plays ${rx.animation}`
-    : rx.type === 'lookAt' ? `looks at ${name(rx.targetActorId)}` : 'freezes';
-  const delay = rule.delayMs ? ` after ${rule.delayMs} ms` : '';
-  return `When ${name(rule.trigger.actorId)} hits "${rule.trigger.event}" of ${rule.trigger.actionId}, ${name(rule.targetActorId)} ${what}${delay}`;
+    : rx.type === 'lookAt' ? `looks at ${rx.targetActorId ? name(rx.targetActorId) : rx.location || 'a point'}`
+      : rx.type === 'walk' ? `walks to ${Array.isArray(rx.to) ? rx.to.join(', ') : rx.to}`
+        : rx.type === 'gesture' ? `${rx.gesture}${rx.propId ? ` (${rx.propId})` : ''}` : rx.type === 'release' ? 'is released' : 'freezes';
+  const ms = rule.offsetMs ?? rule.delayMs;
+  const delay = ms ? ` after ${ms} ms` : '';
+  const t = rule.trigger || {};
+  const when = t.lineId ? `line ${t.lineId} ${t.edge === 'end' ? 'ends' : 'starts'}` : t.state ? `${name(t.actorId)} reaches state "${t.state}"`
+    : `${name(t.actorId)} hits "${t.event}" of ${t.actionId}`;
+  const who = rule.targetGroup ? (rule.targetGroup === 'all' ? 'everyone' : `group ${rule.targetGroup}`) : rule.targetActorIds ? rule.targetActorIds.map(name).join(', ') : name(rule.targetActorId);
+  return `When ${when}, ${who}${rule.onlyIf ? ` (only if ${rule.onlyIf})` : ''} ${what}${delay}`;
 }
+
+const clampNum = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
 /** Structural validation for imported scene files. */
 export function validateScene(data, clipDuration) {
@@ -323,6 +424,22 @@ export function validateScene(data, clipDuration) {
   if (isObj(data.groups)) scene.groups = Object.fromEntries(Object.entries(data.groups).filter(([g, m]) => validId(g) && Array.isArray(m)).map(([g, m]) => [g, m.filter((id) => ids.has(id))]));
   const schedule = compileSchedule(scene, clipDuration);
   return { ok: true, errors: [], warnings: [...warnings, ...schedule.warnings], scene };
+}
+
+export function sceneRevision(scene) { return Number(scene?.meta?.revision) || 0; }
+
+function anchorErrors(anc, at, scene, lineIds, errors) {
+  if (!isObj(anc)) { errors.push(`${at} must be an object.`); return; }
+  if (anc.lineId !== undefined) { if (!lineIds.has(anc.lineId)) errors.push(`${at}: dialogue line "${anc.lineId}" does not exist.`); }
+  else if (anc.actionId !== undefined) { if (!(scene.actions || []).some((a) => a.id === anc.actionId) && !String(anc.actionId).startsWith('rx:')) errors.push(`${at}: action "${anc.actionId}" does not exist.`); }
+  else if (anc.state === undefined) errors.push(`${at} needs lineId, actionId or state.`);
+  if (anc.offsetMs !== undefined && !(Number.isFinite(anc.offsetMs) && Math.abs(anc.offsetMs) <= 20000)) errors.push(`${at}.offsetMs must be within ±20000.`);
+}
+
+function describeAction(a) {
+  if (a.type === 'walk') return `${a.actorId} walks to ${Array.isArray(a.to) ? a.to.join(', ') : a.to}`;
+  if (a.type === 'gesture') return `${a.actorId} ${a.gesture}${a.propId ? ` (${a.propId})` : ''}`;
+  return `${a.actorId} plays ${a.clip}${a.anchor ? '' : ` at ${fmt(a.start ?? 0)}s`}`;
 }
 
 function sameTrigger(a, b) {

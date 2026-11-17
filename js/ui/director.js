@@ -2,7 +2,7 @@
 // pasted JSON → validation → preview → explicit apply / edit / discard.
 import { keyStore, settingsStore, listModels, chat, parseModelJson, NebiusError } from '../core/nebius.js';
 import { buildMessages } from '../core/director.js';
-import { validateDirection } from '../core/validate.js';
+import { validateDirection, sceneRevision } from '../core/validate.js';
 import { h, options } from './dom.js';
 
 const DEFAULT_MODEL = 'Qwen/Qwen3-235B-A22B-Instruct-2507';
@@ -96,7 +96,8 @@ export function initDirector(app) {
     busy = true; render(); $('ai-instruction').value = instruction;
     setStatus(`Asking ${model}…`);
     try {
-      let messages = buildMessages(app.scene, app.lib.clips.filter((c) => c.name !== 'A_TPose'), app.clipMarkers, instruction);
+      const baseRevision = sceneRevision(app.scene);
+      let messages = buildMessages(app.scene, app.lib.clips.filter((c) => c.name !== 'A_TPose'), app.clipMarkers, instruction, { events: app.schedule.events });
       if (retryErrors && lastMessages) {
         messages = [...lastMessages, { role: 'assistant', content: proposal.raw },
           { role: 'user', content: `Your JSON failed validation:\n- ${retryErrors.join('\n- ')}\nReturn a corrected JSON object only.` }];
@@ -106,6 +107,10 @@ export function initDirector(app) {
       busy = false; render(); $('ai-instruction').value = instruction;
       let parsed;
       try { parsed = parseModelJson(raw); } catch (e) { proposal = { res: { ok: false, errors: [e.message], warnings: [], changes: [] }, raw, source: 'ai', instruction, model }; renderPreview(); return; }
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        parsed.note ??= { text: instruction };
+        parsed.baseRevision = baseRevision;
+      }
       preview(parsed, raw, 'ai', { instruction, model });
       setStatus('Proposal ready — review it below.', 'ok');
     } catch (e) {
@@ -114,8 +119,9 @@ export function initDirector(app) {
     }
   }
 
-  function preview(obj, raw, source, extra = {}) {
-    const res = validateDirection(obj, { scene: app.scene, clipDuration: app.clipDuration, clipMarkers: app.clipMarkers, source, viewCamera: app.studio?.viewCamera(), heads: app.studio?.heads() });
+  function preview(obj0, raw, source, extra = {}) {
+    const obj = obj0 && typeof obj0 === 'object' && !Array.isArray(obj0) && obj0.baseRevision === undefined ? { ...obj0, baseRevision: sceneRevision(app.scene) } : obj0;
+    const res = validateDirection(obj, { model: extra.model, scene: app.scene, clipDuration: app.clipDuration, clipMarkers: app.clipMarkers, source, viewCamera: app.studio?.viewCamera(), heads: app.studio?.heads() });
     proposal = { res, raw, source, obj, ...extra };
     renderPreview();
   }
@@ -141,12 +147,13 @@ export function initDirector(app) {
           app.toast('Direction applied — replaying from 0 s. Undo reverts it.');
         } }, 'Apply & replay'),
         h('button', { type: 'button', onclick: () => { const ta = $('ai-json'); ta.value = JSON.stringify(obj ?? {}, null, 2); ta.focus(); } }, 'Edit JSON'),
+        res.errors[0]?.startsWith('Stale proposal') ? h('button', { id: 'ai-rebase', type: 'button', onclick: () => preview({ ...obj, baseRevision: sceneRevision(app.scene) }, raw, source, { instruction: proposal.instruction, model: proposal.model }) }, 'Re-validate on current scene') : null,
         !res.ok && source === 'ai' && proposal.instruction ? h('button', { type: 'button', onclick: () => generate(proposal.instruction, proposal.model, res.errors) }, 'Ask model to fix') : null,
         h('button', { type: 'button', class: 'ghost', onclick: () => { proposal = null; renderPreview(); } }, 'Discard')));
   }
 
   async function copyPrompt(instruction) {
-    const msgs = buildMessages(app.scene, app.lib.clips.filter((c) => c.name !== 'A_TPose'), app.clipMarkers, instruction || '<describe the reactions here>');
+    const msgs = buildMessages(app.scene, app.lib.clips.filter((c) => c.name !== 'A_TPose'), app.clipMarkers, instruction || '<describe the reactions here>', { events: app.schedule.events });
     const text = msgs.map((m) => `### ${m.role}\n${m.content}`).join('\n\n');
     try { await navigator.clipboard.writeText(text); app.toast('Prompt copied to clipboard'); } catch { const ta = $('ai-json'); ta.value = text; app.toast('Clipboard blocked — prompt placed in the JSON box', true); }
   }

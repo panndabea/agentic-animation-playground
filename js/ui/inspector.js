@@ -1,7 +1,7 @@
 // Right sidebar: actor properties, live semantic state, selected action and
 // reaction rules (with provenance).
 import { EMOTIONS, EMOTION_IDS } from '../core/catalog.js';
-import { REACTION_TYPES, reactionId, dependentsOf } from '../core/schedule.js';
+import { REACTION_TYPES, reactionId, dependentsOf, MAX_ACTORS } from '../core/schedule.js';
 import { validateDirection, describeRule } from '../core/validate.js';
 import { h, options, replaceKeepFocus, fmt } from './dom.js';
 
@@ -19,7 +19,7 @@ export function initInspector(app) {
     if (!a) return;
     stateEl = h('div', { class: 'state-box', id: 'actor-state', 'aria-live': 'off' });
     replaceKeepFocus(root, [
-      h('div', { class: 'panel-head' }, h('h2', {}, 'Actors'), h('span', { class: 'muted' }, `${app.scene.actors.length}/5`)),
+      h('div', { class: 'panel-head' }, h('h2', {}, 'Actors'), h('span', { class: 'muted' }, `${app.scene.actors.length}/${MAX_ACTORS}`)),
       h('div', { class: 'actor-tabs', role: 'tablist' },
         app.scene.actors.map((x) => h('button', { type: 'button', role: 'tab', class: 'actor-tab', 'aria-selected': String(x.id === a.id),
           style: { '--c': app.actorColor(x.id) }, onclick: () => app.select(x.id) }, x.name))),
@@ -38,17 +38,48 @@ export function initInspector(app) {
         h('input', { id: 'in-pers', type: 'text', value: a.personality, maxlength: 200, placeholder: 'e.g. jumpy, easily startled', onchange: (e) => setActor('personality', e.target.value) }),
         h('label', {}, 'Position'),
         h('div', { class: 'row' },
-          numIn('in-x', a.position[0], -8, 8, 0.1, (v) => setActor('position', [v, 0, a.position[2]]), 'X'),
-          numIn('in-z', a.position[2], -8, 8, 0.1, (v) => setActor('position', [a.position[0], 0, v]), 'Z'),
+          numIn('in-x', a.position[0], -12, 12, 0.1, (v) => setActor('position', [v, 0, a.position[2]]), 'X'),
+          numIn('in-z', a.position[2], -12, 12, 0.1, (v) => setActor('position', [a.position[0], 0, v]), 'Z'),
           numIn('in-rot', Math.round((a.rotation?.[1] || 0) * 180 / Math.PI), -180, 180, 5, (v) => setActor('rotation', [0, v * Math.PI / 180, 0]), 'Facing °')),
       ),
       h('p', { class: 'note' }, `Emotion tags are labels mapped to a transparent preset (base speed ×${EMOTIONS[a.emotion].speed}, head/chest posture). They do not add new motions. Drag an actor in the viewport to move it.`),
       h('h3', {}, 'Current state'),
       stateEl,
       rulesSection(a),
+      notesSection(),
       h('div', { class: 'btn-row' }, h('button', { type: 'button', class: 'danger', onclick: () => app.removeActor(a.id), disabled: app.scene.actors.length <= 1 }, `Remove ${a.name}`)),
     ]);
     updateState();
+  }
+
+  // ---- persistent director notes (scene-wide) ----------------------------
+  const linked = (sc, id) => ['actions', 'rules', 'constraints'].reduce((n, k) => n + (sc[k] || []).filter((x) => x.noteId === id).length, 0)
+    + ((sc.notes || []).find((n) => n.id === id)?.patches?.length || 0);
+  const setNote = (id, patch) => app.edit((s) => { Object.assign(s.notes.find((n) => n.id === id), patch); });
+  const removeNote = (id) => app.edit((s) => {
+    s.notes = s.notes.filter((n) => n.id !== id);
+    for (const k of ['actions', 'rules', 'constraints']) if (s[k]) s[k] = s[k].filter((x) => x.noteId !== id);
+  });
+  function scopeLabel(n) {
+    if (n.scope?.group) return n.scope.group === 'all' ? 'everyone' : `group ${n.scope.group}`;
+    if (n.scope?.actors?.length) return n.scope.actors.map((id) => app.actorName(id)).join(', ');
+    return 'scene';
+  }
+  function notesSection() {
+    const notes = app.scene.notes || [];
+    return h('div', { id: 'notes' },
+      h('h3', {}, `Director notes · ${notes.length}`),
+      notes.length ? h('ul', { class: 'note-list' }, notes.map((n) => h('li', { class: `dnote${n.enabled === false ? ' off' : ''}`, dataset: { note: n.id } },
+        h('div', { class: 'dnote-head' },
+          h('label', { class: 'field-inline' }, h('input', { type: 'checkbox', checked: n.enabled !== false, 'aria-label': `Enable note ${n.id}`,
+            onchange: (e) => { setNote(n.id, { enabled: e.target.checked }); app.toast(`${e.target.checked ? 'Enabled' : 'Disabled'} note — schedule recompiled.`); } }), h('span', { class: 'mono' }, n.id)),
+          h('span', { class: `badge ${n.source === 'json' ? 'ai' : n.source || 'manual'}`, title: 'Provenance' }, SOURCE_LABEL[n.source] || n.source || 'manual'),
+          h('button', { type: 'button', class: 'ghost', 'aria-label': `Delete note ${n.id}`, title: 'Delete the note and everything it added', onclick: () => removeNote(n.id) }, '✕')),
+        h('textarea', { rows: 2, maxlength: 500, 'aria-label': `Text of note ${n.id}`, value: n.text,
+          onchange: (e) => { const t = e.target.value.trim(); if (t && t !== n.text) setNote(n.id, { text: t, originalText: n.originalText || n.text }); } }),
+        h('p', { class: 'note' }, `${scopeLabel(n)} · ${linked(app.scene, n.id)} linked change(s)${n.originalText ? ` · original: “${n.originalText}”` : ''}`))))
+        : null,
+      h('p', { class: 'note' }, 'Notes persist across replay and reload. Disabling a note removes its rules, actions and retimings from the schedule; deleting removes them from the scene. Add notes with the AI Director or by pasting JSON with a "note" field.'));
   }
 
   function numIn(id, value, min, max, step, onchange, label) {

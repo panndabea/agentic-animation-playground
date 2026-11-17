@@ -3,6 +3,7 @@
 // answer with the structured direction format checked by validate.js.
 import { REACTION_TYPES } from './schedule.js';
 import { EMOTION_IDS } from './catalog.js';
+import { LOCATIONS } from './set90.js';
 
 export const DIRECTION_SCHEMA = `{
   "summary": "one sentence describing what you changed",
@@ -11,8 +12,11 @@ export const DIRECTION_SCHEMA = `{
                  "markers": [ { "id": "impact", "label": "Impact", "normalizedTime": 0.5 } ] } ],
   "rules": [ { "id": "optional_id",
                "trigger": { "actorId": "<actor id>", "actionId": "<action id or rx:<ruleId>>", "event": "start | complete | <marker id>" },
-               "targetActorId": "<actor id>",
+               "trigger (alternatives)": { "lineId": "<dialogue line id>", "edge": "start | end" } | { "actorId": "<actor id>", "state": "leave | sitDown | standUp | frozen" },
+               "targetActorId": "<actor id>", "targetGroup (instead of targetActorId)": "all | <group id>", "onlyIf": "reaching | walking | busy",
                "reaction": { "type": "playAnimation", "animation": "<exact clip name>", "speed": 1.0 }
+                        | { "type": "gesture", "gesture": "reach | putDown | point | tableSlam", "propId": "<prop id>" }
+                        | { "type": "walk", "to": "<location id>", "avoidActorId": "<actor id>" }
                         | { "type": "lookAt", "targetActorId": "<actor id>", "durationMs": 2500 }
                         | { "type": "freeze", "durationMs": 1500 },
                "delayMs": 0 } ],
@@ -23,12 +27,17 @@ export const DIRECTION_SCHEMA = `{
              | { "op": "update", "id": "<camera id>", "preset": "...", "actorId": "<actor id>", "focalLengthMm": 85, "name": "...", "enabled": true,
                  "position": [0, 1.6, 5], "rotationDeg": [0, 0, 0] }
              | { "op": "remove", "id": "<camera id>" } ],
+  "note": { "text": "<the user's direction, verbatim>", "scope": { "actors": ["<actor id>"] } | { "group": "all | <group id>" } },
+  "patches": [ { "actionId": "<existing action id>", "set": { "phases": [ { "id": "<phase id>", "duration": 1.5 } ], "anchor": { "lineId": "<line id>", "edge": "start", "offsetMs": -500 } } }
+             | { "lineId": "<line id>", "set": { "anchor": { "actionId": "<action id>", "event": "complete", "offsetMs": 300 } } } ],
+  "constraints": [ { "type": "keepClear", "actorId": "<actor id>", "ofActorId": "<actor id>", "margin": 0.9 } ],
+  "baseRevision": 0,
   "notes": [ "limitations, e.g. a requested motion that does not exist in the library" ]
 }`;
 
-export function buildMessages(scene, clips, clipMarkers, instruction) {
+export function buildMessages(scene, clips, clipMarkers, instruction, { events = [] } = {}) {
   const actors = scene.actors.map((a) => ({ id: a.id, name: a.name, personality: a.personality, emotion: a.emotion, idleClip: a.currentAnimation }));
-  const actions = scene.actions.map((a) => ({ id: a.id, actorId: a.actorId, clip: a.clip, start: a.start, markers: (a.markers || []).map((m) => m.id) }));
+  const actions = scene.actions.map((a) => ({ id: a.id, actorId: a.actorId, ...(a.type ? { type: a.type, gesture: a.gesture, to: a.to, phases: a.phases?.map((p) => p.id) } : { clip: a.clip, start: a.start }), markers: (a.markers || []).map((m) => m.id) }));
   const rules = scene.rules.map((r) => ({ id: r.id, trigger: r.trigger, targetActorId: r.targetActorId, reaction: r.reaction }));
   const byCat = {};
   for (const c of clips) (byCat[c.category] ||= []).push(`${c.name} (${c.duration.toFixed(2)}s)`);
@@ -46,6 +55,9 @@ export function buildMessages(scene, clips, clipMarkers, instruction) {
     '- Do not invent animations. If no clip fits (e.g. no "startle" clip exists), pick the closest existing clip and explain the substitution in "notes", or omit it and explain.',
     '- Emotion tags are labels mapped to procedural body-language presets; they do not create new motions.',
     '- Cameras are optional: only add a "cameras" list when the direction asks about cameras or shots. At most 4 cameras. Prefer presets (approximate actor-relative framing: master_wide, medium, close_up, reaction) and focal lengths 18, 24, 35, 50 or 85 mm on a 36x24 mm sensor. "fromView": true copies the user\'s current Stage view. Exact shot composition is not guaranteed; say so in "notes" when asked for precise framing.',
+    '- Persistent director notes: when the direction is a standing instruction about how actors behave ("Everyone, stop reaching for your phones when Lackner hits the table"), include "note" with the original text and put every rule/action/patch it needs in the same object. Disabling the note later removes them all.',
+    '- Address actors (targetActorId), a group (targetGroup) or everyone (targetGroup "all"). Use semantic events (e.g. trigger {actorId:"lackner", actionId:"lackner_table_slam", event:"impact"}) or dialogue lines ({lineId, edge}) — never absolute times.',
+    '- Retiming an existing performance (e.g. "hesitate before reaching") is a patch on its phases; lengthening a phase before the contact moves the contact, phases after it do not.',
     '- Keep ids short snake_case. start is in seconds (0-120), speed 0.25-2, delayMs 0-10000.',
     '',
     'Example: "When A punches, B flinches and then looks at A" with action a_punch (marker impact) becomes rules',
@@ -56,7 +68,14 @@ export function buildMessages(scene, clips, clipMarkers, instruction) {
     DIRECTION_SCHEMA,
   ].join('\n');
   const context = {
+    revision: Number(scene.meta?.revision) || 0,
     actors, actions, rules,
+    ...(scene.dialogue?.length ? { dialogue: scene.dialogue.map((l) => ({ id: l.id, speaker: l.speaker, text: String(l.text).slice(0, 90) })) } : {}),
+    ...(scene.groups ? { groups: scene.groups } : {}),
+    ...(scene.props?.length ? { props: scene.props.map((p) => ({ id: p.id, kind: p.kind, owner: p.owner || null })) } : {}),
+    ...(scene.notes?.length ? { notes: scene.notes.map((n) => ({ id: n.id, text: n.text, enabled: n.enabled !== false })) } : {}),
+    ...(scene.meta?.set ? { locations: Object.keys(LOCATIONS) } : {}),
+    semanticEvents: events.filter((e) => e.kind === 'marker' && e.segmentId && !e.segmentId.startsWith('rx:')).map((e) => ({ actorId: e.actorId, actionId: e.segmentId, event: e.event })).slice(0, 80),
     cameras: (scene.cameras || []).map((c) => ({ id: c.id, name: c.name, focalLengthMm: c.focalLengthMm, enabled: c.enabled, position: c.position })),
     defaultClipMarkers: Object.fromEntries(Object.entries(clipMarkers).map(([k, v]) => [k, v.map((m) => ({ id: m.id, normalizedTime: m.normalizedTime }))])),
     clipsByCategory: byCat,

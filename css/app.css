@@ -200,3 +200,10 @@ body.mode-studio .stage-tools, body.mode-studio .labels, body.mode-studio .cam-l
   background: rgba(8, 10, 14, 0.78); color: #f4f1e8; padding: 8px 14px; border-radius: 6px; font-size: 15px; line-height: 1.4; text-align: center; z-index: 5; }
 .subtitles .who { color: var(--c, #f2b13c); font-weight: 700; letter-spacing: 0.04em; margin-right: 6px; text-transform: uppercase; font-size: 12px; }
 .subtitles .par { color: #a9b0ba; font-style: italic; margin-right: 6px; }
+.note-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dnote { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.dnote.off { opacity: 0.55; }
+.dnote-head { display: flex; align-items: center; gap: 6px; }
+.dnote-head .field-inline { flex: 1; }
+.dnote textarea { width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; resize: vertical; }
+.track.script .seg { background: color-mix(in srgb, var(--c) 30%, transparent); border-style: solid; }

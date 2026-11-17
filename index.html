@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agentic Animation Playground</title>
-  <meta name="description" content="Browse real Quaternius animations on a 3D mannequin and direct up to five actors with semantic cues, reaction rules and an optional Nebius AI Director.">
+  <meta name="description" content="Browse real Quaternius animations on a 3D mannequin and direct up to twelve actors with semantic cues, reaction rules and an optional Nebius AI Director.">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/app.css">
@@ -116,6 +116,8 @@
         <button id="tl-stop" type="button" aria-label="Stop and return to start">■</button>
         <span id="tl-time" class="mono">0.00 s</span>
         <label class="field-inline"><input id="tl-loop" type="checkbox"> Loop scene</label>
+        <button id="tl-prev-line" type="button" title="Previous dialogue line ([)" aria-label="Previous dialogue line">⏮ line</button>
+        <button id="tl-next-line" type="button" title="Next dialogue line (])" aria-label="Next dialogue line">line ⏭</button>
         <button id="tl-add-action" type="button" title="Add the selected actor's current clip as a timed action at the playhead">+ Action at playhead</button>
         <span class="tl-legend muted"><span class="lg src"></span>action <span class="lg rx"></span>reaction (derived) ◆ marker</span>
         <span id="tl-warnings" class="warn" role="status"></span>
