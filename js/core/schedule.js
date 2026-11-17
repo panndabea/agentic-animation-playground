@@ -410,7 +410,7 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
   events.sort((a, b) => a.time - b.time); // stable: causes stay before their effects
   const finiteEnd = Math.max(0, ...segments.filter((s) => !s.holdUntilReleased).map((s) => s.end), ...lines.map((l) => l.end));
   for (const s of segments) if (s.holdUntilReleased && s.end > finiteEnd + 2) { s.end = finiteEnd + 2; s.duration = s.end - s.start; s.open = true; }
-  for (const e of events) if (e.kind === EVENT_COMPLETE && segById.get(e.segmentId)?.open) e.time = segById.get(e.segmentId).end;
+  for (const s of segments) if (s.open) moveComplete(s);
   checkProps();
   const duration = Math.max(finiteEnd, ...segments.map((s) => s.end));
   return { segments, events, duration, warnings, segById, lines, lineById, beats: beatsOf(lines, events) };
@@ -456,6 +456,20 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
   }
 
   // ---------------------------------------------------------------- freeze / interruption
+  /** A held freeze got a real end: move its completion event, and everything cued by it, there. */
+  function moveComplete(seg) {
+    const e = events.find((x) => x.segmentId === seg.id && x.kind === EVENT_COMPLETE);
+    if (!e || Math.abs(e.time - seg.end) < 1e-9) return;
+    const shift = (eventId, d, seen) => {
+      for (const s of segments) {
+        if (s.cause !== eventId || seen.has(s)) continue;
+        seen.add(s); s.start += d; s.end += d;
+        for (const x of events) if (x.segmentId === s.id) { x.time += d; shift(x.id, d, seen); }
+      }
+    };
+    const d = seg.end - e.time; e.time = seg.end; shift(e.id, d, new Set());
+  }
+
   function applyFreezes() {
     for (let pass = 0; pass < 6; pass++) {
       const removed = new Set();
@@ -463,7 +477,7 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
         const later = segments.filter((s) => s.actorId === f.actorId && s.kind === 'reaction' && s !== f && s.start > f.start + 1e-9
           && (s.type === 'release' || s.type === 'playAnimation' || s.type === 'walk' || s.type === 'gesture'));
         const until = Math.min(f.end, ...later.map((s) => s.start));
-        if (until < f.end) { f.end = until; f.duration = f.end - f.start; f.releasedBy = later.find((s) => s.start === until)?.id || null; f.holdUntilReleased = false; }
+        if (until < f.end) { f.end = until; f.duration = f.end - f.start; f.releasedBy = later.find((s) => s.start === until)?.id || null; f.holdUntilReleased = false; moveComplete(f); }
         for (const s of segments) {
           if (s.actorId !== f.actorId || s === f || s.type === 'lookAt' || s.type === 'freeze' || s.type === 'release') continue;
           if (s.start < f.start - 1e-9 && s.end > f.start + 1e-9) {
