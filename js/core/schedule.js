@@ -647,9 +647,9 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       for (const s of segments) {
         if (s.actorId !== id || s.type !== 'walk' || s.suppressed || !s.path?.length || s.start > t + 1e-9 || s.start < last) continue;
         last = s.start;
-        if (s.end <= t + 1e-9) { pos = s.path[s.path.length - 1]; continue; }
-        // mid-walk: the point along the path at this time
-        let want = (s.pathLength || 0) * (t - s.start) / Math.max(1e-6, s.end - s.start); pos = s.path[0];
+        if (s.end <= t + 1e-9 && s.interruptedAt === undefined) { pos = s.path[s.path.length - 1]; continue; }
+        // mid-walk or cut short by a freeze: the point along the path at the planned pace
+        let want = (s.pathLength || 0) * (Math.min(t, s.end) - s.start) / Math.max(1e-6, (s.plannedEnd ?? s.end) - s.start); pos = s.path[0];
         for (let i = 1; i < s.path.length; i++) {
           const a = s.path[i - 1]; const b = s.path[i]; const L = Math.hypot(b[0] - a[0], b[2] - a[2]);
           if (want <= L) { const u = L > 0 ? want / L : 0; pos = [a[0] + (b[0] - a[0]) * u, 0, a[2] + (b[2] - a[2]) * u]; break; }
