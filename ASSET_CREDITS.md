@@ -41,3 +41,9 @@ are not included and are not redistributable here.
 - Whisper models `onnx-community/whisper-tiny` and `onnx-community/whisper-base`
   (ONNX conversions of [OpenAI Whisper](https://github.com/openai/whisper), MIT)
   are **not** included; the browser downloads them from huggingface.co on first use.
+
+## Viewfinder libraries (vendored, unmodified)
+
+- [js-aruco2](https://github.com/damianofalcioni/js-aruco2) 2.0.0 — ArUco marker detection and POSIT pose (`vendor/js-aruco2`), MIT; includes OpenCV-derived code under its BSD-style license (see file headers).
+- [jsQR](https://github.com/cozmo/jsQR) 1.4.0 — QR decoding of the pairing answer (`vendor/jsqr`), Apache-2.0.
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 — QR encoding of pairing codes (`vendor/qrcode-generator`), MIT.
