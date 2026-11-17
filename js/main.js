@@ -13,6 +13,7 @@ import { demoScene, colorOf, addActor, removeActor, serialize, saveScene, loadSa
 import { createProject, saveProject, loadProject, activeProjectId, setActiveProject, exportProject, importProject } from './core/project.js';
 import { SetPiecesView } from './engine/setpieces.js';
 import { initWorkspace } from './ui/workspace.js';
+import { initViewfinderLink } from './ui/vflink.js';
 import { initGallery } from './ui/gallery.js';
 import { initInspector } from './ui/inspector.js';
 import { initTimeline } from './ui/timeline.js';
@@ -547,6 +548,7 @@ async function main() {
   app.studio = initStudio(app);
   app.viewfinder = initViewfinder(app, { stage, studio: app.studio });
   app.workspace = initWorkspace(app);
+  app.vflinkUi = initViewfinderLink(app);
   app.seek(0);
   app.emit('scene');
   document.body.dataset.ready = 'true';

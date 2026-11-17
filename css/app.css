@@ -340,3 +340,15 @@ mark.ev.on { background: #ffd877; }
 .piece-panel p { margin: 0; }
 .dir-context { display: flex; gap: 6px; align-items: center; margin: 4px 0; font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+
+/* ---- v5 viewfinder link ---------------------------------------------- */
+.vf-link { position: fixed; right: 16px; top: 56px; width: min(460px, 94vw); max-height: calc(100vh - 80px); overflow: auto; z-index: 30; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 14px; box-shadow: 0 12px 40px #000c; }
+.vf-link[hidden] { display: none; }
+.vf-link-offer { display: grid; grid-template-columns: 180px 1fr; gap: 10px; align-items: start; }
+.vf-link-qr { background: #fff; border-radius: 6px; padding: 4px; }
+.vf-link-qr svg { width: 100%; height: auto; display: block; }
+.vf-link-offer input { width: 100%; font-family: var(--mono); font-size: 11px; }
+.vf-link-video { width: 100%; border-radius: 6px; margin-top: 6px; }
+.vf-link-state { font-weight: 600; }
+.st-connected { color: var(--ok); } .st-failed, .st-lost { color: var(--err); } .st-pairing, .st-connecting { color: var(--warn); }
+#btn-vf-link[data-state="connected"] { border-color: var(--ok); color: var(--ok); }

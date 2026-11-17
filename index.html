@@ -47,6 +47,7 @@
       <label class="btn" tabindex="0" id="btn-import-label">Import<input id="file-import" type="file" accept="application/json,.json" hidden></label>
       <button id="btn-reset" type="button" title="Clear saved scene and favourites">Reset</button>
       <button id="btn-viewfinder" type="button" aria-pressed="false" title="Hand-held virtual viewfinder (phone sensors or drag)">Viewfinder</button>
+      <button id="btn-vf-link" type="button" data-state="idle" title="Connect an iPhone as a live viewfinder (WebRTC, no server)">Connect Viewfinder</button>
       <button id="btn-director" type="button" class="accent" aria-expanded="false" aria-controls="director">AI Director</button>
       <a class="btn ghost" href="https://github.com/panndabea/agentic-animation-playground#readme" target="_blank" rel="noopener">Help</a>
     </nav>
@@ -178,6 +179,10 @@
       <ol id="cue-log" class="cue-log" aria-label="Cue log" aria-live="polite"></ol>
     </section>
   </main>
+  <div id="vf-link" class="vf-link" role="dialog" aria-labelledby="vf-link-h" hidden>
+    <div class="panel-head"><h2 id="vf-link-h">Connect Viewfinder</h2><button id="vf-link-close" type="button" class="ghost" aria-label="Close">✕</button></div>
+    <div id="vf-link-body"></div>
+  </div>
   <div id="landing" class="landing" role="dialog" aria-modal="true" aria-labelledby="landing-title" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
