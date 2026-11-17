@@ -469,6 +469,9 @@ function anchorErrors(anc, at, scene, lineIds, errors) {
 
 function describeAction(a) {
   if (a.type === 'walk') return `${a.actorId} walks to ${Array.isArray(a.to) ? a.to.join(', ') : a.to}`;
+  if (a.type === 'turn') return `${a.actorId} turns toward ${a.faceActorId || a.location || `${a.facingDeg}°`}`;
+  if (a.type === 'lookAt') return `${a.actorId} looks at ${a.lookAtActorId || a.location || 'a point'}`;
+  if (a.type === 'hold') return `${a.actorId} holds for ${((a.durationMs || 1000) / 1000).toFixed(1)} s`;
   if (a.type === 'gesture') return `${a.actorId} ${a.gesture}${a.propId ? ` (${a.propId})` : ''}`;
   return `${a.actorId} plays ${a.clip}${a.anchor ? '' : ` at ${fmt(a.start ?? 0)}s`}`;
 }
