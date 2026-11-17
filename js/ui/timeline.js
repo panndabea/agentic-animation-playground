@@ -66,13 +66,13 @@ export function initTimeline(app) {
         if (d) { e.preventDefault(); app.edit((sc) => moveAction(sc.actions.find((x) => x.id === s.id), d)); }
       },
     }, rule?.source === 'ai' ? h('span', { class: 'ai-dot', title: 'Rule created by the AI Director' }, '✦ ') : null, label);
-    if (s.type === 'playAnimation') {
+    if (s.type === 'playAnimation' || s.type === 'gesture') {
       for (const m of s.markers) {
         el.append(h('span', {
           class: 'mk', dataset: { event: `${s.id}@${m.id}`, time: s.start + m.normalizedTime * s.duration },
           style: { left: `${m.normalizedTime * 100}%` },
           title: `◆ ${m.label} at ${fmt(m.normalizedTime * 100, 1)}% (${fmt(s.start + m.normalizedTime * s.duration)} s)${s.kind === 'source' ? ' — drag to retime' : ''}`,
-          onpointerdown: (e) => { if (s.kind === 'source') startMarkerDrag(e, s, m); },
+          onpointerdown: (e) => { if (s.kind === 'source' && s.type === 'playAnimation') startMarkerDrag(e, s, m); },
         }, '◆'));
       }
     }

@@ -6,11 +6,12 @@
 // Computed times are never written back into the scene.
 import { planPath, sweptCells, pointAlong, nearestFree, isFree } from './nav.js';
 import { LOCATIONS, TABLE, chairSeat } from './set90.js';
+import { BUSINESS, REACH_M, can, surfaceAt, pointTargetOf } from './props.js';
 
 export const EVENT_START = 'start';
 export const EVENT_COMPLETE = 'complete';
 export const REACTION_TYPES = ['playAnimation', 'lookAt', 'freeze', 'release', 'walk', 'gesture'];
-export const GESTURES = ['tableSlam', 'reach', 'point', 'putDown'];
+export const GESTURES = ['tableSlam', 'reach', 'point', 'putDown', 'business'];
 export const STATE_EVENTS = ['startWalking', 'arrive', 'leave', 'sitDown', 'standUp', 'frozen'];
 export const CONDITIONS = ['reaching', 'busy', 'walking'];
 export const MAX_ACTORS = 12;
@@ -40,9 +41,11 @@ export const DEFAULT_PHASES = {
     { id: 'lower', duration: 0.5 },
   ],
   putDown: [
-    { id: 'lower', duration: 0.7, marker: 'contact', label: 'Released', type: 'contact' },
+    { id: 'lower', duration: 0.6, marker: 'contact', label: 'Contact', type: 'contact' },
+    { id: 'release', duration: 0.15, marker: 'released', label: 'Released' },
     { id: 'withdraw', duration: 0.5 },
   ],
+  business: [{ id: 'loop', duration: 4 }],
 };
 
 export class ScheduleError extends Error {
@@ -245,11 +248,19 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       const target = gestureTarget(spec, c, warnings, base.id);
       if (!target) return null;
       const contact = markers.find((m) => m.id === 'contact');
-      if (gesture === 'reach' && spec.propId && contact) contact.prop = { op: 'attach', propId: spec.propId, actorId, hand };
-      if (gesture === 'putDown' && spec.propId && contact) contact.prop = { op: 'place', propId: spec.propId, position: target };
+      const secured = markers.find((m) => m.id === 'secured') || contact; // ownership changes when the grip is secure
+      const released = markers.find((m) => m.id === 'released') || contact;
+      const prop = spec.propId ? (scene.props || []).find((p) => p.id === spec.propId) : null;
+      if (gesture === 'reach' && prop) {
+        if (prop.kind && !can(prop, 'pickUp') && !can(prop, 'reach')) { warnings.push(`${base.id}: ${prop.id} (${prop.kind}) cannot be picked up`); return null; }
+      }
+      if (gesture === 'putDown' && !surfaceAt(target)) { warnings.push(`${base.id}: [${target.join(', ')}] is not on a surface; ${spec.propId || 'the prop'} would float or intersect`); return null; }
+      if (gesture === 'business' && !BUSINESS[spec.business]) { warnings.push(`${base.id}: unknown business "${spec.business}" (available: ${Object.keys(BUSINESS).join(', ')})`); return null; }
+      if (gesture === 'reach' && spec.propId && secured) secured.prop = { op: 'attach', propId: spec.propId, actorId, hand };
+      if (gesture === 'putDown' && spec.propId && released) released.prop = { op: 'place', propId: spec.propId, position: target };
       const clip = spec.clip || (c.posture === 'sitting' ? 'Sitting_Idle_Loop' : (a.currentAnimation || 'Idle_Loop'));
       return { ...base, type, gesture, hand, target, phases: phaseSpans, phaseDefs: phases, clip, clipDuration: clipDuration(clip) || 1, speed: 1,
-        duration, markers, semantic: spec.semantic || base.semantic || snake(gesture), propId: spec.propId || null,
+        duration, markers, semantic: spec.semantic || base.semantic || snake(gesture), propId: spec.propId || null, business: spec.business || null,
         after: () => { if (gesture === 'putDown' && spec.propId) propRest.set(spec.propId, target); } };
     }
     const clip = spec.clip || spec.animation;
@@ -352,7 +363,13 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
   // ---------------------------------------------------------------- source actions
   function tryAction(action, final) {
     if (!actors.has(action.actorId)) { warnings.push(`Action ${action.id}: unknown actor ${action.actorId}`); return true; }
-    let anchorTime = null; let cause = null;
+    let anchorTime = null; let cause = null; let until = null;
+    if (action.until && action.type === 'gesture') { // a looping business runs until a cue
+      const r = resolveRef(action.until, final);
+      if (r === PENDING) return false;
+      if (r.error) warnings.push(`Action ${action.id}: ${r.error}`);
+      else until = { time: r.time + (Number(action.until.offsetMs) || 0) / 1000, eventId: r.eventId };
+    }
     if (action.anchor) {
       const r = resolveRef(action.anchor, final);
       if (r === PENDING) return false;
@@ -368,6 +385,10 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
     if (anchorTime !== null) seg.start = action.anchor.align === 'end' ? anchorTime - seg.duration : anchorTime;
     else seg.start = Number(action.start) || 0;
     if (seg.start < 0) { warnings.push(`Action ${action.id}: would start before the scene; clamped to 0 s`); seg.start = 0; }
+    if (until) {
+      if (until.time - seg.start < 0.3) warnings.push(`Action ${action.id}: its "until" cue comes before it can start`);
+      seg.duration = Math.max(0.3, until.time - seg.start); seg.untilEvent = until.eventId;
+    }
     place(seg);
     return true;
   }
@@ -618,19 +639,58 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
 
   // ---------------------------------------------------------------- props
   function checkProps() {
-    const owner = new Map();
+    const owner = new Map(); const hands = new Map(); // propId → actor, actor:hand → propId
+    const propAt = new Map((scene.props || []).map((p) => [p.id, p.position]));
+    // where an actor stands at time t: the end of the last finished walk, else its start position
+    const whereAt = (id, t) => {
+      let pos = actors.get(id)?.position || null; let last = -Infinity;
+      for (const s of segments) {
+        if (s.actorId !== id || s.type !== 'walk' || s.suppressed || !s.path?.length || s.start > t + 1e-9 || s.start < last) continue;
+        last = s.start;
+        if (s.end <= t + 1e-9 && s.interruptedAt === undefined) { pos = s.path[s.path.length - 1]; continue; }
+        // mid-walk or cut short by a freeze: the point along the path at the planned pace
+        let want = (s.pathLength || 0) * (Math.min(t, s.end) - s.start) / Math.max(1e-6, (s.plannedEnd ?? s.end) - s.start); pos = s.path[0];
+        for (let i = 1; i < s.path.length; i++) {
+          const a = s.path[i - 1]; const b = s.path[i]; const L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+          if (want <= L) { const u = L > 0 ? want / L : 0; pos = [a[0] + (b[0] - a[0]) * u, 0, a[2] + (b[2] - a[2]) * u]; break; }
+          want -= L; pos = b;
+        }
+      }
+      return pos;
+    };
     for (const e of [...events].sort((a, b) => a.time - b.time)) {
       if (!e.prop) continue;
       if (e.prop.op === 'attach') {
         const cur = owner.get(e.prop.propId);
         if (cur && cur !== e.prop.actorId) { warnings.push(`${e.id}: ${e.prop.propId} is already held by ${cur}`); e.rejected = true; continue; }
-        owner.set(e.prop.propId, e.prop.actorId);
-      } else if (e.prop.op === 'place') owner.delete(e.prop.propId);
+        const at = whereAt(e.prop.actorId, e.time); const rest = propAt.get(e.prop.propId);
+        const d = at && rest ? Math.hypot(rest[0] - at[0], rest[2] - at[2]) : 0;
+        if (d > REACH_M) { warnings.push(`${e.id}: ${e.prop.propId} is out of reach for ${e.prop.actorId} (${d.toFixed(2)} m; walk closer first)`); e.rejected = true; continue; }
+        const hk = `${e.prop.actorId}:${e.prop.hand || 'r'}`;
+        if (hands.has(hk) && hands.get(hk) !== e.prop.propId) { warnings.push(`${e.id}: ${e.prop.actorId}'s ${e.prop.hand === 'l' ? 'left' : 'right'} hand already holds ${hands.get(hk)}`); e.rejected = true; continue; }
+        owner.set(e.prop.propId, e.prop.actorId); hands.set(hk, e.prop.propId);
+      } else if (e.prop.op === 'place') {
+        if (owner.get(e.prop.propId) !== e.actorId) { warnings.push(`${e.id}: ${e.actorId} does not hold ${e.prop.propId}; nothing is put down`); e.rejected = true; continue; }
+        propAt.set(e.prop.propId, e.prop.position);
+        for (const [k, v] of hands) if (v === e.prop.propId) hands.delete(k);
+        owner.delete(e.prop.propId);
+      }
     }
   }
 
   function gestureTarget(spec, c, warn, id) {
     if (Array.isArray(spec.target) && spec.target.length === 3) return spec.target.map(Number);
+    if (spec.targetId) {
+      const p = pointTargetOf(scene, spec.targetId);
+      if (p) return p;
+      warn.push(`${id}: unknown target ${spec.targetId}`); return null;
+    }
+    if (spec.gesture === 'business') {
+      const p = spec.propId && propRest.get(spec.propId);
+      if (spec.propId && !p) { warn.push(`${id}: unknown prop ${spec.propId}`); return null; }
+      if (spec.business === 'cableWork') return p ? [p[0], 0.15, p[2]] : [11.6, 0.15, -1.6];
+      return p ? [...p] : [round3(c.position[0] + Math.sin(c.facing) * 0.4), TABLE.topY, round3(c.position[2] + Math.cos(c.facing) * 0.4)];
+    }
     if (spec.propId) {
       const p = propRest.get(spec.propId);
       if (!p) { warn.push(`${id}: unknown prop ${spec.propId}`); return null; }
@@ -647,7 +707,11 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       if (!onTable) warn.push(`${id}: ${spec.actorId || 'actor'} is not standing at the table; the slam cannot reach the tabletop`);
       return [round3(x), TABLE.topY, round3(z)];
     }
-    if (spec.gesture === 'putDown') return [round3(c.position[0] + Math.sin(c.facing) * 0.5), TABLE.topY, round3(c.position[2] + Math.cos(c.facing) * 0.5)];
+    if (spec.gesture === 'putDown') {
+      const p = [round3(c.position[0] + Math.sin(c.facing) * 0.5), TABLE.topY, round3(c.position[2] + Math.cos(c.facing) * 0.5)];
+      if (spec.surface === 'floor' || !surfaceAt(p)) p[1] = 0; // in front of the actor: on the table when there is one, else the floor
+      return p;
+    }
     warn.push(`${id}: gesture ${spec.gesture} needs a target`);
     return null;
   }
@@ -774,7 +838,8 @@ export function gestureState(seg, t) {
   const u = d > 0 ? Math.min(1, Math.max(0, (t - seg.start) / d)) : 1;
   const ph = seg.phases.find((p) => u >= p.start && u < p.end) || seg.phases[seg.phases.length - 1];
   const pu = ph.end > ph.start ? Math.min(1, Math.max(0, (u - ph.start) / (ph.end - ph.start))) : 1;
-  return { segmentId: seg.id, gesture: seg.gesture, hand: seg.hand, target: seg.target, propId: seg.propId, phase: ph.id, phaseU: pu, u };
+  return { segmentId: seg.id, gesture: seg.gesture, hand: seg.hand, target: seg.target, propId: seg.propId, phase: ph.id, phaseU: pu, u,
+    business: seg.business || null, elapsed: t - seg.start, remaining: seg.end - t };
 }
 
 function lookAtState(looks, t) {

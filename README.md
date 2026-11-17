@@ -142,6 +142,13 @@ proposal as AI and voice directions. Scene Health lists spatial, timing and capa
 problems with suggested fixes, and **Run from line** / **Next event** support rehearsal.
 Details and limits: [docs/blocking.md](docs/blocking.md).
 
+## Smart Props (v7)
+
+Select a prop in Scene → Props to see what it can do, who holds it at the playhead and its actions.
+You can then pick it up, put it down, point at the screen or start a business action such as checking a
+phone, shuffling papers, typing or cable work. Every option goes through the Director proposal.
+Ownership changes at the `secured` marker. Failed grabs are reported, not faked. Details: [docs/smart-props.md](docs/smart-props.md).
+
 ## Camera Studio
 
 Two workspace tabs, **Stage** and **Camera Studio**, share one scene, one

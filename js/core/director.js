@@ -4,6 +4,7 @@
 import { REACTION_TYPES, locationsOf } from './schedule.js';
 import { STYLES } from './blocking.js';
 import { EMOTION_IDS } from './catalog.js';
+import { capabilitiesOf } from './props.js';
 import { CHAIRS } from './set90.js';
 
 export const DIRECTION_SCHEMA = `{
@@ -39,7 +40,9 @@ export const DIRECTION_SCHEMA = `{
                            | { "type": "faceTo", "target": "<actor id | location id>" }
                            | { "type": "lookAt", "target": "<actor id | location id>", "durationMs": 1500, "parallel": true }
                            | { "type": "wait", "durationMs": 1000 } | { "type": "wait", "until": { "lineId": "<line id>", "edge": "end" } }
-                           | { "type": "takeProp", "target": "<prop id>" }
+                           | { "type": "pickUp", "target": "<prop id>", "reachMs": 900 } | { "type": "putDown", "target": "<prop id>", "surface": "floor" }
+                           | { "type": "pointAt", "target": "<screen prop id | actor id>", "durationMs": 2500 }
+                           | { "type": "business", "business": "checkPhone|shufflePapers|typeLaptop|cableWork", "target": "<prop id>", "until": { "lineId": "<line id>", "edge": "start" } }
                            | { "type": "speak", "lineId": "<this actor's line id>", "offsetMs": 300 } ] } ],
   "constraints": [ { "type": "keepClear", "actorId": "<actor id>", "ofActorId": "<actor id>", "margin": 0.9 } ],
   "baseRevision": 0,
@@ -70,6 +73,7 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     '- Address actors (targetActorId), a group (targetGroup) or everyone (targetGroup "all"). Use semantic events (e.g. trigger {actorId:"lackner", actionId:"lackner_table_slam", event:"impact"}) or dialogue lines ({lineId, edge}) — never absolute times.',
     '- Making one actor react later or earlier to an existing rule ("Rothier should react half a second later") is a patch {ruleId, actorId, set:{delayMs}} in a note; delayMs is the new total delay after the trigger (current delay + change), so the reaction still follows its trigger when that moves.',
     '- Retiming an existing performance (e.g. "hesitate before reaching") is a patch on its phases; lengthening a phase before the contact moves the contact, phases after it do not.',
+    '- Props: pickUp/putDown/pointAt/business steps only for props whose capabilities allow it (see props[].capabilities). Ownership changes at the "secured" marker of a pick-up and the "released" marker of a put-down. A looping business needs an "until" cue. "Reach more slowly" means a longer reachMs (pre-contact phase). If an actor would need to walk, pickUp adds the approach itself; never invent prop ids.',
     '- Blocking (where actors go, turn, look, wait, sit or stand) is a "blocking" plan per actor: ordered steps, each starting when the previous one completes. The plan "anchor" says when the first step starts. "wait" with "until" holds until a dialogue line or event; "speak" makes one of the actor\'s lines begin when the previous step completes. "lookAt" with "parallel": true runs on the head while the previous body step continues (e.g. look at someone while walking).',
     '- Only use location ids, chair ids, actor ids and prop ids from the scene context. If the direction names no resolvable destination ("move over there"), do NOT guess: return no blocking and ask in "notes" which location is meant, listing a few candidates.',
     `- Movement styles are speeds only: ${Object.keys(STYLES).join(', ')}. Any other style is unavailable — say so in "notes" and offer the closest available one.`,
@@ -88,7 +92,7 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     actors, actions, rules,
     ...(scene.dialogue?.length ? { dialogue: scene.dialogue.map((l) => ({ id: l.id, speaker: l.speaker, text: String(l.text).slice(0, 90) })) } : {}),
     ...(scene.groups ? { groups: scene.groups } : {}),
-    ...(scene.props?.length ? { props: scene.props.map((p) => ({ id: p.id, kind: p.kind, owner: p.owner || null })) } : {}),
+    ...(scene.props?.length ? { props: scene.props.map((p) => ({ id: p.id, kind: p.kind, owner: p.owner || null, capabilities: capabilitiesOf(p) })) } : {}),
     ...(scene.notes?.length ? { notes: scene.notes.map((n) => ({ id: n.id, text: n.text, enabled: n.enabled !== false })) } : {}),
     ...(scene.meta?.set ? { locations: Object.keys(locationsOf(scene)), chairs: CHAIRS.map((c) => c.id) } : {}),
     semanticEvents: events.filter((e) => e.kind === 'marker' && e.segmentId && !e.segmentId.startsWith('rx:')).map((e) => ({ actorId: e.actorId, actionId: e.segmentId, event: e.event })).slice(0, 80),
