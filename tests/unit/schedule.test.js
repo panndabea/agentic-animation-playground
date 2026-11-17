@@ -165,3 +165,17 @@ test('walks resolved out of time order still chain from where the actor really i
   assert.ok(early.end < late.start);
   assert.ok(!s.warnings.some((w) => /did not settle/.test(w)), s.warnings.join('; '));
 });
+
+test('a walk after an interrupted walk starts where the actor stopped, not at the unreached goal', () => {
+  const sc = scene();
+  sc.actors = [{ id: 'a', position: [0, 0, 3] }, { id: 'c', position: [-4, 0, -2] }];
+  sc.actions.push({ id: 'go', actorId: 'c', type: 'walk', to: [4, 0, -2], start: 0 },
+    { id: 'next', actorId: 'c', type: 'walk', to: [0, 0, -4], start: 10 });
+  sc.rules = [{ id: 'f', trigger: { actorId: 'a', actionId: 'slam', event: 'impact' }, targetActorId: 'c', reaction: { type: 'freeze', durationMs: 1000 } }];
+  const s = compileSchedule(sc, clipDuration);
+  const go = s.segById.get('go'); const next = s.segById.get('next');
+  assert.equal(go.interruptedAt, 1.5);
+  const stop = go.path.at(-1);
+  assert.ok(Math.hypot(next.path[0][0] - stop[0], next.path[0][2] - stop[2]) > 1, 'next must not start at the unreached goal');
+  assert.ok(next.path[0][0] < 0, JSON.stringify(next.path[0]));
+});

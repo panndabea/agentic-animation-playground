@@ -463,8 +463,11 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
         .sort((x, y) => x.start - y.start || rank.get(x) - rank.get(y));
       for (const s of before) {
         if (s.placeAt) { position = [...s.placeAt]; facing = s.placeFacing ?? facing; continue; }
-        if (w.start >= s.end - 1e-9) { position = [...s.path[s.path.length - 1]]; facing = s.endFacing; }
-        else position = pointAlong(s.path, (w.start - s.start) * s.walkSpeed).position;
+        if (w.start >= s.end - 1e-9 && s.interruptedAt === undefined) { position = [...s.path[s.path.length - 1]]; facing = s.endFacing; continue; }
+        // still walking, or stopped early by an interruption: where it got to along its path
+        const at = pointAlong(s.path, (Math.min(w.start, s.end) - s.start) * s.walkSpeed);
+        position = at.position;
+        facing = at.heading ?? facing;
       }
       const p0 = w.path[0];
       if (Math.hypot(p0[0] - position[0], p0[2] - position[2]) > 1e-3) out.push({ id: w.id, position, facing });
