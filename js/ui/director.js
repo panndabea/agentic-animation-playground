@@ -2,6 +2,8 @@
 // pasted JSON → validation → preview → explicit apply / edit / discard.
 import { keyStore, settingsStore, listModels, chat, parseModelJson, NebiusError } from '../core/nebius.js';
 import { buildMessages } from '../core/director.js';
+import { diffScenes } from '../core/takes.js';
+const diffEntities = (a, b) => diffScenes(a, b).map((o) => (o.coll ? `${o.coll}:${o.id}` : o.key || o.field));
 import { validateDirection, sceneRevision } from '../core/validate.js';
 import { buildActorQuestion } from '../core/actorqa.js';
 import { h, options } from './dom.js';
@@ -137,7 +139,7 @@ export function initDirector(app) {
     setStatus(`Asking ${model}…`);
     try {
       const baseRevision = sceneRevision(app.scene);
-      let messages = buildMessages(app.scene, app.lib.clips.filter((c) => c.name !== 'A_TPose'), app.clipMarkers, withSelection(instruction), { events: app.schedule.events });
+      let messages = buildMessages(app.scene, app.lib.clips.filter((c) => c.name !== 'A_TPose'), app.clipMarkers, withSelection(instruction), { events: app.schedule.events, take: app.take() && { id: app.take().id, label: app.take().label, name: app.take().name } });
       if (retryErrors && lastMessages) {
         messages = [...lastMessages, { role: 'assistant', content: proposal.raw },
           { role: 'user', content: `Your JSON failed validation:\n- ${retryErrors.join('\n- ')}\nReturn a corrected JSON object only.` }];
@@ -162,11 +164,22 @@ export function initDirector(app) {
   function preview(obj0, raw, source, extra = {}) {
     const obj = obj0 && typeof obj0 === 'object' && !Array.isArray(obj0) && obj0.baseRevision === undefined ? { ...obj0, baseRevision: sceneRevision(app.scene) } : obj0;
     const res = validateDirection(obj, { model: extra.model, scene: app.scene, clipDuration: app.clipDuration, clipMarkers: app.clipMarkers, source, viewCamera: app.studio?.viewCamera(), heads: app.studio?.heads() });
-    proposal = { res, raw, source, obj, ...extra };
+    proposal = { res, raw, source, obj, takeId: app.take()?.id || null, ...extra };
     renderPreview();
   }
 
   app.proposeDirection = (obj, source = 'json') => { open(true); preview(obj, JSON.stringify(obj, null, 2), source); $('ai-proposal')?.scrollIntoView({ block: 'nearest' }); };
+
+  function scopeView(obj) {
+    const t = app.take();
+    const cur = proposal.scope || (obj?.newTake ? 'new' : obj?.scope === 'base' ? 'base' : 'take');
+    const set = (v) => { proposal.scope = v; renderPreview(); };
+    const opt = (v, label) => h('label', { class: 'scope-opt' }, h('input', { type: 'radio', name: 'ai-scope', value: v, checked: cur === v, onchange: () => set(v) }), ` ${label}`);
+    return h('div', { class: 'take-scope', id: 'ai-scope' },
+      h('strong', {}, 'Applies to: '),
+      h('span', { id: 'ai-scope-label' }, cur === 'base' ? 'Base scene — every take that does not override these values' : cur === 'new' ? `New take “${obj?.newTake?.name || 'Variation'}” from Take ${t.label}` : `Take ${t.label} — ${t.name} only`),
+      h('div', { class: 'scope-opts' }, opt('take', `Take ${t.label}`), opt('new', 'New take'), opt('base', 'Base scene (all takes)')));
+  }
 
   function renderPreview() { const p = $('ai-preview'); if (p) p.replaceChildren(previewView()); }
 
@@ -199,9 +212,17 @@ export function initDirector(app) {
       res.warnings.length ? [h('strong', {}, 'Warnings'), h('ul', { class: 'warns' }, res.warnings.map((w) => h('li', {}, w)))] : null,
       res.errors.length ? [h('strong', {}, 'Errors (nothing will be applied)'), h('ul', { class: 'errs' }, res.errors.map((e) => h('li', {}, e)))] : null,
       h('details', {}, h('summary', {}, 'Raw response'), h('pre', { class: 'mono', style: { whiteSpace: 'pre-wrap', maxHeight: '200px', overflow: 'auto' } }, raw)),
+      app.take() ? scopeView(obj) : null,
       h('div', { class: 'btn-row' },
         h('button', { id: 'ai-apply', type: 'button', class: 'accent', disabled: !res.ok, onclick: () => {
-          app.commit(res.nextScene);
+          const scope = proposal.scope || (obj?.newTake ? 'new' : obj?.scope === 'base' ? 'base' : 'take');
+          if (app.take() && proposal.takeId && proposal.takeId !== app.take().id) { app.toast('The active take changed since this proposal was made — re-validate it first.', true); return; }
+          const takeNow = app.take();
+          if (scope === 'new') app.createTake({ name: obj?.newTake?.name || proposal.instruction?.slice(0, 40) || '' });
+          const target = app.take();
+          app.commit(res.nextScene, { scope: scope === 'base' ? 'base' : 'take', label: (proposal.instruction || obj?.summary || 'Director proposal').slice(0, 200),
+            provenance: { direction: proposal.instruction || null, source, takeId: target?.id || null, fromTakeId: takeNow?.id || null, scope: scope === 'base' ? 'base' : 'take', at: new Date().toISOString(),
+              entities: [...new Set(diffEntities(app.scene, res.nextScene))].slice(0, 40) } });
           proposal = null; renderPreview();
           app.seek(0); app.play();
           app.toast('Direction applied — replaying from 0 s. Undo reverts it.');
@@ -218,5 +239,5 @@ export function initDirector(app) {
     try { await navigator.clipboard.writeText(text); app.toast('Prompt copied to clipboard'); } catch { const ta = $('ai-json'); ta.value = text; app.toast('Clipboard blocked — prompt placed in the JSON box', true); }
   }
 
-  app.on('scene', () => { if (proposal) preview(proposal.obj, proposal.raw, proposal.source, { instruction: proposal.instruction, model: proposal.model }); });
+  app.on('scene', () => { if (proposal) preview(proposal.obj, proposal.raw, proposal.source, { instruction: proposal.instruction, model: proposal.model, scope: proposal.scope }); });
 }

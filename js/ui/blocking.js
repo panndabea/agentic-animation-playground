@@ -23,6 +23,11 @@ export function initBlocking(app) {
   stage.scene.add(group);
   (app.editorExtras ||= []).push(group);
 
+  // Scene Health of the active take: its own findings plus overrides that no longer match the base scene.
+  const healthNow = () => [
+    ...(app.stale || []).map((x, i) => ({ id: `stale${i + 1}`, severity: 'warning', title: `Outdated override in Take ${app.take()?.label || ''}`.trim(), text: `${x.target}: ${x.reason}. Not applied — resolve it in the Takes drawer.`, resolutions: [], actorId: null, actionId: null })),
+    ...sceneHealth(app.scene, app.schedule),
+  ];
   const st = { on: false, tool: null, draft: [], style: 'normal', start: 'line', lineId: null, allPaths: false, health: [] };
   const mat = (c, o = 1) => new THREE.LineBasicMaterial({ color: c, transparent: o < 1, opacity: o, depthTest: false });
   const dash = (c) => new THREE.LineDashedMaterial({ color: c, dashSize: 0.18, gapSize: 0.12, depthTest: false });
@@ -242,12 +247,12 @@ export function initBlocking(app) {
     st.on = on; st.tool = null;
     btn.setAttribute('aria-pressed', String(on));
     document.body.classList.toggle('blocking-mode', on);
-    if (on) st.health = sceneHealth(app.scene, app.schedule);
+    if (on) st.health = healthNow();
     render(); rebuild();
   }
   btn.onclick = () => setOn(!st.on);
-  app.on('scene', () => { if (st.on) { st.health = sceneHealth(app.scene, app.schedule); render(); rebuild(); } });
+  app.on('scene', () => { if (st.on) { st.health = healthNow(); render(); rebuild(); } });
   app.on('select', () => { if (st.on) { st.draft = []; render(); rebuild(); } });
   app.on('frame', frame);
-  return { pointerDown, setOn, get state() { return st; }, health: () => sceneHealth(app.scene, app.schedule) };
+  return { pointerDown, setOn, get state() { return st; }, health: () => healthNow() };
 }

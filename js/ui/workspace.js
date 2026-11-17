@@ -13,7 +13,7 @@ const $ = (id) => document.getElementById(id);
 
 export function initWorkspace(app) {
   const landing = $('landing');
-  const drawers = { script: $('script-drawer'), breakdown: $('breakdown-drawer') };
+  const drawers = { script: $('script-drawer'), breakdown: $('breakdown-drawer'), takes: $('takes-drawer') };
   let open = null;
 
   // ---- projects -----------------------------------------------------------
@@ -73,11 +73,13 @@ export function initWorkspace(app) {
     for (const [k, el] of Object.entries(drawers)) { el.hidden = k !== open; $(`tab-${k}`).setAttribute('aria-pressed', String(k === open)); }
     if (open === 'script') renderScript();
     if (open === 'breakdown') app.breakdown.render();
+    if (open === 'takes') app.takesUi?.render();
     if (open) app.studio.setMode('stage');
   }
   app.showDrawer = (name) => { if (open !== name) show(name); };
   $('tab-script').onclick = () => show('script');
   $('tab-breakdown').onclick = () => show('breakdown');
+  $('tab-takes').onclick = () => show('takes');
   $('tab-stage').addEventListener('click', () => { if (open) show(open); });
   $('tab-studio').addEventListener('click', () => { if (open) show(open); });
   for (const el of Object.values(drawers)) el.addEventListener('keydown', (e) => { if (e.key === 'Escape') show(open); });

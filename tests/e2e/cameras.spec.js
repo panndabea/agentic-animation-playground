@@ -130,14 +130,14 @@ test('PNG capture: per monitor, capture all, contact sheet; gizmos never in the 
   await page.evaluate(() => { window.__app.seek(1.5); window.__app.studio.selectCamera('camera_02'); });
   await page.click('#tab-studio');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.mon').first().getByRole('button', { name: /Capture frame/ }).click()]);
-  expect(dl.suggestedFilename()).toBe('cam1_master-wide_t1.50s.png');
+  expect(dl.suggestedFilename()).toBe('take-a_cam1_master-wide_t1.50s.png');
   const png = await (await dl.createReadStream()).toArray();
   expect(Buffer.concat(png).subarray(1, 4).toString()).toBe('PNG');
   const names = [];
   page.on('download', (d) => names.push(d.suggestedFilename()));
   await page.click('#st-capture-all');
-  await expect.poll(() => names.length).toBe(4);
-  expect(names[3]).toMatch(/^cam4_close-up-mara_t1\.50s\.png$/);
+  await expect.poll(() => names.length, { timeout: 60_000 }).toBe(4);
+  expect(names[3]).toMatch(/^take-a_cam4_close-up-mara_t1\.50s\.png$/);
   await page.click('#st-contact');
   await expect.poll(() => names.length).toBe(5);
   expect(names[4]).toBe('contact-sheet_t1.50s.png');

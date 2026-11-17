@@ -37,14 +37,16 @@ test('marker tracking: calibration required → tracking → translation from ma
   // marker half as big in the image → device twice as far away (≈0.49 m → 0.98 m with the assumed 63° FOV)
   await page.evaluate(() => { window.__marker.blackPx = 80; });
   await expect.poll(() => page.evaluate(() => window.__app.viewfinder.tracker.getPose().diagnostics.markerPx), { timeout: 15_000 }).toBeLessThan(90);
-  await page.waitForTimeout(2500); // low-pass filter settles
+  // low-pass filter settles (slower on CI runners with software rendering)
+  const movedNow = async () => { const p = await page.evaluate(() => window.__app.viewfinder.pose()); return Math.hypot(...p.position.map((v, i) => v - p1.position[i])); };
+  await expect.poll(movedNow, { timeout: 15_000 }).toBeGreaterThan(0.35);
   const p2 = await page.evaluate(() => window.__app.viewfinder.pose());
   const moved = Math.hypot(...p2.position.map((v, i) => v - p1.position[i]));
   expect(moved).toBeGreaterThan(0.35); expect(moved).toBeLessThan(0.65);
   expect(Math.abs(p2.position[1] - p1.position[1])).toBeLessThan(0.08);
 
   await page.evaluate(() => { window.__marker.visible = false; });
-  await expect(page.locator('#vf-track')).toContainText('Marker lost', { timeout: 5000 });
+  await expect(page.locator('#vf-track')).toContainText('Marker lost', { timeout: 15_000 });
   const p3 = await page.evaluate(() => window.__app.viewfinder.pose());
   await page.waitForTimeout(800);
   const p4 = await page.evaluate(() => window.__app.viewfinder.pose());

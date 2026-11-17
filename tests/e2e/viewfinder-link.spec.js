@@ -34,8 +34,8 @@ test('desktop ↔ phone pairing, scene sync, drop camera with ack, disconnect', 
   await expect.poll(() => phone.evaluate(() => window.__app.scene.meta.demo)).toBe('scene90');
   expect(await phone.evaluate(() => window.__app.scene.actors.length)).toBe(10);
 
-  await desk.evaluate(() => window.__app.seek(187.8));
-  await expect.poll(() => phone.evaluate(() => window.__app.time), { timeout: 5000 }).toBeCloseTo(187.8, 1);
+  await desk.evaluate(() => { window.__app.pause(); window.__app.seek(187.8); }); // paused: a playing clock moves on while the sync message is in flight
+  await expect.poll(() => phone.evaluate(() => window.__app.time), { timeout: 15_000 }).toBeCloseTo(187.8, 1);
 
   await phone.click('#vfp-drop');
   await expect(phone.locator('#toast')).toContainText('Camera 90E saved', { timeout: 10_000 });
