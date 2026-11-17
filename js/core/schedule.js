@@ -114,11 +114,15 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
   for (let pass = 0, max = 6; pass < max; pass++) {
     out = compileOnce(sceneIn, clipDuration, clipMarkers, hints);
     // each pass settles at least one more freeze in a release chain
-    max = Math.min(64, Math.max(max, out.segments.filter((s) => s.type === 'freeze').length + 2));
+    max = Math.min(64, Math.max(max, out.segments.filter((s) => s.type === 'freeze' || s.type === 'walk').length + 2));
     const moved = out.segments.filter((s) => s.type === 'freeze' && (s.releasedBy || s.open || s.interruptedAt !== undefined) && !hints.has(s.id) || hints.has(s.id) && Math.abs(hints.get(s.id).end - s.end) > 1e-6);
-    if (!moved.length) break;
-    if (pass === max - 1) out.warnings.push('Freeze timing did not settle; some release cues may be late');
+    const { walkFrom } = out;
+    delete out.walkFrom;
+    if (!moved.length && !walkFrom.length) break;
+    if (pass === max - 1) out.warnings.push('Freeze and walk timing did not settle; some cues or walk starts may be off');
     for (const s of moved) hints.set(s.id, { end: s.end, releasedBy: s.releasedBy || null, open: !!s.open, cut: s.interruptedAt });
+    // walks resolved out of time order started from the wrong spot; replan them from where the actor really is
+    for (const w of walkFrom) hints.set(`walk:${w.id}`, { position: w.position, facing: w.facing });
   }
   return out;
 }
@@ -198,17 +202,20 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       const dest = destination(spec.to, warnings, base.id);
       if (!dest) return null;
       const avoid = spec.avoidActorId ? avoidCells(spec.avoidActorId) : null;
-      const plan = planPath(c.position, dest.position, { avoid });
+      const from = hints.get(`walk:${base.id}`);
+      const startPos = from ? from.position : c.position;
+      const startFacing = from ? from.facing : c.facing;
+      const plan = planPath(startPos, dest.position, { avoid });
       for (const w of plan.warnings) warnings.push(`${base.id}: ${w}`);
       const speed = Math.min(2.5, Math.max(0.4, Number(spec.speedMps) || WALK_SPEED));
       const duration = Math.max(0.3, plan.length / speed);
       const last = plan.points[plan.points.length - 1];
-      const prev = plan.points[plan.points.length - 2] || c.position;
+      const prev = plan.points[plan.points.length - 2] || startPos;
       const facing = dest.facing ?? Math.atan2(last[0] - prev[0], last[2] - prev[2]);
       const clip = spec.clip || 'Walk_Loop';
       const cd = clipDuration(clip) || 1;
       return { ...base, type, clip, clipDuration: cd, speed: speed / WALK_SPEED, duration, path: plan.points, pathLength: plan.length,
-        walkSpeed: speed, to: dest, startFacing: c.facing, endFacing: facing, markers: [], posture: c.posture === 'sitting' ? 'standing' : null,
+        walkSpeed: speed, to: dest, startFacing, endFacing: facing, markers: [], posture: c.posture === 'sitting' ? 'standing' : null,
         after: () => { c.position = [...last]; c.facing = facing; c.posture = 'standing'; } };
     }
     if (type === 'gesture') {
@@ -431,6 +438,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
 
   applyConstraints();
   applyFreezes();
+  const walkFrom = misplacedWalks();
 
   segments.sort((a, b) => a.start - b.start || order(a) - order(b));
   events.sort((a, b) => a.time - b.time); // stable: causes stay before their effects
@@ -439,7 +447,30 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
   checkProps();
   const duration = Math.max(finiteEnd, ...segments.map((s) => s.end));
   const emotions = Object.fromEntries(scene.actors.map((a) => [a.id, a.emotion]));
-  return { segments, events, duration, warnings, segById, lines, lineById, emotions, beats: beatsOf(lines, events) };
+  return { segments, events, duration, warnings, segById, lines, lineById, emotions, beats: beatsOf(lines, events), walkFrom };
+
+  // Where each walk must start when the actor's moves are replayed in time order (not resolution order).
+  function misplacedWalks() {
+    const out = [];
+    const rank = new Map(segments.map((x, i) => [x, i]));
+    for (const w of segments) {
+      if (w.type !== 'walk' || w.constraintId) continue;
+      const a = actors.get(w.actorId);
+      let position = [...(a.position || [0, 0, 0])];
+      let facing = a.rotation?.[1] || 0;
+      const before = segments.filter((x) => x !== w && x.actorId === w.actorId && (x.type === 'walk' || x.placeAt)
+        && (x.start < w.start - 1e-9 || Math.abs(x.start - w.start) <= 1e-9 && rank.get(x) < rank.get(w)))
+        .sort((x, y) => x.start - y.start || rank.get(x) - rank.get(y));
+      for (const s of before) {
+        if (s.placeAt) { position = [...s.placeAt]; facing = s.placeFacing ?? facing; continue; }
+        if (w.start >= s.end - 1e-9) { position = [...s.path[s.path.length - 1]]; facing = s.endFacing; }
+        else position = pointAlong(s.path, (w.start - s.start) * s.walkSpeed).position;
+      }
+      const p0 = w.path[0];
+      if (Math.hypot(p0[0] - position[0], p0[2] - position[2]) > 1e-3) out.push({ id: w.id, position, facing });
+    }
+    return out;
+  }
 
   // ---------------------------------------------------------------- constraints
   function applyConstraints() {

@@ -151,3 +151,17 @@ test('a keep-clear step-aside cuts a freeze that starts with the walk', () => {
   assert.ok(Math.abs(s.segById.get('rx:after').start - s.segById.get('rx:f').end) < 1e-9);
   assert.ok(s.duration < 20);
 });
+
+test('walks resolved out of time order still chain from where the actor really is', () => {
+  const sc = { actors: [{ id: 'b', position: [-3, 0, 0] }], rules: [], actions: [
+    { id: 'late', actorId: 'b', type: 'walk', to: [3, 0, 0], start: 10 },
+    { id: 'early', actorId: 'b', type: 'walk', to: [0, 0, -3], start: 1 },
+  ] };
+  const s = compileSchedule(sc, clipDuration);
+  const early = s.segById.get('early'); const late = s.segById.get('late');
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.05;
+  assert.ok(near(early.path[0], [-3, 0, 0]), JSON.stringify(early.path[0]));
+  assert.ok(near(late.path[0], early.path.at(-1)), JSON.stringify(late.path[0]));
+  assert.ok(early.end < late.start);
+  assert.ok(!s.warnings.some((w) => /did not settle/.test(w)), s.warnings.join('; '));
+});
