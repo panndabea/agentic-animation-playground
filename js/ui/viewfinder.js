@@ -82,6 +82,7 @@ export function initViewfinder(app, { stage, studio }) {
     const l = LOCATIONS[key]; if (!l) return;
     cam.position.set(l.position[0], l.position[1] + 1.6, l.position[2]);
     yaw = l.facing + Math.PI; pitch = 0; yawOffset = null;
+    cam.rotation.set(pitch, yaw, 0, 'YXZ');
     if (mode === 'marker' && cal) setOrigin();
     status(`Camera at “${l.label}”.`);
   }
@@ -123,6 +124,7 @@ export function initViewfinder(app, { stage, studio }) {
   };
 
   function save() {
+    if (app.phoneMode) return app.dropCamera(); // the desktop owns the scene: save there, confirmed by its ack
     const list = app.scene.cameras || [];
     if (list.length >= MAX_CAMERAS) return app.toast(`At most ${MAX_CAMERAS} saved cameras — remove one in Camera Studio.`, true);
     const n = Math.max(0, ...list.map((c) => Number(/^VF(\d+)$/.exec(c.setupId || '')?.[1] || 0))) + 1; // never reuses an id
@@ -141,7 +143,7 @@ export function initViewfinder(app, { stage, studio }) {
   async function copyJson() {
     const p = pose();
     const json = JSON.stringify({ summary: 'Viewfinder camera setup', cameras: [{ op: 'add', name: `Viewfinder ${focal} mm`, position: p.position,
-      rotationDeg: p.rotation.map((r) => Math.round(r / DEG * 10) / 10), focalLengthMm: focal }] }, null, 1);
+      rotationDeg: p.rotation.map((r) => Math.round(r / DEG * 10) / 10), focalLengthMm: focal, sensorWidthMm: sensor().width, sensorHeightMm: sensor().height }] }, null, 1);
     try { await navigator.clipboard.writeText(json); app.toast('Setup JSON copied — paste it into AI Director → Manual JSON on the other device.'); }
     catch { window.prompt('Copy this setup JSON:', json); }
   }
@@ -176,7 +178,7 @@ export function initViewfinder(app, { stage, studio }) {
   });
   const end = () => { drag = null; };
   view.addEventListener('pointerup', end); view.addEventListener('pointercancel', end);
-  root.addEventListener('touchmove', (ev) => ev.preventDefault(), { passive: false }); // no page scroll while operating
+  root.addEventListener('touchmove', (ev) => { if (!ev.target.closest('#vf-panel')) ev.preventDefault(); }, { passive: false }); // no page scroll while operating
 
   // ---- UI -------------------------------------------------------------------
   const PAD = [['fwd', '▲', 'Forward'], ['left', '◀', 'Left'], ['back', '▼', 'Back'], ['right', '▶', 'Right'], ['up', '⤒', 'Up'], ['down', '⤓', 'Down']];
@@ -325,7 +327,7 @@ export function initViewfinder(app, { stage, studio }) {
   $('vf-save').onclick = save;
   $('vf-copy').onclick = copyJson;
   $('vf-still').onclick = still;
-  $('vf-play').onclick = () => app.togglePlay();
+  $('vf-play').onclick = () => { if (!app.phoneControl?.(app.playing ? 'pause' : 'play')) app.togglePlay(); };
   if (new URLSearchParams(location.search).has('viewfinder')) setOpen(true);
   return { render, setOpen, get open() { return open; }, camera: cam, pose, trackingMode, sensor, setMode, setOrigin, goTo, get calibration() { return cal; }, get markerState() { return markerState; }, get tracker() { return marker; } };
 }

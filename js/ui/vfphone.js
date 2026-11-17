@@ -24,7 +24,7 @@ export function initPhoneLink(app) {
       let data; try { data = JSON.parse(m.sceneJson); } catch { return; }
       const r = validateScene(data, app.clipDuration);
       if (!r.ok) { detail = `Scene from desktop rejected: ${r.errors[0]}`; return render(); }
-      revision = m.revision; app.loadScene(r.scene, `Scene ${m.revision} received from the desktop.`); app.viewfinder.setOpen(true); render();
+      revision = m.revision; app.loadScene(r.scene, `Scene ${m.revision} received from the desktop.`); if (!app.viewfinder.open) app.viewfinder.setOpen(true); render();
     }
     if (m.type === 'time') { remote = m; follow(); }
     if (m.type === 'ack' && pending?.dropId === m.dropId) {
@@ -53,6 +53,7 @@ export function initPhoneLink(app) {
     render();
   }
   app.dropCamera = drop;
+  app.phoneControl = (action) => (link.state === 'connected' ? link.send('control', { action }) : false);
 
   async function render() {
     const st = link.state;

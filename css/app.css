@@ -372,6 +372,7 @@ body.phone-mode .vf-link { display: none; }
 .vf-right .vf-pad { position: static; }
 .vf-panel { position: absolute; top: 40px; right: max(8px, env(safe-area-inset-right)); width: min(340px, 80vw); max-height: calc(100% - 60px); overflow: auto; background: rgba(11,14,18,0.94); border: 1px solid #ffffff22; border-radius: 8px; padding: 8px 10px; font-size: 12px; display: grid; gap: 8px; z-index: 2; }
 .vf-panel[hidden] { display: none; }
+.vf-panel { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 .vf-panel fieldset { border: 1px solid #ffffff1a; border-radius: 6px; padding: 6px 8px; display: grid; gap: 6px; }
 .vf-panel pre { margin: 0; font: 11px var(--mono); white-space: pre-wrap; }
 .vf-rotate { display: none; position: absolute; left: 50%; top: 46px; transform: translateX(-50%); background: #000a; padding: 4px 10px; border-radius: 6px; font-size: 12px; }
