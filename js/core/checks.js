@@ -126,7 +126,7 @@ export const CHECKS = [
           const markers = [...new Set(schedule.events.filter((e) => e.segmentId === tr.actionId && !['start', 'complete'].includes(e.event)).map((e) => e.event))];
           out.push({ severity: 'error', title: 'Broken reaction rule', text: `Rule ${r.id} waits for marker “${tr.event}” on ${tr.actionId}, which has no such marker.`, key: r.id, actionId: tr.actionId, entities: { rules: [r.id] },
             evidence: [`markers of ${tr.actionId}: ${markers.join(', ') || 'none'}`],
-            resolutions: markers.slice(0, 3).map((m) => ({ label: `Listen to “${m}” instead`, direction: { rules: [{ ...r, trigger: { ...tr, event: m } }] } })) });
+            resolutions: markers.slice(0, 3).map((m) => ({ label: `Listen to “${m}” instead`, direction: { removeRules: [r.id], rules: [{ ...r, trigger: { ...tr, event: m } }] } })) });
         }
       }
       for (const a of scene.actions || []) for (const p of a.phases || []) if (p.duration !== undefined && !(Number.isFinite(p.duration) && p.duration > 0)) out.push({ severity: 'error', title: 'Invalid phase duration', text: `${a.id}: phase “${p.id}” has duration ${p.duration}.`, actionId: a.id, actorId: a.actorId, key: `${a.id}:${p.id}` });

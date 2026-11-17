@@ -42,7 +42,7 @@ test('F: a reaction rule waiting for a missing marker is reported with valid rep
   s.rules.find((r) => r.id === 'freeze_technician').trigger.event = 'impactt';
   const f = fs(run(s), 'timeline.references').find((x) => x.entities.rules.includes('freeze_technician'));
   assert.ok(f); assert.equal(f.severity, 'error');
-  assert.ok(f.resolutions.some((x) => x.direction.rules[0].trigger.event === 'impact'));
+  assert.ok(f.resolutions.some((x) => x.direction.rules[0].trigger.event === 'impact' && x.direction.removeRules[0] === 'freeze_technician'));
 });
 
 test('G: deterministic evaluation forward / direct / backward', () => {
