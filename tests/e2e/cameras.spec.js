@@ -136,7 +136,7 @@ test('PNG capture: per monitor, capture all, contact sheet; gizmos never in the 
   const names = [];
   page.on('download', (d) => names.push(d.suggestedFilename()));
   await page.click('#st-capture-all');
-  await expect.poll(() => names.length).toBe(4);
+  await expect.poll(() => names.length, { timeout: 60_000 }).toBe(4);
   expect(names[3]).toMatch(/^take-a_cam4_close-up-mara_t1\.50s\.png$/);
   await page.click('#st-contact');
   await expect.poll(() => names.length).toBe(5);

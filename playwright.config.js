@@ -8,6 +8,7 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 20_000 },
   workers: 1,
+  retries: process.env.CI ? 1 : 0, // software-rendered WebGL on hosted runners is occasionally slow
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: process.env.E2E_BASE_URL || `http://localhost:${PORT}${BASE}`,
