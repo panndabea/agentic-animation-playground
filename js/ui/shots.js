@@ -224,7 +224,7 @@ export function initShots(app) {
   }
 
   // ---- export ----------------------------------------------------------------
-  const pngBase = (s, f) => `${fileSlug(app.scene.meta?.title || 'scene')}_${fileSlug(s.number)}_${fileSlug(s.name)}_${fileSlug(f.label || f.kind)}`;
+  const pngBase = (s, f) => `${fileSlug(app.scene.meta?.title || 'scene')}_${fileSlug(s.number)}_${fileSlug(s.name)}_${fileSlug(f.label || f.kind)}_${fileSlug(f.id)}`;
   function download(blob, name) { const u = URL.createObjectURL(blob); const a = h('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
   const projSlug = () => fileSlug(app.project?.title || app.scene.meta?.title || 'project');
   function preflight() {

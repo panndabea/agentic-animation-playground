@@ -64,7 +64,7 @@ test('I: CSV has the required columns, quoting, BOM and formula-injection protec
   const csv = shotsCsv([s], ctxOf({ take_a: a }, a.scene.cameras));
   assert.ok(csv.startsWith('\ufeffScene,Shot Number,Shot Name,Shot Type,Camera ID,Focal Length,Sensor,Aspect Ratio,Take,Start Time,End Time,Duration,Subject,Director Notes,Planning Status\r\n'));
   assert.ok(csv.includes(`"'=HYPERLINK(""x"")"`)); assert.ok(csv.includes('"Wide, ""all"" of it\nsecond line"'));
-  assert.equal(csvCell(-3), '-3'); assert.equal(csvCell('-3'), "'-3");
+  assert.equal(csvCell(-3), '-3'); assert.equal(csvCell('-3'), "'-3"); assert.equal(csvCell('\uff1dSUM(1)'), "'\uff1dSUM(1)"); assert.ok(csvCell('\n=1').startsWith(`"'`));
 });
 
 test('J: the PDF writer produces a valid multi-page PDF with images and text', { skip: !has('pdfinfo') && 'poppler-utils not installed' }, () => {
