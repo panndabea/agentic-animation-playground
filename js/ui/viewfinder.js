@@ -327,5 +327,5 @@ export function initViewfinder(app, { stage, studio }) {
   $('vf-still').onclick = still;
   $('vf-play').onclick = () => app.togglePlay();
   if (new URLSearchParams(location.search).has('viewfinder')) setOpen(true);
-  return { render, setOpen, get open() { return open; }, camera: cam, pose, trackingMode, sensor, setMode, setOrigin, goTo, get calibration() { return cal; }, get markerState() { return markerState; } };
+  return { render, setOpen, get open() { return open; }, camera: cam, pose, trackingMode, sensor, setMode, setOrigin, goTo, get calibration() { return cal; }, get markerState() { return markerState; }, get tracker() { return marker; } };
 }
