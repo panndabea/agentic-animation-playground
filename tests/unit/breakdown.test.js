@@ -32,4 +32,5 @@ test('asset availability is computed locally: remote and name tags have no asset
   assert.ok(ids.includes('remote'));
   assert.ok(!ids.includes('laser_pointer'));
   assert.ok(!ids.includes('laptop'));
+  assert.ok(!ids.includes('chairs'), 'plural names match singular asset keywords');
 });

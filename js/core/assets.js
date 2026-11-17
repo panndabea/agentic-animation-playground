@@ -34,7 +34,7 @@ export function matchAsset(kind, element) {
   for (const a of ASSETS) {
     if (!cats.includes(a.category)) continue;
     for (const k of a.keywords) {
-      const re = new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+      const re = new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(e?s)?\\b`);
       if (re.test(hay) && k.length > score) { best = a; score = k.length; }
     }
   }
