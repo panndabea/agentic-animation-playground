@@ -157,6 +157,10 @@ go to the active take only, unless you switch “Edits go to” to the base scen
 synchronised on a semantic event (e.g. the table-slam impact) or on timecode, with authored differences and their derived
 consequences listed by category. Details and limits: [docs/takes.md](docs/takes.md).
 
+## Scene Health (v9)
+
+**Health** in the top bar checks the active take: blocking, animation, props, events, deterministic playback, cameras, takes and persistence. Every check reports Passed, Warning, Error, Unverified or Not checked. The readiness result is Ready, Needs Review or Not Ready, and nothing is fixed silently. Details: [docs/scene-health.md](docs/scene-health.md).
+
 ## Camera Studio
 
 Two workspace tabs, **Stage** and **Camera Studio**, share one scene, one
