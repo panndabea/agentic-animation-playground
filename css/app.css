@@ -230,3 +230,15 @@ body.mode-studio .stage-tools, body.mode-studio .labels, body.mode-studio .cam-l
 .vf-pad .pad-right { grid-area: 2 / 3; } .vf-pad .pad-up { grid-area: 1 / 3; } .vf-pad .pad-down { grid-area: 3 / 3; }
 .vf-open .labels, .vf-open .cam-labels, .vf-open .pip, .vf-open .stage-tools, .vf-open .clip-player, .vf-open .subtitles { display: none !important; }
 .vf-open .stage { position: fixed; inset: 0; z-index: 30; background: #000; }
+
+/* Voice Director */
+.voice { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.voice-row select { max-width: 11em; }
+.voice.recording #voice-mic { background: var(--err); border-color: var(--err); }
+.voice.recording #voice-time::before { content: '● '; color: var(--err); }
+.voice-interim { font-style: italic; color: var(--muted, #9aa); min-height: 1em; font-size: 12px; }
+.voice audio { height: 28px; max-width: 100%; }
+.voice details { font-size: 12px; }
+.voice-privacy { padding-left: 16px; margin: 4px 0; }
+.voice-compare { padding-left: 16px; margin: 4px 0; }
+.voice-compare li { margin-bottom: 6px; }

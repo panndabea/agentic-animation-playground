@@ -3,7 +3,9 @@
 import { keyStore, settingsStore, listModels, chat, parseModelJson, NebiusError } from '../core/nebius.js';
 import { buildMessages } from '../core/director.js';
 import { validateDirection, sceneRevision } from '../core/validate.js';
+import { buildActorQuestion } from '../core/actorqa.js';
 import { h, options } from './dom.js';
+import { initVoice } from './voice.js';
 
 const DEFAULT_MODEL = 'Qwen/Qwen3-235B-A22B-Instruct-2507';
 const EXAMPLES = [
@@ -20,6 +22,10 @@ export function initDirector(app) {
   let proposal = null; // { res, raw, source }
   let busy = false;
   let lastMessages = null;
+  let draft = ''; // the Direction text box; voice transcripts land here and are never applied automatically
+  let mode = 'direct'; // direct | ask
+  let qaActor = null; let qaAnswer = null;
+  const voice = initVoice(app, { getText: () => draft, setText: (t) => { draft = t; const ta = $('ai-instruction'); if (ta) ta.value = t; } });
 
   const open = (on) => { panel.hidden = !on; toggle.setAttribute('aria-expanded', String(on)); if (on) render(); };
   toggle.onclick = () => open(panel.hidden);
@@ -33,7 +39,13 @@ export function initDirector(app) {
     const modelSel = h('select', { id: 'ai-model-select', 'aria-label': 'Available models', onchange: (e) => { modelIn.value = e.target.value; settingsStore.set({ model: e.target.value }); } },
       options([['', models.length ? 'choose a model…' : 'load models first'], ...models], model));
     const modelIn = h('input', { id: 'ai-model', type: 'text', value: model, 'aria-label': 'Model id', onchange: (e) => settingsStore.set({ model: e.target.value.trim() }) });
-    const instr = h('textarea', { id: 'ai-instruction', rows: 4, placeholder: 'Describe how the actors should react…' });
+    if (!app.actor(qaActor)) qaActor = app.selectedId && app.actor(app.selectedId) ? app.selectedId : app.scene.actors[0]?.id;
+    const instr = h('textarea', { id: 'ai-instruction', rows: 4, value: draft, oninput: (e) => { draft = e.target.value; },
+      placeholder: mode === 'ask' ? `Ask ${app.actorName(qaActor)} about the performance…` : 'Describe how the actors should react — type or record…' });
+    const modeRow = h('div', { class: 'btn-row', role: 'radiogroup', 'aria-label': 'Director input' },
+      h('label', { class: 'field-inline' }, h('input', { type: 'radio', name: 'ai-mode', id: 'ai-mode-direct', checked: mode === 'direct', onchange: () => { mode = 'direct'; render(); } }), 'Direct the scene'),
+      h('label', { class: 'field-inline' }, h('input', { type: 'radio', name: 'ai-mode', id: 'ai-mode-ask', checked: mode === 'ask', onchange: () => { mode = 'ask'; render(); } }), 'Ask an actor'),
+      mode === 'ask' ? h('select', { id: 'qa-actor', 'aria-label': 'Actor to ask', onchange: (e) => { qaActor = e.target.value; } }, options(app.scene.actors.map((a) => [a.id, a.name]), qaActor)) : null);
     const pasteArea = h('textarea', { id: 'ai-json', rows: 4, class: 'mono', placeholder: '{ "rules": [ … ] }' });
     const status = h('div', { id: 'ai-status', class: 'note', 'aria-live': 'polite' });
 
@@ -53,12 +65,18 @@ export function initDirector(app) {
         h('p', { class: 'note' }, key ? `Key stored in ${keyStore.persistent() ? 'localStorage (this device)' : 'sessionStorage (cleared when the tab closes)'}. It is sent only to api.tokenfactory.nebius.com and never exported.` : 'No key: you can still use the manual JSON workflow below.')),
       h('section', {},
         h('h3', {}, 'Direction'),
+        modeRow,
         instr,
-        h('div', { class: 'examples' }, EXAMPLES.map((ex) => h('button', { type: 'button', class: 'ghost', onclick: () => { instr.value = ex; } }, `“${ex}”`))),
+        voice.el,
+        mode === 'direct' ? h('div', { class: 'examples' }, EXAMPLES.map((ex) => h('button', { type: 'button', class: 'ghost', onclick: () => { draft = ex; instr.value = ex; } }, `“${ex}”`))) : null,
         h('div', { class: 'btn-row' },
-          h('button', { id: 'ai-generate', type: 'button', class: 'accent', disabled: !key || busy, onclick: () => generate(instr.value, modelIn.value.trim()) }, busy ? 'Thinking…' : 'Generate proposal'),
-          h('button', { type: 'button', onclick: () => copyPrompt(instr.value) }, 'Copy prompt')),
-        status),
+          mode === 'direct'
+            ? h('button', { id: 'ai-generate', type: 'button', class: 'accent', disabled: !key || busy, onclick: () => generate(draft, modelIn.value.trim()) }, busy ? 'Thinking…' : 'Apply direction')
+            : h('button', { id: 'qa-ask', type: 'button', class: 'accent', disabled: !key || busy, onclick: () => ask(draft, modelIn.value.trim()) }, busy ? 'Thinking…' : `Ask ${app.actorName(qaActor)}`),
+          mode === 'direct' ? h('button', { type: 'button', onclick: () => copyPrompt(draft) }, 'Copy prompt') : null),
+        h('p', { class: 'note' }, mode === 'direct' ? '“Apply direction” sends the text to Nebius for a proposal; you review and confirm it below before the scene changes.' : 'Questions never change the scene. The answer comes from the actor’s scripted performance and director notes.'),
+        status,
+        mode === 'ask' && qaAnswer ? h('div', { id: 'qa-answer', class: 'preview' }, h('strong', {}, `${app.actorName(qaAnswer.actorId)}: `), qaAnswer.text) : null),
       h('section', {},
         h('h3', {}, 'Manual JSON (no key / CORS fallback)'),
         h('p', { class: 'note' }, '“Copy prompt”, run it in any chat model, paste the JSON answer here.'),
@@ -89,8 +107,21 @@ export function initDirector(app) {
     return e.message;
   }
 
+  async function ask(question, model) {
+    if (!question.trim()) return app.toast('Write or record a question first', true);
+    if (!model) return app.toast('Choose a model', true);
+    const actorId = qaActor;
+    busy = true; render(); setStatus(`Asking ${app.actorName(actorId)}…`);
+    try {
+      const text = await chat(keyStore.get(), { model, messages: buildActorQuestion(app.scene, app.schedule, actorId, question), json: false, temperature: 0.4 });
+      qaAnswer = { actorId, text: String(text).trim().slice(0, 2000) };
+      busy = false; render(); setStatus('Answer received. The scene was not changed.', 'ok');
+    } catch (e) { busy = false; render(); setStatus(errorText(e), 'err'); }
+  }
+
   async function generate(instruction, model, retryErrors = null) {
     if (!instruction.trim()) return app.toast('Write a direction first', true);
+    draft = instruction;
     if (!model) return app.toast('Choose a model', true);
     settingsStore.set({ model });
     busy = true; render(); $('ai-instruction').value = instruction;
