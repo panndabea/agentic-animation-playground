@@ -111,10 +111,13 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
   // that end known, so cues on its completion are resolved like any other cue (offsets, clamps, anchors, lines).
   const hints = new Map();
   let out;
-  for (let pass = 0; pass < 6; pass++) {
+  for (let pass = 0, max = 6; pass < max; pass++) {
     out = compileOnce(sceneIn, clipDuration, clipMarkers, hints);
+    // each pass settles at least one more freeze in a release chain
+    max = Math.min(64, Math.max(max, out.segments.filter((s) => s.type === 'freeze').length + 2));
     const moved = out.segments.filter((s) => s.type === 'freeze' && (s.releasedBy || s.open) && !hints.has(s.id) || hints.has(s.id) && Math.abs(hints.get(s.id).end - s.end) > 1e-6);
     if (!moved.length) break;
+    if (pass === max - 1) out.warnings.push('Freeze timing did not settle; some release cues may be late');
     for (const s of moved) hints.set(s.id, { end: s.end, releasedBy: s.releasedBy || null, open: !!s.open });
   }
   return out;
