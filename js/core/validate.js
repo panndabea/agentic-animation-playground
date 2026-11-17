@@ -181,7 +181,9 @@ export function validateDirection(direction, ctx) {
   for (const [i, e] of arr(direction.emotions, 'emotions', errors).entries()) {
     if (!isObj(e) || !actorIds.has(e.actorId)) { errors.push(`emotions[${i}]: actor "${e?.actorId}" does not exist.`); continue; }
     if (!EMOTION_IDS.includes(e.emotion)) { warnings.push(`Ignored emotion "${String(e.emotion).slice(0, 40)}" for ${e.actorId}: supported tags are ${EMOTION_IDS.join(', ')}.`); continue; }
-    next.actors.find((a) => a.id === e.actorId).emotion = e.emotion;
+    const owner = noteId && next.notes.find((n) => n.id === noteId);
+    if (owner) (owner.emotions ||= []).push({ actorId: e.actorId, emotion: e.emotion }); // toggles with the note
+    else next.actors.find((a) => a.id === e.actorId).emotion = e.emotion;
     changes.push({ kind: 'emotion', id: e.actorId, text: `Set ${e.actorId} emotion tag to ${e.emotion}` });
   }
 

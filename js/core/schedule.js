@@ -79,8 +79,10 @@ export function effectiveScene(scene) {
   const live = (x) => !x?.noteId || (notes.has(x.noteId) && notes.get(x.noteId).enabled !== false);
   const actions = (scene.actions || []).filter(live).map((a) => ({ ...a }));
   const dialogue = (scene.dialogue || []).filter(live).map((l) => ({ ...l }));
+  const actors = (scene.actors || []).map((a) => ({ ...a }));
   for (const n of scene.notes || []) {
     if (n.enabled === false) continue;
+    for (const e of n.emotions || []) { const a = actors.find((x) => x.id === e.actorId); if (a) a.emotion = e.emotion; }
     for (const p of n.patches || []) {
       if (p.lineId) {
         const l = dialogue.find((x) => x.id === p.lineId);
@@ -95,7 +97,7 @@ export function effectiveScene(scene) {
       (a.patchedBy ||= []).push(n.id);
     }
   }
-  return { ...scene, actions, dialogue, rules: (scene.rules || []).filter((r) => r && r.enabled !== false && live(r)),
+  return { ...scene, actors, actions, dialogue, rules: (scene.rules || []).filter((r) => r && r.enabled !== false && live(r)),
     constraints: (scene.constraints || []).filter((c) => c && c.enabled !== false && live(c)) };
 }
 
@@ -413,7 +415,8 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
   for (const s of segments) if (s.open) moveComplete(s);
   checkProps();
   const duration = Math.max(finiteEnd, ...segments.map((s) => s.end));
-  return { segments, events, duration, warnings, segById, lines, lineById, beats: beatsOf(lines, events) };
+  const emotions = Object.fromEntries(scene.actors.map((a) => [a.id, a.emotion]));
+  return { segments, events, duration, warnings, segById, lines, lineById, emotions, beats: beatsOf(lines, events) };
 
   // ---------------------------------------------------------------- constraints
   function applyConstraints() {

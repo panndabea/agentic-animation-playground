@@ -173,7 +173,7 @@ app.setBaseClock = (id, clock) => {
 };
 
 function baseRate(a) {
-  return (a.speed || 1) * (EMOTIONS[a.emotion]?.speed || 1);
+  return (a.speed || 1) * (EMOTIONS[app.schedule?.emotions?.[a.id] ?? a.emotion]?.speed || 1);
 }
 
 /** Deterministic base-layer clock for actor a at scene time t (pauses while frozen). */
@@ -302,7 +302,7 @@ function evaluateAll(dt) {
     const fixed = st.lookAt?.frozenPoint || (!st.lookAt?.targetActorId && st.lookAt?.point);
     const target = !fixed && st.lookAt && app.views.get(st.lookAt.targetActorId);
     const point = fixed ? _tgt.fromArray(fixed) : null;
-    v.overlay({ emotion: a.emotion, clock: st.frozenBy ? st.frozenAt : app.time, lookAtTarget: target ? target.headWorld(_tgt) : point, lookAtWeight: st.lookAt?.weight || 0 });
+    v.overlay({ emotion: app.schedule.emotions?.[a.id] ?? a.emotion, clock: st.frozenBy ? st.frozenAt : app.time, lookAtTarget: target ? target.headWorld(_tgt) : point, lookAtWeight: st.lookAt?.weight || 0 });
     if (st.gesture) app.contacts.set(a.id, applyGesture(v, st, st.gesture.propRest));
     else app.contacts.delete(a.id);
   }
