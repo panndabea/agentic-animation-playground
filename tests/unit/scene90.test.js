@@ -164,6 +164,8 @@ test('a note can delay one actor of a group rule; the delayed reaction still fol
   assert.ok(Math.abs(after.start - before.start - 0.5) < 1e-6, `${before.start} → ${after.start}`);
   assert.equal(sch.segments.find((x) => x.ruleId === rule.id && x.actorId === 'bierpriegl').start, other.start);
   assert.ok(!validateDirection({ patches: [{ ruleId: rule.id, set: { delayMs: 500 } }] }, { scene: s, clipDuration: () => 1.5 }).ok, 'needs a note');
+  const notTarget = validateDirection({ note: { text: 'x' }, patches: [{ ruleId: rule.id, actorId: 'lackner', set: { delayMs: 500 } }] }, { scene: s, clipDuration: () => 1.5 });
+  assert.ok(!notTarget.ok && /not a target/.test(notTarget.errors.join(' ')), 'the trigger actor is not a target');
   assert.ok(!validateDirection({ note: { text: 'x' }, patches: [{ ruleId: rule.id, set: { reaction: {} } }] }, { scene: s, clipDuration: () => 1.5 }).ok);
 });
 
