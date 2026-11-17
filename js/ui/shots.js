@@ -141,9 +141,9 @@ export function initShots(app) {
     return h('div', { class: 'shot-bound', dataset: { bound: which } },
       h('strong', {}, which === 'start' ? 'Start' : 'End'),
       h('select', { 'aria-label': `${which} type`, class: 'b-type', onchange: (e) => set(e.target.value === 'time' ? { type: 'time', t: resolveShot(s, evaluate(s.takeId)?.schedule || app.schedule)[which] ?? app.time } : { type: 'event', event: evs[0]?.name || '', offset: 0 }) },
-        opts(['time', 'event'], b.type, ['Absolute time', 'Semantic event'])),
-      b.type === 'time' ? h('input', { type: 'number', step: 0.1, min: 0, value: b.t, class: 'b-time', 'aria-label': `${which} time (s)`, onchange: (e) => set({ type: 'time', t: Number(e.target.value) }) })
-        : [h('select', { class: 'b-event', 'aria-label': `${which} event`, onchange: (e) => set({ ...b, event: e.target.value }) },
+        ['time', 'event'].includes(b.type) ? null : h('option', { value: '', selected: true, disabled: true }, 'Invalid — choose…'), opts(['time', 'event'], b.type, ['Absolute time', 'Semantic event'])),
+      !['time', 'event'].includes(b.type) ? null : b.type === 'time' ? h('input', { type: 'number', step: 0.1, min: 0, value: b.t, class: 'b-time', 'aria-label': `${which} time (s)`, onchange: (e) => set({ type: 'time', t: Number(e.target.value) }) })
+        : [h('select', { class: 'b-event', 'aria-label': `${which} event`, onchange: (e) => set({ type: 'event', event: e.target.value, offset: Number(b.offset) || 0 }) },
           evs.some((e) => e.name === b.event) ? null : h('option', { value: b.event, selected: true }, `${b.event} (missing)`), evs.map((e) => h('option', { value: e.name, selected: e.name === b.event }, `${e.name} · ${e.time.toFixed(2)} s`))),
         h('input', { type: 'number', step: 0.1, value: b.offset || 0, class: 'b-offset', 'aria-label': `${which} offset (s)`, onchange: (e) => set({ ...b, offset: Number(e.target.value) }) }), h('span', { class: 'note' }, 's offset')],
       h('button', { type: 'button', class: 'ghost', title: 'Set to the playhead', onclick: () => set(b.type === 'time' ? { type: 'time', t: Math.round(app.time * 100) / 100 } : b) }, b.type === 'time' ? 'Playhead' : null));
