@@ -201,7 +201,11 @@ export function initBlocking(app) {
           h('button', { type: 'button', id: 'blk-propose', class: 'accent', disabled: !st.draft.length, onclick: () => app.proposeDirection(planObject(), 'blocking') }, 'Propose…'),
           h('button', { type: 'button', class: 'ghost', disabled: !st.draft.length, onclick: () => { st.draft = []; render(); rebuild(); } }, 'Clear')),
         plans.length ? [h('h3', {}, `Blocking of ${a.name}`), h('ul', { class: 'blk-plans' }, plans.map((pid) => h('li', {}, pid, ' ',
-          h('button', { type: 'button', class: 'ghost', onclick: () => { app.checkpoint(); app.edit((s) => { s.actions = s.actions.filter((x) => x.blockingPlanId !== pid); }, { record: false }); app.toast(`Removed blocking ${pid}. Undo restores it.`); } }, 'Remove'))))] : null,
+          h('button', { type: 'button', class: 'ghost', onclick: () => { app.checkpoint(); app.edit((s) => {
+            const gone = new Set(s.actions.filter((x) => x.blockingPlanId === pid).map((x) => x.id));
+            s.actions = s.actions.filter((x) => x.blockingPlanId !== pid);
+            for (const n of s.notes || []) if (n.patches) n.patches = n.patches.filter((pt) => !gone.has(pt.set?.anchor?.actionId));
+          }, { record: false }); app.toast(`Removed blocking ${pid}. Undo restores it.`); } }, 'Remove'))))] : null,
       ] : null,
       h('div', { class: 'btn-row' },
         tool('addLocation', '+ Location', 'Click the floor to save a named location'),
