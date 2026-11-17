@@ -5,6 +5,7 @@
 | `assets/characters/mannequin-m.glb`, `assets/animations/ual1.glb` | [Universal Animation Library — Standard](https://quaternius.itch.io/universal-animation-library) (`UAL1_Standard.glb`, Unreal-Godot export) | [Quaternius](https://quaternius.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `assets/characters/mannequin-f.glb`, `assets/animations/ual2.glb` | [Universal Animation Library 2 — Standard](https://quaternius.itch.io/universal-animation-library-2) (`UAL2_Standard.glb`, `Female Mannequin/Mannequin_F.glb`) | [Quaternius](https://quaternius.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `vendor/three/` | [three.js](https://github.com/mrdoob/three.js) r187 (core, GLTFLoader, OrbitControls, SkeletonUtils, meshopt decoder) | three.js authors | MIT, see `vendor/three/LICENSE` |
+| `vendor/es-module-shims/` | [es-module-shims](https://github.com/guybedford/es-module-shims) 1.10.0 (import-map polyfill for older Safari/iOS) | Guy Bedford | MIT, see `vendor/es-module-shims/LICENSE` |
 
 A copy of the Quaternius license text shipped with both packs is in
 [`assets/LICENSE-Quaternius-UAL-CC0.txt`](assets/LICENSE-Quaternius-UAL-CC0.txt).

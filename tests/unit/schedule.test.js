@@ -85,3 +85,69 @@ test('forward notifications come from the compiled event list', () => {
   const s = compileSchedule(scene(), clipDuration);
   assert.deepEqual(eventsBetween(s, 1.4, 1.55).map((e) => e.id), ['slam@impact', 'rx:r1@start']);
 });
+
+test('a released held freeze resolves cues on its completion at the release time', () => {
+  const sc = scene();
+  const impact = { actorId: 'a', actionId: 'slam', event: 'impact' };
+  sc.rules = [
+    { id: 'f', trigger: impact, targetActorId: 'c', reaction: { type: 'freeze' } },
+    { id: 'rel', trigger: { actorId: 'a', actionId: 'slam', event: 'complete' }, targetActorId: 'c', offsetMs: 1000, reaction: { type: 'release' } },
+    { id: 'ant', trigger: { actorId: 'c', actionId: 'rx:f', event: 'complete' }, targetActorId: 'b', offsetMs: -5000, anticipate: true, reaction: { type: 'playAnimation', animation: 'Hit_Chest' } },
+    { id: 'aft', trigger: { actorId: 'c', actionId: 'rx:f', event: 'complete' }, targetActorId: 'a', offsetMs: 500, reaction: { type: 'lookAt', targetActorId: 'c', durationMs: 500 } },
+  ];
+  sc.actions.push({ id: 'cue', actorId: 'b', clip: 'Interact', anchor: { actorId: 'c', actionId: 'rx:f', event: 'complete', offsetMs: 200 } });
+  const s = compileSchedule(sc, clipDuration);
+  assert.equal(s.segById.get('rx:f').end, 3);
+  assert.equal(s.segById.get('rx:f').releasedBy, 'rx:rel');
+  assert.equal(s.segById.get('rx:ant').start, 0);
+  assert.ok(Math.abs(s.segById.get('rx:aft').start - 3.5) < 1e-9);
+  assert.ok(Math.abs(s.segById.get('cue').start - 3.2) < 1e-9);
+  assert.ok(s.duration < 10);
+});
+
+test('timed freezes released early and long release chains settle', () => {
+  const sc = scene();
+  const impact = { actorId: 'a', actionId: 'slam', event: 'impact' };
+  sc.actors = Array.from({ length: 9 }, (_, i) => ({ id: i ? `p${i}` : 'a' }));
+  sc.rules = [{ id: 't', trigger: impact, targetActorId: 'p1', reaction: { type: 'freeze', durationMs: 5000 } },
+    { id: 'tr', trigger: impact, targetActorId: 'p1', offsetMs: 1000, reaction: { type: 'release' } },
+    { id: 'tc', trigger: { actorId: 'p1', actionId: 'rx:t', event: 'complete' }, targetActorId: 'a', reaction: { type: 'lookAt', targetActorId: 'p1', durationMs: 300 } }];
+  for (let i = 2; i <= 8; i++) {
+    sc.rules.push({ id: `f${i}`, trigger: impact, targetActorId: `p${i}`, reaction: { type: 'freeze' } });
+    const prev = i === 2 ? { actorId: 'p1', actionId: 'rx:t', event: 'complete' } : { actorId: `p${i - 1}`, actionId: `rx:f${i - 1}`, event: 'complete' };
+    sc.rules.push({ id: `r${i}`, trigger: prev, targetActorId: `p${i}`, offsetMs: 500, reaction: { type: 'release' } });
+  }
+  const s = compileSchedule(sc, clipDuration);
+  assert.ok(Math.abs(s.segById.get('rx:tc').start - 2.5) < 1e-9);
+  assert.ok(Math.abs(s.segById.get('rx:f8').end - (2.5 + 7 * 0.5)) < 1e-9);
+  assert.ok(s.duration < 20);
+});
+
+test('a timed freeze that moves earlier keeps its configured length', () => {
+  const sc = scene();
+  const impact = { actorId: 'a', actionId: 'slam', event: 'impact' };
+  sc.rules = [
+    { id: 'f1', trigger: impact, targetActorId: 'b', reaction: { type: 'freeze' } },
+    { id: 'r1', trigger: { actorId: 'a', actionId: 'slam', event: 'complete' }, targetActorId: 'b', offsetMs: 1000, reaction: { type: 'release' } },
+    { id: 'f2', trigger: { actorId: 'b', actionId: 'rx:f1', event: 'complete' }, targetActorId: 'c', offsetMs: -999996000, anticipate: true, reaction: { type: 'freeze', durationMs: 1000 } },
+    { id: 'r2', trigger: impact, targetActorId: 'c', offsetMs: 4500, reaction: { type: 'release' } },
+  ];
+  const s = compileSchedule(sc, clipDuration);
+  assert.equal(s.segById.get('rx:f1').end, 3);
+  assert.equal(s.segById.get('rx:f2').start, 0);
+  assert.equal(s.segById.get('rx:f2').end, 1);
+});
+
+test('a keep-clear step-aside cuts a freeze that starts with the walk', () => {
+  const sc = scene();
+  sc.actors = [{ id: 'a', position: [0, 0, 3] }, { id: 'b', position: [-3, 0, 0] }, { id: 'c', position: [0, 0, 0] }];
+  sc.actions.push({ id: 'w', actorId: 'b', type: 'walk', to: [3, 0, 0], start: 1.5 });
+  sc.rules = [{ id: 'f', trigger: { actorId: 'a', actionId: 'slam', event: 'impact' }, targetActorId: 'c', reaction: { type: 'freeze' } },
+    { id: 'after', trigger: { actorId: 'c', actionId: 'rx:f', event: 'complete' }, targetActorId: 'a', reaction: { type: 'lookAt', targetActorId: 'c', durationMs: 500 } }];
+  sc.constraints = [{ id: 'k', type: 'keepClear', actorId: 'c', ofActorId: 'b' }];
+  const s = compileSchedule(sc, clipDuration);
+  assert.ok(s.segById.get('cx:k@w'), s.warnings.join('; '));
+  assert.ok(Math.abs(s.segById.get('rx:f').end - 1.5) < 1e-2);
+  assert.ok(Math.abs(s.segById.get('rx:after').start - s.segById.get('rx:f').end) < 1e-9);
+  assert.ok(s.duration < 20);
+});

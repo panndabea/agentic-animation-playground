@@ -85,7 +85,7 @@ test('scene import drops unknown clips, actors and malformed rules', async () =>
   assert.deepEqual(res.scene.actions[0].markers.map((m) => m.id), ['impact']);
   assert.deepEqual(res.scene.rules.map((r) => r.id), ['ok']);
   assert.equal(res.scene.actors[0].currentAnimation, 'Idle_Loop');
-  assert.equal(res.scene.actors[1].position[0], 8);
+  assert.equal(res.scene.actors[1].position[0], 13);
   assert.ok(!JSON.stringify(res.scene).includes('sk-secret'));
   assert.ok(res.warnings.length >= 4);
 });

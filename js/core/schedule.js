@@ -1,15 +1,48 @@
-// Compiles scene data (actors, source actions, markers, reaction rules) into a
+// Compiles the canonical scene (actors, dialogue, source actions with phases and
+// semantic markers, reaction rules, constraints, director notes) into a
 // deterministic, time-ordered schedule. The schedule — not playback callbacks —
 // is the source of truth: evaluating it at any time t yields the same state,
-// whether reached by playing forward or by seeking.
+// whether reached by playing forward, by seeking or by scrubbing backwards.
+// Computed times are never written back into the scene.
+import { planPath, sweptCells, pointAlong, nearestFree, isFree } from './nav.js';
+import { LOCATIONS, TABLE, chairSeat } from './set90.js';
 
 export const EVENT_START = 'start';
 export const EVENT_COMPLETE = 'complete';
-export const REACTION_TYPES = ['playAnimation', 'lookAt', 'freeze'];
-export const MAX_ACTORS = 5;
+export const REACTION_TYPES = ['playAnimation', 'lookAt', 'freeze', 'release', 'walk', 'gesture'];
+export const GESTURES = ['tableSlam', 'reach', 'point', 'putDown'];
+export const STATE_EVENTS = ['startWalking', 'arrive', 'leave', 'sitDown', 'standUp', 'frozen'];
+export const CONDITIONS = ['reaching', 'busy', 'walking'];
+export const MAX_ACTORS = 12;
 export const FADE_S = 0.25;
 export const DEFAULT_LOOKAT_S = 2.5;
 export const DEFAULT_FREEZE_S = 1.5;
+export const WALK_SPEED = 1.25;
+export const LINE_GAP_S = 0.4;
+export const FIRST_LINE_S = 1.0;
+
+/** Default phases per procedural gesture. A phase may end in a semantic marker. */
+export const DEFAULT_PHASES = {
+  tableSlam: [
+    { id: 'raise', duration: 0.6, marker: 'raised', label: 'Arm raised' },
+    { id: 'strike', duration: 0.16, marker: 'impact', label: 'Impact', type: 'contact' },
+    { id: 'settle', duration: 1.6 },
+  ],
+  reach: [
+    { id: 'reach', duration: 0.9, marker: 'contact', label: 'Contact', type: 'contact' },
+    { id: 'secure', duration: 0.3, marker: 'secured', label: 'Secured' },
+    { id: 'lift', duration: 0.8 },
+  ],
+  point: [
+    { id: 'raise', duration: 0.5, marker: 'on_target', label: 'On target' },
+    { id: 'hold', duration: 2.5 },
+    { id: 'lower', duration: 0.5 },
+  ],
+  putDown: [
+    { id: 'lower', duration: 0.7, marker: 'contact', label: 'Released', type: 'contact' },
+    { id: 'withdraw', duration: 0.5 },
+  ],
+};
 
 export class ScheduleError extends Error {
   constructor(message, details = {}) {
@@ -19,147 +52,544 @@ export class ScheduleError extends Error {
   }
 }
 
+export function reactionId(ruleId, actorId = null) {
+  return actorId ? `rx:${ruleId}~${actorId}` : `rx:${ruleId}`;
+}
+
+export function lineDuration(line) {
+  if (Number(line.duration) > 0) return Number(line.duration);
+  const words = String(line.text || '').split(/\s+/).filter(Boolean).length;
+  return Math.round((0.6 + words / 2.7) * 100) / 100;
+}
+
+export function phasesOf(action) {
+  const def = DEFAULT_PHASES[action.gesture] || [];
+  const own = Array.isArray(action.phases) ? action.phases : [];
+  if (!def.length) return own.map((p) => ({ ...p, duration: clampPhase(p.duration) }));
+  return def.map((p) => {
+    const o = own.find((x) => x.id === p.id);
+    return { ...p, ...(o || {}), duration: clampPhase(o?.duration ?? p.duration) };
+  });
+}
+const clampPhase = (d) => Math.min(20, Math.max(0.05, Number(d) || 0.05));
+
+/** Apply enabled director notes: their items are tagged with noteId; patches edit existing actions. */
+export function effectiveScene(scene) {
+  const notes = new Map((scene.notes || []).map((n) => [n.id, n]));
+  const live = (x) => !x?.noteId || (notes.has(x.noteId) && notes.get(x.noteId).enabled !== false);
+  const actions = (scene.actions || []).filter(live).map((a) => ({ ...a }));
+  const dialogue = (scene.dialogue || []).filter(live).map((l) => ({ ...l }));
+  const actors = (scene.actors || []).map((a) => ({ ...a }));
+  for (const n of scene.notes || []) {
+    if (n.enabled === false) continue;
+    for (const e of n.emotions || []) { const a = actors.find((x) => x.id === e.actorId); if (a) a.emotion = e.emotion; }
+    for (const p of n.patches || []) {
+      if (p.lineId) {
+        const l = dialogue.find((x) => x.id === p.lineId);
+        if (l) { Object.assign(l, p.set || {}); (l.patchedBy ||= []).push(n.id); }
+        continue;
+      }
+      const a = actions.find((x) => x.id === p.actionId);
+      if (!a) continue;
+      const { phases, ...rest } = p.set || {};
+      Object.assign(a, rest);
+      if (phases) a.phases = phasesOf(a).map((ph) => ({ ...ph, ...(phases.find((q) => q.id === ph.id) || {}) }));
+      (a.patchedBy ||= []).push(n.id);
+    }
+  }
+  return { ...scene, actors, actions, dialogue, rules: (scene.rules || []).filter((r) => r && r.enabled !== false && live(r)),
+    constraints: (scene.constraints || []).filter((c) => c && c.enabled !== false && live(c)) };
+}
+
 /**
- * @param {object} scene  { actors, actions, rules }
+ * @param {object} scene  canonical scene
  * @param {(clip:string)=>number|undefined} clipDuration  seconds at speed 1
  * @param {object} [clipMarkers]  { [clip]: [{id, normalizedTime, label}] } defaults for derived reactions
  */
-export function compileSchedule(scene, clipDuration, clipMarkers = {}) {
-  const actorIds = new Set(scene.actors.map((a) => a.id));
+export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
+  // A held freeze only learns its real end (release / scene end) after everything is placed. Recompile with
+  // that end known, so cues on its completion are resolved like any other cue (offsets, clamps, anchors, lines).
+  const hints = new Map();
+  let out;
+  for (let pass = 0, max = 6; pass < max; pass++) {
+    out = compileOnce(sceneIn, clipDuration, clipMarkers, hints);
+    // each pass settles at least one more freeze in a release chain
+    max = Math.min(64, Math.max(max, out.segments.filter((s) => s.type === 'freeze').length + 2));
+    const moved = out.segments.filter((s) => s.type === 'freeze' && (s.releasedBy || s.open || s.interruptedAt !== undefined) && !hints.has(s.id) || hints.has(s.id) && Math.abs(hints.get(s.id).end - s.end) > 1e-6);
+    if (!moved.length) break;
+    if (pass === max - 1) out.warnings.push('Freeze timing did not settle; some release cues may be late');
+    for (const s of moved) hints.set(s.id, { end: s.end, releasedBy: s.releasedBy || null, open: !!s.open, cut: s.interruptedAt });
+  }
+  return out;
+}
+
+function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
+  const scene = effectiveScene(sceneIn);
+  const actors = new Map(scene.actors.map((a) => [a.id, a]));
   const segments = [];
   const events = [];
   const segById = new Map();
   const warnings = [];
+  const lines = [];
+  const lineById = new Map();
+  // Per-actor placement chain in resolution order: where the next walk starts from.
+  const chain = new Map(scene.actors.map((a) => [a.id, { position: [...(a.position || [0, 0, 0])], facing: a.rotation?.[1] || 0,
+    posture: a.posture || 'standing' }]));
+  const propRest = new Map((scene.props || []).map((p) => [p.id, [...p.position]]));
 
+  const pushEvent = (e) => { events.push(e); return e; };
   const addSegment = (seg) => {
     segments.push(seg);
     segById.set(seg.id, seg);
-    events.push(evt(seg, EVENT_START, seg.start));
-    for (const m of seg.markers) events.push(evt(seg, m.id, seg.start + m.normalizedTime * seg.duration, m));
-    events.push(evt(seg, EVENT_COMPLETE, seg.end));
+    const sem = seg.semantic || seg.id;
+    const mk = (event, time, extra = {}) => pushEvent({ id: `${seg.id}@${event}`, segmentId: seg.id, actorId: seg.actorId, event,
+      name: `${seg.actorId}.${sem}.${event}`, time, label: extra.label || event, kind: extra.kind || event, ...extra });
+    mk(EVENT_START, seg.start, { kind: EVENT_START });
+    for (const m of seg.markers) {
+      mk(m.id, seg.start + m.normalizedTime * seg.duration, { label: m.label || m.id, kind: 'marker', markerType: m.type || null, prop: m.prop || null });
+    }
+    mk(EVENT_COMPLETE, seg.end, { kind: EVENT_COMPLETE, posture: seg.posture || null });
+    if (seg.type === 'walk') {
+      stateEvent(seg, 'startWalking', seg.start);
+      stateEvent(seg, 'arrive', seg.end, { location: seg.to?.location || null });
+      if (seg.to?.location === 'entrance' || LOCATIONS[seg.to?.location]?.offstage) stateEvent(seg, 'leave', seg.end, { location: seg.to.location });
+    }
+    if (seg.posture === 'sitting') stateEvent(seg, 'sitDown', seg.end);
+    if (seg.posture === 'standing') stateEvent(seg, 'standUp', seg.end);
+    if (seg.type === 'freeze') stateEvent(seg, 'frozen', seg.start);
   };
+  const stateEvent = (seg, state, time, extra = {}) => pushEvent({ id: `${seg.id}@state:${state}`, segmentId: seg.id, actorId: seg.actorId,
+    event: state, name: `${seg.actorId}.${state}`, time, label: state, kind: 'state', ...extra });
 
-  for (const action of scene.actions || []) {
-    if (!actorIds.has(action.actorId)) {
-      warnings.push(`Action ${action.id}: unknown actor ${action.actorId}`);
-      continue;
+  // ---------------------------------------------------------------- references
+  const PENDING = Symbol('pending');
+  function resolveRef(ref, final) {
+    if (!ref) return { error: 'missing trigger' };
+    if (ref.lineId) {
+      const l = lineById.get(ref.lineId);
+      if (!l) return (scene.dialogue || []).some((x) => x.id === ref.lineId) && !final ? PENDING : { error: `dialogue line ${ref.lineId} not found` };
+      const edge = ref.edge === 'end' ? 'end' : 'start';
+      return { time: l[edge], eventId: `line:${l.id}@${edge}` };
     }
-    const base = clipDuration(action.clip);
-    if (!(base > 0)) {
-      warnings.push(`Action ${action.id}: clip ${action.clip} is not loaded`);
-      continue;
+    if (ref.state) {
+      const occ = Math.max(0, Math.round(ref.occurrence || 0));
+      const hits = events.filter((e) => e.kind === 'state' && e.actorId === ref.actorId && e.event === ref.state
+        && (!ref.location || e.location === ref.location)).sort((a, b) => a.time - b.time);
+      if (hits[occ]) return { time: hits[occ].time, eventId: hits[occ].id };
+      return final ? { error: `${ref.actorId} never reaches state "${ref.state}"${ref.location ? ` at ${ref.location}` : ''}` } : PENDING;
     }
-    const speed = clampSpeed(action.speed);
-    const repeats = Math.max(1, Math.round(action.repeats || 1));
-    const duration = (base / speed) * repeats;
-    addSegment({
-      id: action.id,
-      kind: 'source',
-      type: 'playAnimation',
-      actorId: action.actorId,
-      clip: action.clip,
-      speed,
-      clipDuration: base,
-      start: Math.max(0, Number(action.start) || 0),
-      duration,
-      end: Math.max(0, Number(action.start) || 0) + duration,
-      markers: normalizeMarkers(action.markers),
-      ruleId: null,
-      cause: null,
-    });
+    if (ref.eventId) {
+      const e = events.find((x) => x.id === ref.eventId);
+      return e ? { time: e.time, eventId: e.id } : final ? { error: `event ${ref.eventId} not found` } : PENDING;
+    }
+    const src = segById.get(ref.actionId);
+    if (!src) return final ? { error: `trigger action ${ref.actionId} not found` } : PENDING;
+    const e = events.find((x) => x.segmentId === src.id && x.event === ref.event);
+    return e ? { time: e.time, eventId: e.id } : { error: `event "${ref.event}" does not exist on ${src.id}` };
+  }
+  const isDeferred = (ref) => !!ref?.state;
+
+  // ---------------------------------------------------------------- builders
+  function buildBody(spec, actorId, base) {
+    const a = actors.get(actorId);
+    const c = chain.get(actorId);
+    const type = spec.type === 'walk' ? 'walk' : spec.type === 'gesture' || spec.gesture ? 'gesture' : 'playAnimation';
+    if (type === 'walk') {
+      const dest = destination(spec.to, warnings, base.id);
+      if (!dest) return null;
+      const avoid = spec.avoidActorId ? avoidCells(spec.avoidActorId) : null;
+      const plan = planPath(c.position, dest.position, { avoid });
+      for (const w of plan.warnings) warnings.push(`${base.id}: ${w}`);
+      const speed = Math.min(2.5, Math.max(0.4, Number(spec.speedMps) || WALK_SPEED));
+      const duration = Math.max(0.3, plan.length / speed);
+      const last = plan.points[plan.points.length - 1];
+      const prev = plan.points[plan.points.length - 2] || c.position;
+      const facing = dest.facing ?? Math.atan2(last[0] - prev[0], last[2] - prev[2]);
+      const clip = spec.clip || 'Walk_Loop';
+      const cd = clipDuration(clip) || 1;
+      return { ...base, type, clip, clipDuration: cd, speed: speed / WALK_SPEED, duration, path: plan.points, pathLength: plan.length,
+        walkSpeed: speed, to: dest, startFacing: c.facing, endFacing: facing, markers: [], posture: c.posture === 'sitting' ? 'standing' : null,
+        after: () => { c.position = [...last]; c.facing = facing; c.posture = 'standing'; } };
+    }
+    if (type === 'gesture') {
+      const gesture = spec.gesture;
+      if (!GESTURES.includes(gesture)) { warnings.push(`${base.id}: unknown gesture ${gesture}`); return null; }
+      const phases = phasesOf(spec);
+      const duration = phases.reduce((s, p) => s + p.duration, 0);
+      let acc = 0;
+      const markers = [];
+      const phaseSpans = phases.map((p) => {
+        const span = { id: p.id, start: acc / duration, end: (acc + p.duration) / duration };
+        acc += p.duration;
+        if (p.marker) markers.push({ id: p.marker, label: p.label || p.marker, type: p.type || null, normalizedTime: span.end });
+        return span;
+      });
+      const hand = spec.hand === 'l' ? 'l' : 'r';
+      const target = gestureTarget(spec, c, warnings, base.id);
+      if (!target) return null;
+      const contact = markers.find((m) => m.id === 'contact');
+      if (gesture === 'reach' && spec.propId && contact) contact.prop = { op: 'attach', propId: spec.propId, actorId, hand };
+      if (gesture === 'putDown' && spec.propId && contact) contact.prop = { op: 'place', propId: spec.propId, position: target };
+      const clip = spec.clip || (c.posture === 'sitting' ? 'Sitting_Idle_Loop' : (a.currentAnimation || 'Idle_Loop'));
+      return { ...base, type, gesture, hand, target, phases: phaseSpans, phaseDefs: phases, clip, clipDuration: clipDuration(clip) || 1, speed: 1,
+        duration, markers, semantic: spec.semantic || base.semantic || snake(gesture), propId: spec.propId || null,
+        after: () => { if (gesture === 'putDown' && spec.propId) propRest.set(spec.propId, target); } };
+    }
+    const clip = spec.clip || spec.animation;
+    const cd = clipDuration(clip);
+    if (!(cd > 0)) { warnings.push(`${base.id}: clip ${clip} is not loaded`); return null; }
+    const speed = clampSpeed(spec.speed);
+    const repeats = Math.max(1, Math.round(spec.repeats || 1));
+    const posture = spec.posture === 'sitting' || spec.posture === 'standing' ? spec.posture : null;
+    const st = spec.seat ? chairSeat(spec.seat) : null;
+    if (spec.seat && !st) warnings.push(`${base.id}: unknown chair ${spec.seat}`);
+    return { ...base, type, clip, speed, clipDuration: cd, duration: (cd / speed) * repeats,
+      markers: normalizeMarkers(spec.markers || (base.kind === 'reaction' ? clipMarkers[clip] : null)), posture,
+      placeAt: st ? st.seat : null, placeFacing: st ? st.facing : null, seat: spec.seat || null,
+      after: () => { if (posture) c.posture = posture; if (st) { c.position = [...st.seat]; c.facing = st.facing; } } };
   }
 
-  // Resolve rules in dependency order. A rule can trigger on a source action
-  // or on another rule's derived reaction (id "rx:<ruleId>").
-  const rules = (scene.rules || []).filter((r) => r && r.enabled !== false);
-  const pending = new Map(rules.map((r) => [r.id, r]));
-  let progressed = true;
-  while (pending.size && progressed) {
-    progressed = false;
-    for (const [id, rule] of pending) {
-      const src = segById.get(rule.trigger?.actionId);
-      if (!src) continue;
-      pending.delete(id);
-      progressed = true;
-      const triggerEvent = events.find((e) => e.segmentId === src.id && e.event === rule.trigger.event);
-      if (!triggerEvent) {
-        warnings.push(`Rule ${id}: event "${rule.trigger.event}" does not exist on ${src.id}`);
-        continue;
-      }
-      if (!actorIds.has(rule.targetActorId)) {
-        warnings.push(`Rule ${id}: unknown target actor ${rule.targetActorId}`);
-        continue;
-      }
-      const seg = deriveReaction(rule, triggerEvent, clipDuration, clipMarkers, warnings);
-      if (seg) addSegment(seg);
+  function avoidCells(otherId) {
+    const pts = segments.filter((s) => s.actorId === otherId && s.type === 'walk').map((s) => s.path);
+    const set = new Set();
+    for (const p of pts) for (const k of sweptCells(p, 0.8)) set.add(k);
+    return set;
+  }
+
+  function place(seg) {
+    seg.end = seg.start + seg.duration;
+    const after = seg.after;
+    delete seg.after;
+    addSegment(seg);
+    after?.();
+    return seg;
+  }
+
+  // ---------------------------------------------------------------- dialogue
+  const dialogue = scene.dialogue || [];
+  function tryLine(i, final) {
+    const l = dialogue[i];
+    let start;
+    if (l.anchor) {
+      const r = resolveRef(l.anchor, final);
+      if (r === PENDING) return false;
+      if (r.error) { warnings.push(`Line ${l.id}: ${r.error}`); start = prevEnd(i); }
+      else start = r.time + (Number(l.anchor.offsetMs) || 0) / 1000;
+    } else if (Number.isFinite(Number(l.start)) && l.start !== null && l.start !== undefined) start = Number(l.start);
+    else {
+      if (i > 0 && !lineById.has(dialogue[i - 1].id)) return false;
+      start = i === 0 ? FIRST_LINE_S : lineById.get(dialogue[i - 1].id).end + (l.gap ?? LINE_GAP_S);
     }
+    const duration = lineDuration(l);
+    const rec = { id: l.id, index: i, speaker: l.speaker || null, text: l.text, parenthetical: l.parenthetical || null,
+      start: Math.max(0, start), duration, end: Math.max(0, start) + duration, noteId: l.noteId || null };
+    lines.push(rec);
+    lineById.set(l.id, rec);
+    pushEvent({ id: `line:${l.id}@start`, segmentId: null, lineId: l.id, actorId: l.speaker || null, event: 'start', name: `line.${l.id}.start`,
+      time: rec.start, label: `“${short(l.text)}”`, kind: 'dialogue' });
+    pushEvent({ id: `line:${l.id}@end`, segmentId: null, lineId: l.id, actorId: l.speaker || null, event: 'end', name: `line.${l.id}.end`,
+      time: rec.end, label: 'line ends', kind: 'dialogue' });
+    return true;
   }
-  for (const [id, rule] of pending) {
-    const reason = isRuleInCycle(rule, rules) ? 'cyclic dependency' : `trigger action ${rule.trigger?.actionId} not found`;
-    warnings.push(`Rule ${id}: ${reason}`);
+  const prevEnd = (i) => (i > 0 && lineById.get(dialogue[i - 1].id)?.end) || FIRST_LINE_S;
+
+  // ---------------------------------------------------------------- source actions
+  function tryAction(action, final) {
+    if (!actors.has(action.actorId)) { warnings.push(`Action ${action.id}: unknown actor ${action.actorId}`); return true; }
+    let anchorTime = null; let cause = null;
+    if (action.anchor) {
+      const r = resolveRef(action.anchor, final);
+      if (r === PENDING) return false;
+      if (r.error) { warnings.push(`Action ${action.id}: ${r.error}`); return true; }
+      anchorTime = r.time + (Number(action.anchor.offsetMs) || 0) / 1000;
+      cause = r.eventId;
+    }
+    const seg = buildBody(action, action.actorId, { id: action.id, kind: 'source', actorId: action.actorId, ruleId: null, cause: null,
+      anchor: action.anchor || null, anchorEvent: cause, noteId: action.noteId || null, patchedBy: action.patchedBy || null,
+      semantic: action.semantic || null, label: action.label || null });
+    if (!seg) return true;
+    if (anchorTime !== null) seg.start = action.anchor.align === 'end' ? anchorTime - seg.duration : anchorTime;
+    else seg.start = Number(action.start) || 0;
+    if (seg.start < 0) { warnings.push(`Action ${action.id}: would start before the scene; clamped to 0 s`); seg.start = 0; }
+    place(seg);
+    return true;
   }
+
+  // ---------------------------------------------------------------- rules
+  function targetsOf(rule, triggerActorId) {
+    if (rule.targetActorIds?.length) return rule.targetActorIds.filter((id) => actors.has(id));
+    if (rule.targetGroup) {
+      const g = rule.targetGroup === 'all' ? [...actors.keys()] : scene.groups?.[rule.targetGroup] || [];
+      return g.filter((id) => actors.has(id) && id !== triggerActorId);
+    }
+    return [rule.targetActorId];
+  }
+  const multi = (rule) => !!(rule.targetActorIds?.length || rule.targetGroup);
+
+  function tryRule(rule, final) {
+    const r = resolveRef(rule.trigger, final);
+    if (r === PENDING) return false;
+    if (r.error) { warnings.push(`Rule ${rule.id}: ${r.error}`); return true; }
+    const offMs = Number(rule.offsetMs ?? rule.delayMs) || 0;
+    if (offMs < 0 && !rule.anticipate) warnings.push(`Rule ${rule.id}: negative offset needs "anticipate"; using 0`);
+    const t0 = r.time + (offMs < 0 && !rule.anticipate ? 0 : offMs) / 1000;
+    const trigActor = events.find((e) => e.id === r.eventId)?.actorId;
+    for (const target of targetsOf(rule, trigActor)) {
+      if (!actors.has(target)) { warnings.push(`Rule ${rule.id}: unknown target actor ${target}`); continue; }
+      if (rule.onlyIf && !conditionHolds(rule.onlyIf, target, r.time)) continue;
+      const seg = deriveReaction(rule, target, r.eventId, multi(rule));
+      if (!seg) continue;
+      seg.start = rule.align === 'end' ? t0 - seg.duration : t0;
+      if (seg.start < 0) seg.start = 0;
+      const h = seg.type === 'freeze' && hints.get(seg.id);
+      if (h) {
+        seg.duration = Math.max(h.cut !== undefined ? 0 : 0.001, h.end - seg.start);
+        if (h.cut !== undefined) seg.interruptedAt = h.cut;
+        if (h.open) seg.open = true; else { seg.holdUntilReleased = false; seg.releasedBy = h.releasedBy; }
+      }
+      place(seg);
+    }
+    return true;
+  }
+
+  function conditionHolds(cond, actorId, t) {
+    const active = segments.filter((s) => s.actorId === actorId && s.start <= t + 1e-9 && t < s.end - 1e-9);
+    if (cond === 'reaching') return active.some((s) => s.type === 'gesture' && s.gesture === 'reach');
+    if (cond === 'walking') return active.some((s) => s.type === 'walk');
+    if (cond === 'busy') return active.some((s) => s.type !== 'lookAt' && s.type !== 'freeze') || isBusyBase(actorId);
+    return true;
+  }
+  const isBusyBase = (actorId) => !!actors.get(actorId)?.business;
+
+  function deriveReaction(rule, target, causeId, isMulti) {
+    const rx = rule.reaction || {};
+    const base = { id: reactionId(rule.id, isMulti ? target : null), kind: 'reaction', actorId: target, ruleId: rule.id, cause: causeId,
+      noteId: rule.noteId || null, markers: [], semantic: rx.semantic || null };
+    if (rx.type === 'playAnimation') return buildBody({ clip: rx.animation, speed: rx.speed }, target, base);
+    if (rx.type === 'walk') return buildBody({ type: 'walk', to: rx.to, speedMps: rx.speedMps, clip: rx.clip, avoidActorId: rx.avoidActorId }, target, base);
+    if (rx.type === 'gesture') return buildBody({ ...rx, type: 'gesture' }, target, base);
+    if (rx.type === 'lookAt') {
+      return { ...base, type: 'lookAt', lookAtActorId: rx.targetActorId || null, lookAtPoint: rx.location ? LOCATIONS[rx.location]?.position || null : rx.point || null,
+        duration: clampDuration(rx.durationMs, DEFAULT_LOOKAT_S) };
+    }
+    if (rx.type === 'freeze') {
+      const held = !(Number(rx.durationMs) > 0);
+      const duration = held ? 1e6 : clampDuration(rx.durationMs, DEFAULT_FREEZE_S);
+      return { ...base, type: 'freeze', holdUntilReleased: held, duration, configured: duration };
+    }
+    if (rx.type === 'release') return { ...base, type: 'release', duration: 0.001 };
+    warnings.push(`Rule ${rule.id}: unsupported reaction type ${rx.type}`);
+    return null;
+  }
+
+  // ---------------------------------------------------------------- fixpoint
+  const pendLines = dialogue.map((_, i) => i);
+  const pendActions = [...(scene.actions || [])];
+  const pendRules = [...(scene.rules || [])];
+  const deferredAction = (a) => isDeferred(a.anchor) || !!a.avoidActorId;
+  const deferredRule = (r) => isDeferred(r.trigger) || !!r.onlyIf || !!r.reaction?.avoidActorId;
+  let guard = 0;
+  for (;;) {
+    if (++guard > 500) { warnings.push('Scene compile stopped: too many dependency passes'); break; }
+    let progressed = false;
+    const sweep = (final) => {
+      for (let k = 0; k < pendLines.length;) { if (tryLine(pendLines[k], final)) { pendLines.splice(k, 1); progressed = true; } else k++; }
+      for (let k = 0; k < pendActions.length;) {
+        if (!deferredAction(pendActions[k]) && tryAction(pendActions[k], final)) { pendActions.splice(k, 1); progressed = true; } else k++;
+      }
+      for (let k = 0; k < pendRules.length;) {
+        if (!deferredRule(pendRules[k]) && tryRule(pendRules[k], final)) { pendRules.splice(k, 1); progressed = true; } else k++;
+      }
+    };
+    sweep(false);
+    if (progressed) continue;
+    // State-dependent items only once nothing else can move, one at a time, so they see all earlier facts.
+    const nextA = pendActions.find(deferredAction);
+    const nextR = pendRules.find(deferredRule);
+    const pick = [nextA && { kind: 'a', item: nextA }, nextR && { kind: 'r', item: nextR }].filter(Boolean)[0];
+    if (pick) {
+      const ok = pick.kind === 'a' ? tryAction(pick.item, false) : tryRule(pick.item, false);
+      if (ok) { (pick.kind === 'a' ? pendActions : pendRules).splice((pick.kind === 'a' ? pendActions : pendRules).indexOf(pick.item), 1); continue; }
+      // Pending deferred item: try the others before giving up.
+      const rest = [...pendActions.filter(deferredAction), ...pendRules.filter(deferredRule)].slice(1);
+      let any = false;
+      for (const it of rest) {
+        const isA = pendActions.includes(it);
+        if (isA ? tryAction(it, false) : tryRule(it, false)) { (isA ? pendActions : pendRules).splice((isA ? pendActions : pendRules).indexOf(it), 1); any = true; break; }
+      }
+      if (any) continue;
+    }
+    // Final pass: everything left is unresolvable; report why.
+    for (const i of pendLines) tryLine(i, true);
+    for (const a of pendActions) tryAction(a, true);
+    for (const r of pendRules) {
+      if (isRuleInCycle(r, scene.rules || [])) warnings.push(`Rule ${r.id}: cyclic dependency`);
+      else tryRule(r, true);
+    }
+    break;
+  }
+
+  applyConstraints();
+  applyFreezes();
 
   segments.sort((a, b) => a.start - b.start || order(a) - order(b));
   events.sort((a, b) => a.time - b.time); // stable: causes stay before their effects
-  const duration = segments.reduce((m, s) => Math.max(m, s.end), 0);
-  return { segments, events, duration, warnings, segById };
-}
+  const finiteEnd = Math.max(0, ...segments.filter((s) => !s.holdUntilReleased).map((s) => s.end), ...lines.map((l) => l.end));
+  for (const s of segments) if (s.holdUntilReleased && s.end > finiteEnd + 2) { s.end = finiteEnd + 2; s.duration = s.end - s.start; s.open = true; }
+  checkProps();
+  const duration = Math.max(finiteEnd, ...segments.map((s) => s.end));
+  const emotions = Object.fromEntries(scene.actors.map((a) => [a.id, a.emotion]));
+  return { segments, events, duration, warnings, segById, lines, lineById, emotions, beats: beatsOf(lines, events) };
 
-function order(s) {
-  return s.kind === 'source' ? 0 : 1;
-}
-
-function evt(seg, event, time, marker) {
-  return {
-    id: `${seg.id}@${event}`,
-    segmentId: seg.id,
-    actorId: seg.actorId,
-    event,
-    time,
-    label: marker?.label || event,
-    kind: event === EVENT_START || event === EVENT_COMPLETE ? event : 'marker',
-  };
-}
-
-function deriveReaction(rule, triggerEvent, clipDuration, clipMarkers, warnings) {
-  const r = rule.reaction || {};
-  const start = triggerEvent.time + Math.max(0, Number(rule.delayMs) || 0) / 1000;
-  const common = {
-    id: reactionId(rule.id),
-    kind: 'reaction',
-    type: r.type,
-    actorId: rule.targetActorId,
-    start,
-    ruleId: rule.id,
-    cause: triggerEvent.id,
-    markers: [],
-  };
-  if (r.type === 'playAnimation') {
-    const base = clipDuration(r.animation);
-    if (!(base > 0)) {
-      warnings.push(`Rule ${rule.id}: clip ${r.animation} is not loaded`);
-      return null;
+  // ---------------------------------------------------------------- constraints
+  function applyConstraints() {
+    for (const c of scene.constraints || []) {
+      if (c.type !== 'keepClear') { warnings.push(`Constraint ${c.id}: unsupported type ${c.type}`); continue; }
+      if (!actors.has(c.actorId) || !actors.has(c.ofActorId)) { warnings.push(`Constraint ${c.id}: unknown actor`); continue; }
+      const margin = Number(c.margin) || 0.8;
+      const walks = segments.filter((s) => s.actorId === c.ofActorId && s.type === 'walk').sort((a, b) => a.start - b.start);
+      for (const w of walks) {
+        const cells = sweptCells(w.path, margin);
+        const pos = placementAt(c.actorId, w.start);
+        if (isFree(pos.position[0], pos.position[2], cells)) continue;
+        const spot = nearestFree(pos.position[0], pos.position[2], cells);
+        if (!spot || pos.position[1] > 1) { warnings.push(`Constraint ${c.id}: ${c.actorId} cannot get out of ${c.ofActorId}'s path at ${w.start.toFixed(1)} s`); continue; }
+        const seg = buildBody({ type: 'walk', to: [spot[0], 0, spot[1]], speedMps: 1.6 }, c.actorId,
+          { id: `cx:${c.id}@${w.id}`, kind: 'reaction', actorId: c.actorId, ruleId: c.id, constraintId: c.id, cause: `${w.id}@state:startWalking`,
+            noteId: c.noteId || null, markers: [], semantic: 'step_aside', label: `Steps out of ${c.ofActorId}'s path` });
+        if (!seg) continue;
+        // planned from the actor's actual position at that moment, not the end of its chain
+        const plan = planPath(pos.position, [spot[0], 0, spot[1]]);
+        Object.assign(seg, { path: plan.points, pathLength: plan.length, duration: Math.max(0.3, plan.length / seg.walkSpeed), start: w.start });
+        delete seg.after;
+        seg.end = seg.start + seg.duration;
+        addSegment(seg);
+        const overlap = segments.filter((s) => s.actorId === c.actorId && s !== seg && s.type !== 'lookAt' && s.start < seg.end && s.end > seg.start && s.type !== 'walk');
+        for (const s of overlap) { s.plannedDuration ??= s.duration; s.plannedEnd ??= s.end; s.interruptedAt = Math.max(s.start, seg.start); s.end = Math.max(s.start, seg.start); s.duration = s.end - s.start; }
+      }
     }
-    const speed = clampSpeed(r.speed);
-    const duration = base / speed;
-    return { ...common, clip: r.animation, speed, clipDuration: base, duration, end: start + duration,
-      markers: normalizeMarkers(clipMarkers[r.animation]) };
   }
-  if (r.type === 'lookAt') {
-    const duration = clampDuration(r.durationMs, DEFAULT_LOOKAT_S);
-    return { ...common, lookAtActorId: r.targetActorId, duration, end: start + duration };
+
+  function placementAt(actorId, t) {
+    const a = actors.get(actorId);
+    let position = [...(a.position || [0, 0, 0])];
+    for (const s of segments.filter((x) => x.actorId === actorId && (x.type === 'walk' || x.placeAt) && x.start <= t).sort((x, y) => x.start - y.start)) {
+      if (s.placeAt) { position = [...s.placeAt]; continue; }
+      const tt = Math.min(t, s.end) - s.start;
+      position = pointAlong(s.path, tt * s.walkSpeed).position;
+    }
+    return { position };
   }
-  if (r.type === 'freeze') {
-    const duration = clampDuration(r.durationMs, DEFAULT_FREEZE_S);
-    return { ...common, duration, end: start + duration };
+
+  // ---------------------------------------------------------------- freeze / interruption
+  function applyFreezes() {
+    for (let pass = 0; pass < 6; pass++) {
+      const removed = new Set();
+      for (const f of segments.filter((s) => s.type === 'freeze')) {
+        const later = segments.filter((s) => s.actorId === f.actorId && s.kind === 'reaction' && s !== f && s.start > f.start + 1e-9
+          && (s.type === 'release' || s.type === 'playAnimation' || s.type === 'walk' || s.type === 'gesture'));
+        // from the configured length, not a previous pass's end hint, so a moved freeze never outlasts it
+        const natural = Math.min(f.start + (f.configured ?? f.duration), f.interruptedAt ?? Infinity); // keepClear cuts are final
+        const until = Math.min(natural, ...later.map((s) => s.start));
+        if (Math.abs(until - f.end) > 1e-9) { f.end = until; f.duration = f.end - f.start; }
+        if (until < natural - 1e-9) { f.releasedBy = later.find((s) => s.start === until)?.id || null; f.holdUntilReleased = false; }
+        else if (f.releasedBy && !f.open) { f.releasedBy = null; f.holdUntilReleased = f.configured >= 1e6; }
+        for (const s of segments) {
+          if (s.actorId !== f.actorId || s === f || s.type === 'lookAt' || s.type === 'freeze' || s.type === 'release') continue;
+          if (s.start < f.start - 1e-9 && s.end > f.start + 1e-9) {
+            s.interruptedAt = f.start; s.interruptedBy = f.id; s.plannedEnd ??= s.end; s.plannedDuration ??= s.duration; s.end = f.start; s.duration = s.end - s.start;
+            for (const e of events) if (e.segmentId === s.id && e.time > f.start + 1e-9 && e.kind !== 'state') removed.add(e.id);
+            for (const e of events) if (e.segmentId === s.id && e.kind === 'state' && e.time > f.start + 1e-9) removed.add(e.id);
+          } else if (s.kind === 'source' && s.start >= f.start - 1e-9 && s.start < f.end - 1e-9) {
+            warnings.push(`${s.id} is skipped: ${f.actorId} is frozen by ${f.id}`);
+            s.suppressed = true;
+            for (const e of events) if (e.segmentId === s.id) removed.add(e.id);
+          }
+        }
+      }
+      const drop = new Set(segments.filter((s) => s.suppressed).map((s) => s.id));
+      let grew = true;
+      while (grew) {
+        grew = false;
+        for (const s of segments) {
+          if (!drop.has(s.id) && ((s.cause && removed.has(s.cause)) || (s.anchorEvent && removed.has(s.anchorEvent)))) {
+            drop.add(s.id); grew = true;
+            warnings.push(`${s.id} does not happen: its cue ${s.cause || s.anchorEvent} was interrupted`);
+            for (const e of events) if (e.segmentId === s.id) removed.add(e.id);
+          }
+        }
+      }
+      if (!removed.size && !drop.size) break;
+      for (let k = events.length - 1; k >= 0; k--) if (removed.has(events[k].id)) events.splice(k, 1);
+      for (let k = segments.length - 1; k >= 0; k--) if (drop.has(segments[k].id)) { segById.delete(segments[k].id); segments.splice(k, 1); }
+      // a complete event for an interrupted segment now sits at the interruption
+      for (const s of segments) if (s.interruptedAt !== undefined && !events.some((e) => e.segmentId === s.id && e.kind === EVENT_COMPLETE)) {
+        events.push({ id: `${s.id}@interrupted`, segmentId: s.id, actorId: s.actorId, event: 'interrupted', name: `${s.actorId}.${s.semantic || s.id}.interrupted`,
+          time: s.interruptedAt, label: 'interrupted', kind: 'interrupted' });
+      }
+      if (!drop.size) break;
+    }
   }
-  warnings.push(`Rule ${rule.id}: unsupported reaction type ${r.type}`);
+
+  // ---------------------------------------------------------------- props
+  function checkProps() {
+    const owner = new Map();
+    for (const e of [...events].sort((a, b) => a.time - b.time)) {
+      if (!e.prop) continue;
+      if (e.prop.op === 'attach') {
+        const cur = owner.get(e.prop.propId);
+        if (cur && cur !== e.prop.actorId) { warnings.push(`${e.id}: ${e.prop.propId} is already held by ${cur}`); e.rejected = true; continue; }
+        owner.set(e.prop.propId, e.prop.actorId);
+      } else if (e.prop.op === 'place') owner.delete(e.prop.propId);
+    }
+  }
+
+  function gestureTarget(spec, c, warn, id) {
+    if (Array.isArray(spec.target) && spec.target.length === 3) return spec.target.map(Number);
+    if (spec.propId) {
+      const p = propRest.get(spec.propId);
+      if (!p) { warn.push(`${id}: unknown prop ${spec.propId}`); return null; }
+      if (spec.gesture === 'reach') return [...p];
+    }
+    if (spec.location && LOCATIONS[spec.location]) return [...LOCATIONS[spec.location].position];
+    if (spec.gesture === 'tableSlam') {
+      // the tabletop in front of the actor's right hand
+      const fx = Math.sin(c.facing); const fz = Math.cos(c.facing);
+      const rx = -fz; const rz = fx;
+      const x = clamp(c.position[0] + fx * 0.45 + rx * 0.18, TABLE.minX + 0.08, TABLE.maxX - 0.08);
+      const z = clamp(c.position[2] + fz * 0.45 + rz * 0.18, TABLE.minZ + 0.08, TABLE.maxZ - 0.08);
+      const onTable = Math.abs(x - (c.position[0] + fx * 0.45 + rx * 0.18)) < 0.35 && Math.abs(z - (c.position[2] + fz * 0.45 + rz * 0.18)) < 0.35;
+      if (!onTable) warn.push(`${id}: ${spec.actorId || 'actor'} is not standing at the table; the slam cannot reach the tabletop`);
+      return [round3(x), TABLE.topY, round3(z)];
+    }
+    if (spec.gesture === 'putDown') return [round3(c.position[0] + Math.sin(c.facing) * 0.5), TABLE.topY, round3(c.position[2] + Math.cos(c.facing) * 0.5)];
+    warn.push(`${id}: gesture ${spec.gesture} needs a target`);
+    return null;
+  }
+}
+
+function destination(to, warnings, id) {
+  if (typeof to === 'string') {
+    const l = LOCATIONS[to];
+    if (!l) { warnings.push(`${id}: unknown location ${to}`); return null; }
+    return { location: to, position: [...l.position], facing: l.facing };
+  }
+  if (Array.isArray(to) && to.length >= 2) return { location: null, position: [Number(to[0]), Number(to[1]) || 0, Number(to[to.length - 1])], facing: null };
+  warnings.push(`${id}: walk needs a destination`);
   return null;
 }
 
-export function reactionId(ruleId) {
-  return `rx:${ruleId}`;
+function beatsOf(lines, events) {
+  const t = new Set(lines.map((l) => round3(l.start)));
+  for (const e of events) if (e.kind === 'marker' && e.markerType === 'contact') t.add(round3(e.time));
+  return [...t].sort((a, b) => a - b);
 }
+
+const order = (s) => (s.kind === 'source' ? 0 : 1);
+const snake = (s) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+const short = (s) => { const w = String(s || '').split(/\s+/); return w.slice(0, 6).join(' ') + (w.length > 6 ? '…' : ''); };
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const round3 = (v) => Math.round(v * 1000) / 1000;
 
 function clampSpeed(s) {
   const v = Number(s) || 1;
@@ -173,7 +603,7 @@ function clampDuration(ms, fallbackS) {
 function normalizeMarkers(markers) {
   return (markers || [])
     .filter((m) => m && m.id)
-    .map((m) => ({ id: String(m.id), label: m.label || String(m.id),
+    .map((m) => ({ id: String(m.id), label: m.label || String(m.id), type: m.type || null,
       normalizedTime: Math.min(1, Math.max(0, Number(m.normalizedTime) || 0)) }));
 }
 
@@ -185,52 +615,55 @@ export function isRuleInCycle(rule, rules) {
   while (cur) {
     if (seen.has(cur.id)) return true;
     seen.add(cur.id);
-    cur = byRx.get(cur.trigger?.actionId);
+    const id = String(cur.trigger?.actionId || '').replace(/~.*$/, '');
+    cur = byRx.get(id);
   }
   return false;
 }
 
+const BODY = new Set(['playAnimation', 'walk', 'gesture']);
+
 /**
  * Semantic state of one actor at time t, reconstructed purely from the schedule.
- * Returns the body layer (clip + local time, optional fade-from), plus overlays
- * (lookAt, freeze). Freeze holds the body pose the actor had at freeze start.
+ * Returns the body layer (clip + local time, optional fade-from, gesture), plus overlays
+ * (lookAt, freeze). Freeze holds the complete body state the actor had at freeze start.
  */
-export function actorStateAt(schedule, actorId, t, exclude = new Set()) {
+export function actorStateAt(schedule, actorId, t, exclude = new Set(), inclusive = false) {
   const segs = schedule.segments.filter((s) => s.actorId === actorId && !exclude.has(s));
-  const body = segs.filter((s) => s.type === 'playAnimation');
+  const body = segs.filter((s) => BODY.has(s.type));
   const freezes = segs.filter((s) => s.type === 'freeze' && s.start <= t && t < s.end);
   const looks = segs.filter((s) => s.type === 'lookAt' && s.start <= t && t < s.end);
 
   if (freezes.length) {
     const f = freezes[freezes.length - 1];
-    // Ignore every freeze starting at or after f, so the held pose comes from strictly earlier state.
     const skip = new Set([...exclude, ...freezes.filter((g) => g.start >= f.start)]);
-    const held = actorStateAt(schedule, actorId, f.start, skip);
-    return { ...held, frozenBy: f.id, lookAt: lookAtState(looks, t), active: [f.id, ...held.active] };
+    const held = actorStateAt(schedule, actorId, f.start, skip, true);
+    return { ...held, fadeFrom: null, frozenBy: f.id, frozenAt: f.start, lookAt: lookAtState(segs.filter((s) => s.type === 'lookAt' && s.start <= f.start && f.start < s.end), f.start), active: [f.id, ...held.active] };
   }
 
-  const activeBody = body.filter((s) => s.start <= t && t < s.end);
+  const isActive = (s) => s.start <= t && (t < s.end || (inclusive && s.interruptedAt !== undefined && t <= s.end + 1e-9));
+  const activeBody = body.filter(isActive);
   const current = activeBody.length ? activeBody[activeBody.length - 1] : null;
   let fadeFrom = null;
   if (current && t - current.start < FADE_S) {
-    const prev = body.filter((s) => s !== current && s.start <= current.start && s.end > current.start - FADE_S)
-      .pop();
+    const prev = body.filter((s) => s !== current && s.start <= current.start && s.end > current.start - FADE_S).pop();
     if (prev) fadeFrom = { segmentId: prev.id, clip: prev.clip, localTime: localTime(prev, Math.min(t, prev.end - 1e-4)),
       weight: 1 - (t - current.start) / FADE_S };
   }
-  // After the last body segment ends, fade back to the base animation.
   let returning = null;
   if (!current) {
     const last = body.filter((s) => s.end <= t).sort((a, b) => a.end - b.end).pop();
-    if (last && t - last.end < FADE_S) {
+    if (last && t - last.end < FADE_S && last.type !== 'walk') {
       returning = { segmentId: last.id, clip: last.clip, localTime: localTime(last, last.end - 1e-4),
         weight: 1 - (t - last.end) / FADE_S };
     }
   }
   return {
     segmentId: current?.id || null,
+    type: current?.type || null,
     clip: current?.clip || null,
-    localTime: current ? localTime(current, t) : null,
+    localTime: current ? localTime(current, Math.min(t, current.end)) : null,
+    gesture: current?.type === 'gesture' ? gestureState(current, Math.min(t, current.end)) : null,
     fadeFrom: fadeFrom || returning,
     frozenBy: null,
     lookAt: lookAtState(looks, t),
@@ -238,20 +671,30 @@ export function actorStateAt(schedule, actorId, t, exclude = new Set()) {
   };
 }
 
+/** Where a gesture is at time t: phase, progress inside the phase and overall progress. */
+export function gestureState(seg, t) {
+  const d = seg.plannedDuration ?? seg.duration;
+  const u = d > 0 ? Math.min(1, Math.max(0, (t - seg.start) / d)) : 1;
+  const ph = seg.phases.find((p) => u >= p.start && u < p.end) || seg.phases[seg.phases.length - 1];
+  const pu = ph.end > ph.start ? Math.min(1, Math.max(0, (u - ph.start) / (ph.end - ph.start))) : 1;
+  return { segmentId: seg.id, gesture: seg.gesture, hand: seg.hand, target: seg.target, propId: seg.propId, phase: ph.id, phaseU: pu, u };
+}
+
 function lookAtState(looks, t) {
   if (!looks.length) return null;
   const l = looks[looks.length - 1];
   const ramp = 0.3;
   const w = Math.min(1, (t - l.start) / ramp, (l.end - t) / ramp);
-  return { segmentId: l.id, targetActorId: l.lookAtActorId, weight: Math.max(0, w) };
+  return { segmentId: l.id, targetActorId: l.lookAtActorId, point: l.lookAtPoint || null, weight: Math.max(0, w) };
 }
 
 export function localTime(seg, t) {
   const tt = Math.min(Math.max(t - seg.start, 0), seg.duration) * seg.speed;
-  // Repeated source actions loop the clip inside their duration.
+  if (seg.type === 'walk' || seg.type === 'gesture') return tt % seg.clipDuration;
   if (tt >= seg.clipDuration && seg.duration * seg.speed > seg.clipDuration + 1e-6) {
     const r = tt % seg.clipDuration;
-    return tt >= seg.duration * seg.speed - 1e-6 ? seg.clipDuration : r;
+    const planned = (seg.interruptedAt !== undefined ? seg.plannedDuration ?? seg.duration : seg.duration) * seg.speed;
+    return tt >= planned - 1e-6 ? seg.clipDuration : r; // an interrupted repeat holds its current frame
   }
   return Math.min(tt, seg.clipDuration);
 }
@@ -261,7 +704,7 @@ export function eventsBetween(schedule, t0, t1) {
   return schedule.events.filter((e) => e.time > t0 && e.time <= t1);
 }
 
-/** Rules (and derived segments) that depend on the given event id. */
+/** Segments that were caused by the given event id. */
 export function dependentsOf(schedule, eventId) {
   return schedule.segments.filter((s) => s.cause === eventId);
 }

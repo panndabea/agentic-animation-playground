@@ -1,11 +1,12 @@
 // Scene data model helpers: demos, actor creation, serialization, persistence.
 import { MAX_ACTORS } from './schedule.js';
+import { scene90 } from './scene90.js';
 import { validateScene } from './validate.js';
 import { presetCamera } from './camera.js';
 
 export const FORMAT = 'agentic-animation-playground/scene';
-export const FORMAT_VERSION = 1;
-export const ACTOR_COLORS = ['#f2b13c', '#4fb3f2', '#ef6b9a', '#6fd38a', '#b48cf2'];
+export const FORMAT_VERSION = 2;
+export const ACTOR_COLORS = ['#f2b13c', '#4fb3f2', '#ef6b9a', '#6fd38a', '#b48cf2', '#f2803c', '#3cd6c8', '#d6d23c', '#8a9bf2', '#f26b6b', '#a3d65c', '#c98af2'];
 const SCENE_KEY = 'aap.scene.v1';
 const FAV_KEY = 'aap.favorites.v1';
 
@@ -53,6 +54,7 @@ function trio(withRules) {
 }
 
 export function demoScene(name) {
+  if (name === 'scene90') return scene90();
   if (name === 'group') return trio(true);
   if (name === 'director') return trio(false);
   return {
@@ -101,17 +103,19 @@ export function removeActor(scene, id) {
 }
 
 /** Export payload. Only whitelisted scene fields — never credentials. */
+export const V2_KEYS = ['dialogue', 'props', 'notes', 'constraints', 'groups', 'changes'];
+export const ACTOR_KEYS = ['id', 'name', 'personality', 'emotion', 'character', 'currentAnimation', 'speed', 'loop', 'position', 'rotation', 'role', 'posture', 'chair', 'business'];
 export function serialize(scene) {
   return {
     format: FORMAT,
     version: FORMAT_VERSION,
     exportedAt: new Date().toISOString(),
     meta: { ...scene.meta },
-    actors: scene.actors.map(({ id, name, personality, emotion, character, currentAnimation, speed, loop, position, rotation }) =>
-      ({ id, name, personality, emotion, character, currentAnimation, speed, loop, position, rotation })),
+    actors: scene.actors.map((a) => Object.fromEntries(ACTOR_KEYS.filter((k) => a[k] !== undefined).map((k) => [k, a[k]]))),
     actions: scene.actions,
     rules: scene.rules,
     cameras: scene.cameras || [],
+    ...Object.fromEntries(V2_KEYS.filter((k) => scene[k] !== undefined).map((k) => [k, scene[k]])),
   };
 }
 

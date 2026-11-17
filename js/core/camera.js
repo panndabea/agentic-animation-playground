@@ -110,7 +110,17 @@ export function sanitizeCamera(c) {
     near,
     far: Math.max(near + 0.1, num(c.far, 0.2, 5000, 1000)),
     enabled: c.enabled !== false,
+    ...(typeof c.setupId === 'string' && ID_RE.test(c.setupId) ? { setupId: c.setupId } : {}),
+    ...(typeof c.note === 'string' ? { note: c.note.slice(0, 400) } : {}),
+    ...cue('inPoint', c.inPoint), ...cue('outPoint', c.outPoint),
+    ...(typeof c.source === 'string' ? { source: c.source.slice(0, 20) } : {}),
   };
+}
+/** In/out points are scene cues ({lineId, edge}) or seconds. */
+function cue(key, v) {
+  if (typeof v === 'number' && Number.isFinite(v)) return { [key]: Math.max(0, v) };
+  if (isObj(v) && typeof v.lineId === 'string' && ID_RE.test(v.lineId)) return { [key]: { lineId: v.lineId, edge: v.edge === 'end' ? 'end' : 'start' } };
+  return {};
 }
 
 /** Validates an imported camera list: drops invalid / duplicate entries and keeps at most four. */
@@ -130,4 +140,20 @@ export function validateCameras(list, warnings) {
 
 export function cameraLabel(c, i) {
   return `CAM ${i + 1} · ${c.name} · ${Math.round(c.focalLengthMm)} mm`;
+}
+
+/** Resolve an in/out cue ({lineId, edge} or seconds) against a compiled schedule. */
+export function cueTime(cue, schedule) {
+  if (typeof cue === 'number') return cue;
+  const l = cue?.lineId && schedule?.lineById?.get(cue.lineId);
+  return l ? l[cue.edge === 'end' ? 'end' : 'start'] : null;
+}
+
+/** True while t lies between the camera's in and out points (open ends are unbounded). */
+export function cameraLive(c, schedule, t) {
+  if (c.inPoint === undefined && c.outPoint === undefined) return null;
+  const a = c.inPoint === undefined ? -Infinity : cueTime(c.inPoint, schedule);
+  const b = c.outPoint === undefined ? Infinity : cueTime(c.outPoint, schedule);
+  if (a === null || b === null) return null;
+  return t >= a && t <= b;
 }

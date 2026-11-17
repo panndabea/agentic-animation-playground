@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { loadLibrary } from './engine/library.js';
 import { ActorView } from './engine/actor.js';
 import { Stage } from './engine/stage.js';
+import { buildCrisisRoom, PropsView, applyGesture } from './engine/crisisroom.js';
+import { evaluateSceneAt } from './core/evaluate.js';
 import { compileSchedule, actorStateAt, eventsBetween, FADE_S, MAX_ACTORS } from './core/schedule.js';
 import { cloneScene, validateScene } from './core/validate.js';
 import { EMOTIONS, isLoopClip } from './core/catalog.js';
@@ -13,6 +15,7 @@ import { initInspector } from './ui/inspector.js';
 import { initTimeline } from './ui/timeline.js';
 import { initDirector } from './ui/director.js';
 import { initStudio } from './ui/studio.js';
+import { initViewfinder } from './ui/viewfinder.js';
 import { h } from './ui/dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,9 +23,9 @@ const listeners = {};
 
 const app = {
   lib: null, scene: null, schedule: null, clipMarkers: {}, views: new Map(), rt: new Map(), states: new Map(),
-  selectedId: null, selectedSeg: null, time: 0, playing: false, loopScene: false, history: [], favorites: loadFavorites(),
+  selectedId: null, selectedSeg: null, contacts: new Map(), sceneState: null, setView: null, propsView: null, time: 0, playing: false, loopScene: false, history: [], favorites: loadFavorites(),
   showSkeleton: false,
-  on(evt, fn) { (listeners[evt] ||= []).push(fn); },
+  on(evt, fn) { (listeners[evt] ||= []).push(fn); return () => { listeners[evt] = listeners[evt].filter((f) => f !== fn); }; },
   emit(evt, ...args) { for (const fn of listeners[evt] || []) fn(...args); },
   clipDuration: (name) => app.lib?.clipMap.get(name)?.duration,
   actor: (id) => app.scene.actors.find((a) => a.id === id),
@@ -37,6 +40,7 @@ const app = {
   },
   commit(next, { record = true } = {}) {
     if (record) app.checkpoint();
+    next.meta = { ...(next.meta || {}), revision: (Number(app.scene?.meta?.revision) || 0) + 1 };
     app.scene = next;
     recompile();
     scheduleSave();
@@ -82,6 +86,13 @@ const app = {
     app.emit('play');
   },
   pause() { app.playing = false; app.emit('play'); },
+  /** Jump to the previous/next dialogue line start (beat stepping). */
+  stepLine(dir) {
+    const starts = (app.schedule.lines || []).map((l) => l.start).sort((a, b) => a - b);
+    const t = app.time;
+    const to = dir > 0 ? starts.find((s) => s > t + 0.01) : [...starts].reverse().find((s) => s < t - 0.05);
+    if (to !== undefined) app.seek(to);
+  },
   togglePlay() { app.playing ? app.pause() : app.play(); },
 
   setBaseClip(actorId, clip) {
@@ -162,7 +173,7 @@ app.setBaseClock = (id, clock) => {
 };
 
 function baseRate(a) {
-  return (a.speed || 1) * (EMOTIONS[a.emotion]?.speed || 1);
+  return (a.speed || 1) * (EMOTIONS[app.schedule?.emotions?.[a.id] ?? a.emotion]?.speed || 1);
 }
 
 /** Deterministic base-layer clock for actor a at scene time t (pauses while frozen). */
@@ -189,6 +200,7 @@ function scheduleSave() {
 }
 
 let stage;
+Object.defineProperty(window, "__stage", { get: () => stage });
 function recompile() {
   app.schedule = compileSchedule(app.scene, app.clipDuration, app.clipMarkers);
   if (app.selectedSeg && !app.schedule.segById.has(app.selectedSeg)) app.selectedSeg = null;
@@ -217,6 +229,28 @@ function recompile() {
     v.setSkeletonVisible(app.showSkeleton, stage.scene);
   }
   if (!app.actor(app.selectedId)) app.selectedId = app.scene.actors[0]?.id;
+  syncSet();
+}
+
+const isSet90 = () => app.scene?.meta?.set === 'eibsee_crisis_room';
+function syncSet() {
+  const want = isSet90();
+  if (want && !app.setView) { app.setView = buildCrisisRoom(); stage.scene.add(app.setView); }
+  if (!want && app.setView) { stage.scene.remove(app.setView); app.setView.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); app.setView = null; }
+  stage.setEnvironment(want ? 'set' : 'studio');
+  const props = app.scene.props || [];
+  const key = props.map((p) => `${p.id}:${p.kind}`).join('|');
+  if (app.propsView && (app.propsView.key !== key || !props.length)) { app.propsView.dispose(); app.propsView = null; }
+  if (props.length && !app.propsView) app.propsView = new PropsView(stage.scene, props);
+}
+
+function restActor(a, ss, r) {
+  const rest = ss?.restClip;
+  if (!rest || rest === a.currentAnimation) { r.rest = a.currentAnimation; return a; }
+  const b = { ...a, currentAnimation: rest, loop: true };
+  if (app.playing && r.rest && r.rest !== rest && app.clipDuration(r.rest)) r.fade = { clip: r.rest, time: baseLocalTime({ ...a, currentAnimation: r.rest, loop: true }, r.clock), age: 0 };
+  r.rest = rest;
+  return b;
 }
 
 function layersFor(a, st, r) {
@@ -241,13 +275,18 @@ function layersFor(a, st, r) {
 
 const _tgt = new THREE.Vector3();
 function evaluateAll(dt) {
-  for (const a of app.scene.actors) {
-    const v = app.views.get(a.id);
+  const full = app.scene.dialogue || app.scene.props || isSet90() || app.schedule.segments.some((s) => s.type === 'walk');
+  app.sceneState = full ? evaluateSceneAt(app.schedule, app.scene, app.time) : null;
+  for (const a0 of app.scene.actors) {
+    const v = app.views.get(a0.id);
     if (!v) continue;
-    const st = actorStateAt(app.schedule, a.id, app.time);
-    app.states.set(a.id, st);
+    const ss = app.sceneState?.actors[a0.id];
+    const st = ss || actorStateAt(app.schedule, a0.id, app.time);
+    app.states.set(a0.id, st);
+    if (ss) { v.group.position.fromArray(ss.position); v.group.rotation.set(0, ss.facing, 0); }
+    const a = ss ? restActor(a0, ss, runtime(a0.id)) : a0;
     const r = runtime(a.id);
-    if (dt && !st.frozenBy) {
+    if (dt && !st.frozenBy && (app.playing || !full)) { // a paused canonical scene stands still
       if (app.playing && r.paused) r.offset -= dt * baseRate(a);
       else if (!app.playing && !r.paused) r.offset += dt * baseRate(a);
     }
@@ -260,9 +299,26 @@ function evaluateAll(dt) {
     const v = app.views.get(a.id);
     const st = app.states.get(a.id);
     if (!v || !st) continue;
-    const target = st.lookAt && app.views.get(st.lookAt.targetActorId);
-    v.overlay({ emotion: a.emotion, clock: app.time + performance.now() * 0, lookAtTarget: target ? target.headWorld(_tgt) : null, lookAtWeight: st.lookAt?.weight || 0 });
+    const fixed = st.lookAt?.frozenPoint || (!st.lookAt?.targetActorId && st.lookAt?.point);
+    const target = !fixed && st.lookAt && app.views.get(st.lookAt.targetActorId);
+    const point = fixed ? _tgt.fromArray(fixed) : null;
+    v.overlay({ emotion: app.schedule.emotions?.[a.id] ?? a.emotion, clock: st.frozenBy ? st.frozenAt : app.time, lookAtTarget: target ? target.headWorld(_tgt) : point, lookAtWeight: st.lookAt?.weight || 0 });
+    if (st.gesture) app.contacts.set(a.id, applyGesture(v, st, st.gesture.propRest));
+    else app.contacts.delete(a.id);
   }
+  if (app.propsView && app.sceneState) app.propsView.update(app.sceneState, app.views);
+  updateSubtitles();
+}
+
+function updateSubtitles() {
+  const box = $('subtitles');
+  const lines = app.sceneState?.lines || [];
+  const key = lines.map((l) => l.id).join(',');
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.hidden = !lines.length;
+  box.replaceChildren(...lines.map((l) => h('div', { 'data-line': l.id, style: `--c:${colorOf(app.scene, l.speaker)}` },
+    h('span', { class: 'who' }, app.actorName(l.speaker)), l.parenthetical ? h('span', { class: 'par' }, `(${l.parenthetical})`) : null, l.text)));
 }
 
 function updateLabels() {
@@ -302,8 +358,8 @@ function frame(now) {
     if (evs.length) app.emit('cues', evs);
   }
   evaluateAll(dt); // once per frame; every camera view below renders this same state
-  if (app.studio.mode === 'stage') updateLabels();
-  app.studio.render();
+  if (app.studio.mode === 'stage' && !app.viewfinder.open) updateLabels();
+  if (!app.viewfinder.render()) app.studio.render();
   app.emit('frame');
   requestAnimationFrame(frame);
 }
@@ -341,6 +397,9 @@ function setupTopbar() {
   app.on('scene', () => { $('btn-add-actor').disabled = app.scene.actors.length >= MAX_ACTORS; });
   window.addEventListener('pagehide', () => { clearTimeout(saveTimer); saveScene(app.scene); });
   $('btn-undo').onclick = () => app.undo();
+  $('tl-prev-line').onclick = () => app.stepLine(-1);
+  $('tl-next-line').onclick = () => app.stepLine(1);
+  $('btn-scene90').onclick = () => { app.loadScene(demoScene('scene90'), 'Loaded Scene 90 — press ▶ or jump to a dialogue line in the timeline.'); };
   $('demo-select').onchange = (e) => {
     const v = e.target.value;
     e.target.value = '';
@@ -421,6 +480,7 @@ async function main() {
   initTimeline(app);
   initDirector(app);
   app.studio = initStudio(app);
+  app.viewfinder = initViewfinder(app, { stage, studio: app.studio });
   app.seek(0);
   app.emit('scene');
   document.body.dataset.ready = 'true';
