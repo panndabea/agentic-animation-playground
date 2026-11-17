@@ -37,6 +37,13 @@ export function initStudio(app) {
   const camData = (id) => cams().find((c) => c.id === id);
   const indexOf = (id) => cams().findIndex((c) => c.id === id);
   const full = () => cams().length >= MAX_CAMERAS;
+  /** The four monitored setups: the first four, with the selected setup taking the last slot when it is further down the list. */
+  const monitored = () => {
+    const list = cams(); const shown = list.slice(0, MONITOR_SLOTS);
+    const sel = list.find((c) => c.id === app.selectedCameraId);
+    if (sel && !shown.includes(sel)) shown[MONITOR_SLOTS - 1] = sel;
+    return shown;
+  };
   const editorObjects = () => [stage.grid, tcHelper, ...(app.editorExtras || []), ...rig.editorObjects(),
     ...[...app.views.values()].flatMap((v) => [v.ring, v.skeleton]).filter(Boolean)];
   const v3 = new THREE.Vector3();
@@ -216,6 +223,7 @@ export function initStudio(app) {
       h('div', { class: 'btn-row' },
         h('button', { id: 'cam-from-view', type: 'button', class: 'accent', disabled: full(), onclick: addFromView, title: 'New camera at the current Stage orbit view' }, '+ Camera from current view'),
         presetSelect('cam-preset')),
+      list.length > MONITOR_SLOTS ? h('p', { class: 'note', id: 'cam-monitored' }, `${list.length} saved setups · the monitors show ${MONITOR_SLOTS} (the selected setup takes the last monitor).`) : null,
       h('p', { class: 'note' }, full() ? `At most ${MAX_CAMERAS} cameras — remove one to add another.` : 'Presets are approximate, actor-relative starting points (selected actor), not exact compositions.'),
       c ? cameraForm(c) : h('p', { class: 'note' }, list.length ? 'Select a camera above, or click a camera gizmo on the Stage.' : 'No cameras yet. Orbit the Stage view to a framing you like and press “Camera from current view”.'),
     ]);
@@ -302,7 +310,8 @@ export function initStudio(app) {
     if (maximized && !camData(maximized)) maximized = null;
     const grid = $('monitors');
     grid.classList.toggle('maxed', !!maximized);
-    grid.replaceChildren(...Array.from({ length: MAX_CAMERAS }, (_, i) => (list[i] ? monitorCell(list[i], i) : emptyCell(i))));
+    const shown = monitored();
+    grid.replaceChildren(...Array.from({ length: MONITOR_SLOTS }, (_, i) => (shown[i] ? monitorCell(shown[i], list.indexOf(shown[i])) : emptyCell(i))));
     lastTc = ''; // new cells start with empty timecodes
     $('st-capture-all').disabled = !list.some((c) => c.enabled);
     $('st-contact').disabled = !list.some((c) => c.enabled);
@@ -384,7 +393,7 @@ export function initStudio(app) {
     const g = sheet.getContext('2d');
     g.fillStyle = '#090b0f'; g.fillRect(0, 0, sheet.width, sheet.height);
     const t = app.time.toFixed(2);
-    cams().filter((c) => c.enabled).slice(0, MONITOR_SLOTS).forEach((c, i) => {
+    monitored().forEach((c, i) => {
       const x = (i % 2) * W; const y = Math.floor(i / 2) * H;
       if (c.enabled) g.drawImage(captureCanvas(c.id, SHEET_TILE), x, y);
       g.fillStyle = '#000000b0'; g.fillRect(x, y + H - 34, W, 34);

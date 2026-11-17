@@ -552,6 +552,7 @@ async function main() {
   app.studio = initStudio(app);
   app.viewfinder = initViewfinder(app, { stage, studio: app.studio });
   app.workspace = initWorkspace(app);
+  if (app.phoneMode) stage.setQuality(0.6); // iPhone 7 class GPUs: fewer pixels, steadier frame rate
   if (app.phoneMode) app.phone = initPhoneLink(app); else app.vflinkUi = initViewfinderLink(app);
   app.seek(0);
   app.emit('scene');
