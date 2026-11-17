@@ -253,8 +253,6 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       const prop = spec.propId ? (scene.props || []).find((p) => p.id === spec.propId) : null;
       if (gesture === 'reach' && prop) {
         if (prop.kind && !can(prop, 'pickUp') && !can(prop, 'reach')) { warnings.push(`${base.id}: ${prop.id} (${prop.kind}) cannot be picked up`); return null; }
-        const d = Math.hypot(target[0] - c.position[0], target[2] - c.position[2]);
-        if (d > REACH_M) { warnings.push(`${base.id}: ${prop.id} is out of reach for ${actorId} (${d.toFixed(2)} m; walk closer first)`); return null; }
       }
       if (gesture === 'putDown' && !surfaceAt(target)) { warnings.push(`${base.id}: [${target.join(', ')}] is not on a surface; ${spec.propId || 'the prop'} would float or intersect`); return null; }
       if (gesture === 'business' && !BUSINESS[spec.business]) { warnings.push(`${base.id}: unknown business "${spec.business}" (available: ${Object.keys(BUSINESS).join(', ')})`); return null; }
@@ -642,15 +640,26 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
   // ---------------------------------------------------------------- props
   function checkProps() {
     const owner = new Map(); const hands = new Map(); // propId → actor, actor:hand → propId
+    const propAt = new Map((scene.props || []).map((p) => [p.id, p.position]));
+    // where an actor stands at time t: the end of the last finished walk, else its start position
+    const whereAt = (id, t) => {
+      let pos = actors.get(id)?.position || null; let last = -Infinity;
+      for (const s of segments) if (s.actorId === id && s.type === 'walk' && !s.suppressed && s.end <= t + 1e-9 && s.end > last && s.path?.length) { last = s.end; pos = s.path[s.path.length - 1]; }
+      return pos;
+    };
     for (const e of [...events].sort((a, b) => a.time - b.time)) {
       if (!e.prop) continue;
       if (e.prop.op === 'attach') {
         const cur = owner.get(e.prop.propId);
         if (cur && cur !== e.prop.actorId) { warnings.push(`${e.id}: ${e.prop.propId} is already held by ${cur}`); e.rejected = true; continue; }
+        const at = whereAt(e.prop.actorId, e.time); const rest = propAt.get(e.prop.propId);
+        const d = at && rest ? Math.hypot(rest[0] - at[0], rest[2] - at[2]) : 0;
+        if (d > REACH_M) { warnings.push(`${e.id}: ${e.prop.propId} is out of reach for ${e.prop.actorId} (${d.toFixed(2)} m; walk closer first)`); e.rejected = true; continue; }
         const hk = `${e.prop.actorId}:${e.prop.hand || 'r'}`;
         if (hands.has(hk) && hands.get(hk) !== e.prop.propId) { warnings.push(`${e.id}: ${e.prop.actorId}'s ${e.prop.hand === 'l' ? 'left' : 'right'} hand already holds ${hands.get(hk)}`); e.rejected = true; continue; }
         owner.set(e.prop.propId, e.prop.actorId); hands.set(hk, e.prop.propId);
       } else if (e.prop.op === 'place') {
+        propAt.set(e.prop.propId, e.prop.position);
         for (const [k, v] of hands) if (v === e.prop.propId) hands.delete(k);
         owner.delete(e.prop.propId);
       }
