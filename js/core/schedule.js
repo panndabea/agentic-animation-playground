@@ -80,10 +80,19 @@ export function effectiveScene(scene) {
   const actions = (scene.actions || []).filter(live).map((a) => ({ ...a }));
   const dialogue = (scene.dialogue || []).filter(live).map((l) => ({ ...l }));
   const actors = (scene.actors || []).map((a) => ({ ...a }));
+  const rules = (scene.rules || []).filter((r) => r && r.enabled !== false && live(r));
   for (const n of scene.notes || []) {
     if (n.enabled === false) continue;
     for (const e of n.emotions || []) { const a = actors.find((x) => x.id === e.actorId); if (a) a.emotion = e.emotion; }
     for (const p of n.patches || []) {
+      if (p.ruleId) {
+        const i = rules.findIndex((x) => x.id === p.ruleId);
+        if (i < 0 || p.set?.delayMs === undefined) continue;
+        const r = rules[i] = { ...rules[i], patchedBy: [...(rules[i].patchedBy || []), n.id] };
+        if (p.actorId) r.actorDelayMs = { ...(r.actorDelayMs || {}), [p.actorId]: Number(p.set.delayMs) || 0 };
+        else { r.delayMs = Number(p.set.delayMs) || 0; delete r.offsetMs; }
+        continue;
+      }
       if (p.lineId) {
         const l = dialogue.find((x) => x.id === p.lineId);
         if (l) { Object.assign(l, p.set || {}); (l.patchedBy ||= []).push(n.id); }
@@ -97,7 +106,7 @@ export function effectiveScene(scene) {
       (a.patchedBy ||= []).push(n.id);
     }
   }
-  return { ...scene, actors, actions, dialogue, rules: (scene.rules || []).filter((r) => r && r.enabled !== false && live(r)),
+  return { ...scene, actors, actions, dialogue, rules,
     constraints: (scene.constraints || []).filter((c) => c && c.enabled !== false && live(c)) };
 }
 
@@ -342,9 +351,10 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
     if (r.error) { warnings.push(`Rule ${rule.id}: ${r.error}`); return true; }
     const offMs = Number(rule.offsetMs ?? rule.delayMs) || 0;
     if (offMs < 0 && !rule.anticipate) warnings.push(`Rule ${rule.id}: negative offset needs "anticipate"; using 0`);
-    const t0 = r.time + (offMs < 0 && !rule.anticipate ? 0 : offMs) / 1000;
     const trigActor = events.find((e) => e.id === r.eventId)?.actorId;
     for (const target of targetsOf(rule, trigActor)) {
+      const ms = rule.actorDelayMs?.[target] ?? offMs;
+      const t0 = r.time + (ms < 0 && !rule.anticipate ? 0 : ms) / 1000;
       if (!actors.has(target)) { warnings.push(`Rule ${rule.id}: unknown target actor ${target}`); continue; }
       if (rule.onlyIf && !conditionHolds(rule.onlyIf, target, r.time)) continue;
       const seg = deriveReaction(rule, target, r.eventId, multi(rule));

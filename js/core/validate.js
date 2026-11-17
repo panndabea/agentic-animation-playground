@@ -193,6 +193,19 @@ export function validateDirection(direction, ctx) {
   for (const [i, p] of patches.entries()) {
     const at = `patches[${i}]`;
     if (!isObj(p) || !isObj(p.set)) { errors.push(`${at} needs "set".`); continue; }
+    if (p.ruleId !== undefined) {
+      const rule = next.rules.find((r) => r.id === p.ruleId);
+      const keys = Object.keys(p.set);
+      if (!rule) errors.push(`${at}: rule "${p.ruleId}" does not exist.`);
+      if (keys.length !== 1 || keys[0] !== 'delayMs') errors.push(`${at}: a rule patch can only set "delayMs".`);
+      checkRange(p.set, 'delayMs', `${at}.set`, errors);
+      if (p.actorId !== undefined && !actorIds.has(p.actorId)) errors.push(`${at}: actor "${p.actorId}" does not exist.`);
+      if (note && rule && !errors.length) {
+        (note.patches ||= []).push({ ruleId: p.ruleId, ...(p.actorId !== undefined ? { actorId: p.actorId } : {}), set: { delayMs: Number(p.set.delayMs) } });
+        changes.push({ kind: 'patch', id: p.ruleId, text: `Delay rule ${p.ruleId}${p.actorId ? ` for ${p.actorId}` : ''} to ${Number(p.set.delayMs)} ms after its trigger` });
+      }
+      continue;
+    }
     const bad = Object.keys(p.set).filter((k) => !PATCH_FIELDS.includes(k));
     if (bad.length) errors.push(`${at}: cannot patch ${bad.join(', ')} (allowed: ${PATCH_FIELDS.join(', ')}).`);
     if (p.lineId !== undefined) { if (!lineIds.has(p.lineId)) errors.push(`${at}: dialogue line "${p.lineId}" does not exist.`); }

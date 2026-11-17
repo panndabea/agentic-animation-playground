@@ -29,7 +29,8 @@ export const DIRECTION_SCHEMA = `{
              | { "op": "remove", "id": "<camera id>" } ],
   "note": { "text": "<the user's direction, verbatim>", "scope": { "actors": ["<actor id>"] } | { "group": "all | <group id>" } },
   "patches": [ { "actionId": "<existing action id>", "set": { "phases": [ { "id": "<phase id>", "duration": 1.5 } ], "anchor": { "lineId": "<line id>", "edge": "start", "offsetMs": -500 } } }
-             | { "lineId": "<line id>", "set": { "anchor": { "actionId": "<action id>", "event": "complete", "offsetMs": 300 } } } ],
+             | { "lineId": "<line id>", "set": { "anchor": { "actionId": "<action id>", "event": "complete", "offsetMs": 300 } } }
+             | { "ruleId": "<existing rule id>", "actorId": "<optional: only this target of a group rule>", "set": { "delayMs": 750 } } ],
   "constraints": [ { "type": "keepClear", "actorId": "<actor id>", "ofActorId": "<actor id>", "margin": 0.9 } ],
   "baseRevision": 0,
   "notes": [ "limitations, e.g. a requested motion that does not exist in the library" ]
@@ -38,7 +39,7 @@ export const DIRECTION_SCHEMA = `{
 export function buildMessages(scene, clips, clipMarkers, instruction, { events = [] } = {}) {
   const actors = scene.actors.map((a) => ({ id: a.id, name: a.name, personality: a.personality, emotion: a.emotion, idleClip: a.currentAnimation }));
   const actions = scene.actions.map((a) => ({ id: a.id, actorId: a.actorId, ...(a.type ? { type: a.type, gesture: a.gesture, to: a.to, phases: a.phases?.map((p) => p.id) } : { clip: a.clip, start: a.start }), markers: (a.markers || []).map((m) => m.id) }));
-  const rules = scene.rules.map((r) => ({ id: r.id, trigger: r.trigger, targetActorId: r.targetActorId, reaction: r.reaction }));
+  const rules = scene.rules.map((r) => ({ id: r.id, trigger: r.trigger, targetActorId: r.targetActorId, targetGroup: r.targetGroup, onlyIf: r.onlyIf, reaction: r.reaction, delayMs: r.offsetMs ?? r.delayMs ?? 0 }));
   const byCat = {};
   for (const c of clips) (byCat[c.category] ||= []).push(`${c.name} (${c.duration.toFixed(2)}s)`);
   const system = [
@@ -57,6 +58,7 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     '- Cameras are optional: only add a "cameras" list when the direction asks about cameras or shots. At most 4 cameras. Prefer presets (approximate actor-relative framing: master_wide, medium, close_up, reaction) and focal lengths 18, 24, 35, 50 or 85 mm on a 36x24 mm sensor. "fromView": true copies the user\'s current Stage view. Exact shot composition is not guaranteed; say so in "notes" when asked for precise framing.',
     '- Persistent director notes: when the direction is a standing instruction about how actors behave ("Everyone, stop reaching for your phones when Lackner hits the table"), include "note" with the original text and put every rule/action/patch it needs in the same object. Disabling the note later removes them all.',
     '- Address actors (targetActorId), a group (targetGroup) or everyone (targetGroup "all"). Use semantic events (e.g. trigger {actorId:"lackner", actionId:"lackner_table_slam", event:"impact"}) or dialogue lines ({lineId, edge}) — never absolute times.',
+    '- Making one actor react later or earlier to an existing rule ("Rothier should react half a second later") is a patch {ruleId, actorId, set:{delayMs}} in a note; delayMs is the new total delay after the trigger (current delay + change), so the reaction still follows its trigger when that moves.',
     '- Retiming an existing performance (e.g. "hesitate before reaching") is a patch on its phases; lengthening a phase before the contact moves the contact, phases after it do not.',
     '- Keep ids short snake_case. start is in seconds (0-120), speed 0.25-2, delayMs 0-10000.',
     '',
