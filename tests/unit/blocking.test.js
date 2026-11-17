@@ -56,3 +56,35 @@ test('unsupported style and unknown target are reported, not invented', () => {
   const n = expandPlan({ actorId: 'falk', steps: [{ type: 'moveTo', target: 'entrance', style: 'nervously' }] }, s);
   assert.ok(n.warnings.some((w) => w.includes('no nervous walk cycle')));
 });
+
+import { sceneHealth } from '../../js/core/health.js';
+
+test('Scene Health: base Scene 90 has no errors', () => {
+  const s = scene90();
+  const errs = sceneHealth(s, compileSchedule(s, cd, {})).filter((f) => f.severity === 'error');
+  assert.deepEqual(errs.map((f) => f.text), []);
+});
+
+test('Scene Health flags a walk that cannot finish before the next step and offers resolutions', () => {
+  const s = scene90();
+  const p = { actorId: 'bierpriegl', id: 'bp_late', anchor: { lineId: 'l12', edge: 'end' },
+    steps: [{ type: 'standUp' }, { type: 'moveTo', target: 'entrance', style: 'slowly' }, { type: 'wait', until: { lineId: 'l12', edge: 'end', offsetMs: 3000 } }, { type: 'faceTo', target: 'lackner' }] };
+  const res = validateDirection({ note: { text: 'late' }, blocking: p }, ctx(s));
+  assert.ok(res.ok, res.errors.join('\n'));
+  const f = sceneHealth(res.nextScene, compileSchedule(res.nextScene, cd, {})).find((x) => x.title === 'Movement cannot finish in time');
+  assert.ok(f, 'flagged');
+  assert.equal(f.actorId, 'bierpriegl');
+  assert.ok(f.resolutions.length >= 1);
+});
+
+test('Scene Health flags an occupied seat and a destination inside an obstacle', () => {
+  const s = scene90();
+  const occupied = sceneHealth(s, compileSchedule(s, cd, {})).length;
+  const res = validateDirection({ note: { text: 'sit' }, blocking: { actorId: 'technician', anchor: { lineId: 'l04', edge: 'end' }, steps: [{ type: 'sitDown', target: 'chair_r1' }] },
+    actions: [{ id: 'into_table', actorId: 'rothier', type: 'walk', to: [-1, 0, -3.2], anchor: { lineId: 'l06', edge: 'end' } }] }, ctx(s));
+  assert.ok(res.ok, res.errors.join('\n'));
+  const f = sceneHealth(res.nextScene, compileSchedule(res.nextScene, cd, {}));
+  assert.ok(f.length > occupied);
+  assert.ok(f.some((x) => x.title === 'Seat already occupied'), JSON.stringify(f.map((x) => x.title)));
+  assert.ok(f.some((x) => x.title === 'Destination inside an obstacle' || x.title === 'Blocked path'), JSON.stringify(f.map((x) => x.text)));
+});
