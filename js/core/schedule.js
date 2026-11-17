@@ -488,7 +488,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
         const later = segments.filter((s) => s.actorId === f.actorId && s.kind === 'reaction' && s !== f && s.start > f.start + 1e-9
           && (s.type === 'release' || s.type === 'playAnimation' || s.type === 'walk' || s.type === 'gesture'));
         // from the configured length, not a previous pass's end hint, so a moved freeze never outlasts it
-        const natural = f.start + (f.configured ?? f.duration);
+        const natural = Math.min(f.start + (f.configured ?? f.duration), f.interruptedAt ?? Infinity); // keepClear cuts are final
         const until = Math.min(natural, ...later.map((s) => s.start));
         if (Math.abs(until - f.end) > 1e-9) { f.end = until; f.duration = f.end - f.start; }
         if (until < natural - 1e-9) { f.releasedBy = later.find((s) => s.start === until)?.id || null; f.holdUntilReleased = false; }
