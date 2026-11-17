@@ -738,6 +738,7 @@ async function main() {
   if (!scene) {
     const legacy = loadSavedScene(app.clipDuration); // pre-project autosave
     scene = legacy || demoScene('group');
+    { const r = validateScene(scene, app.clipDuration); if (r.ok) scene = r.scene; } // same normalisation as a reload
     project = createProject({ title: legacy ? (legacy.meta?.title || 'Restored scene') : 'Demo B · Group reaction', kind: legacy ? 'import' : 'example', scene });
     if (legacy) { saveProject(project); setActiveProject(project.id); }
   }
