@@ -65,6 +65,7 @@ export function expandPlan(plan, scene) {
   const style = plan.style || null;
   if (style && !STYLES[style]) errors.push(`blocking (${actor.id}): style "${style}" is not available (available: ${Object.keys(STYLES).join(', ')}).`);
   let prev = null; // id of the previous body step
+  let here = actor.position || [0, 0, 0]; // where the plan has the actor so far
   let anchor = plan.anchor || null;
   const chain = () => (anchor ? { ...anchor } : prev ? { actionId: prev, event: 'complete' } : null);
   const tag = (a, i, step) => ({ ...a, id: `${pid}_${i + 1}_${step.type}`, actorId: actor.id, blockingPlanId: pid, label: step.label || undefined, ...(plan.noteId ? { noteId: plan.noteId } : {}) });
@@ -95,6 +96,7 @@ export function expandPlan(plan, scene) {
         actions.push({ id: hid, actorId: actor.id, type: 'hold', durationMs: st.pauseMs, blockingPlanId: pid, semantic: 'hesitate', anchor: chain(), ...(plan.noteId ? { noteId: plan.noteId } : {}) });
         prev = hid; anchor = null;
       }
+      here = tgt.point || locs[tgt.location]?.position || chairSeat(tgt.chair)?.seat || here;
       a = { type: 'walk', to: tgt.point || tgt.location || tgt.chair, speedMps: Number(step.speedMps) || st?.speedMps || 1.25,
         ...(step.avoidActorId ? { avoidActorId: step.avoidActorId } : {}), semantic: 'move_to' };
     } else if (step.type === 'faceTo') {
@@ -118,7 +120,7 @@ export function expandPlan(plan, scene) {
       if (!pr) { errors.push(`${at}: ${step.type} needs a prop id.`); return; }
       if (!can(pr, 'pickUp')) { errors.push(`${at}: ${pr.id} (${pr.kind}) cannot be picked up (it supports: ${(PROP_KINDS[pr.kind]?.capabilities || []).join(', ') || 'nothing'}).`); return; }
       // approach: walk to the table edge (or next to the prop) when it is out of reach from where the actor starts
-      const from = actor.position || [0, 0, 0];
+      const from = here;
       if (step.approach === true || (step.approach !== false && Math.hypot(pr.position[0] - from[0], pr.position[2] - from[2]) > REACH_M)) {
         const onTable = pr.position[0] >= TABLE.minX && pr.position[0] <= TABLE.maxX && pr.position[2] >= TABLE.minZ && pr.position[2] <= TABLE.maxZ;
         const dz = from[2] < TABLE.centerZ ? -1 : 1;
@@ -127,7 +129,7 @@ export function expandPlan(plan, scene) {
         actions.push({ id: wid, actorId: actor.id, type: 'walk', to: to.map((v) => Math.round(v * 1000) / 1000), speedMps: st?.speedMps || 1.25, blockingPlanId: pid, semantic: 'approach',
           ...(chain() ? { anchor: chain() } : {}), ...(plan.noteId ? { noteId: plan.noteId } : {}) });
         steps.push({ type: 'moveTo', point: to, capability: CAPABILITIES.moveTo, approach: true, actionId: wid });
-        prev = wid; anchor = null;
+        prev = wid; anchor = null; here = to;
       }
       a = { type: 'gesture', gesture: 'reach', propId: pr.id, semantic: `pickup_${ID_SAFE(pr.id)}`,
         ...(Number(step.reachMs) > 0 ? { phases: [{ id: 'reach', duration: Number(step.reachMs) / 1000, marker: 'contact', label: 'Contact', type: 'contact' }, { id: 'secure', duration: 0.3, marker: 'secured', label: 'Secured' }, { id: 'lift', duration: 0.8 }] } : {}) };
@@ -149,6 +151,14 @@ export function expandPlan(plan, scene) {
       const from = actor.position || [0, 0, 0];
       const pr = tgt?.propId ? own.find((x) => x.id === tgt.propId) : own.sort((x, y) => Math.hypot(x.position[0] - from[0], x.position[2] - from[2]) - Math.hypot(y.position[0] - from[0], y.position[2] - from[2]))[0];
       if (tgt?.propId && !pr) { errors.push(`${at}: ${tgt.propId} does not support ${step.business}.`); return; }
+      if (b.needsHeld && pr && !list.slice(0, i).some((x) => (x.type === 'pickUp' || x.type === 'takeProp') && (x.target === pr.id || x.propId === pr.id))) {
+        // a phone is checked in the hand: pick it up first
+        const rid = `${pid}_${i + 1}_pickUp`;
+        actions.push({ id: rid, actorId: actor.id, type: 'gesture', gesture: 'reach', propId: pr.id, blockingPlanId: pid, semantic: `pickup_${ID_SAFE(pr.id)}`,
+          ...(chain() ? { anchor: chain() } : Number.isFinite(plan.start) ? { start: plan.start } : {}), ...(plan.noteId ? { noteId: plan.noteId } : {}) });
+        steps.push({ type: 'pickUp', propId: pr.id, capability: CAPABILITIES.pickUp, actionId: rid });
+        prev = rid; anchor = null;
+      }
       if (!step.until && !(Number(step.durationMs) > 0)) warnings.push(`${at}: ${step.business} has no "until" cue; it runs 4 s.`);
       a = { type: 'gesture', gesture: 'business', business: step.business, ...(pr ? { propId: pr.id } : {}), semantic: step.business,
         ...(until ? { until } : { phases: [{ id: 'loop', duration: Math.max(0.5, (Number(step.durationMs) || 4000) / 1000) }] }) };
