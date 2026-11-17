@@ -324,7 +324,7 @@ function layersFor(a, st, r) {
 
 const _tgt = new THREE.Vector3();
 function evaluateAll(dt) {
-  const full = app.scene.dialogue || app.scene.props || isSet90() || app.schedule.segments.some((s) => s.type === 'walk');
+  const full = app.scene.dialogue || app.scene.props || isSet90() || app.schedule.segments.some((s) => s.type === 'walk' || s.type === 'turn');
   app.sceneState = full ? evaluateSceneAt(app.schedule, app.scene, app.time) : null;
   for (const a0 of app.scene.actors) {
     const v = app.views.get(a0.id);
