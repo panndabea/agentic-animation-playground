@@ -516,14 +516,21 @@ function evaluateAll(dt) {
 const _pt = new THREE.Vector3();
 app.poseAt = (scene, schedule, t) => {
   const state = evaluateSceneAt(schedule, scene, t);
-  const present = new Set(scene.actors.map((a) => a.id));
+  // live view when this take uses the same model; otherwise a compare-only view per (actor, model)
+  const used = new Map();
   for (const a of scene.actors) {
-    if (app.views.has(a.id) || compareViews.has(a.id)) continue;
-    const v = new ActorView(app.lib, a, colorOf(scene, a.id)); v.setCharacter(a.character); compareViews.set(a.id, v); stage.scene.add(v.group);
+    const kind = a.character || 'm';
+    const live = app.views.get(a.id);
+    if (live && live.kind === kind) { used.set(a.id, live); continue; }
+    const key = `${a.id}|${kind}`;
+    let v = compareViews.get(key);
+    if (!v) { v = new ActorView(app.lib, a, colorOf(scene, a.id)); compareViews.set(key, v); stage.scene.add(v.group); }
+    used.set(a.id, v);
   }
-  const viewOf = (id) => app.views.get(id) || compareViews.get(id);
-  for (const [id, v] of app.views) v.group.visible = present.has(id);
-  for (const [id, v] of compareViews) v.group.visible = present.has(id);
+  const viewOf = (id) => used.get(id);
+  for (const v of app.views.values()) v.group.visible = false;
+  for (const v of compareViews.values()) v.group.visible = false;
+  for (const v of used.values()) v.group.visible = true;
   const sts = new Map();
   for (const a0 of scene.actors) {
     const v = viewOf(a0.id); const ss = state.actors[a0.id];
