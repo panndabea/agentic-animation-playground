@@ -440,13 +440,13 @@ export function validateScene(data, clipDuration) {
       delayMs: num(r.delayMs, 0, 10000, 0), source: ['ai', 'json', 'demo', 'manual'].includes(r.source) ? r.source : 'manual', enabled: r.enabled !== false,
     });
   }
-  for (const k of ['dialogue', 'props', 'notes', 'constraints', 'changes', 'setPieces']) {
+  for (const k of ['dialogue', 'props', 'notes', 'constraints', 'changes', 'setPieces', 'locations']) {
     if (data[k] === undefined) continue;
     if (!Array.isArray(data[k])) { warnings.push(`"${k}" must be an array; ignored.`); continue; }
     const seen = new Set();
     scene[k] = data[k].filter((x, i) => {
       const ok = isObj(x) && validId(x.id) && !seen.has(x.id) && (k !== 'dialogue' || typeof x.text === 'string')
-        && ((k !== 'props' && k !== 'setPieces') || (Array.isArray(x.position) && x.position.length === 3 && x.position.every((v) => Number.isFinite(v))));
+        && ((k !== 'props' && k !== 'setPieces' && k !== 'locations') || (Array.isArray(x.position) && x.position.length === 3 && x.position.every((v) => Number.isFinite(v))));
       if (!ok) warnings.push(`${k}[${i}]: invalid or duplicate entry, dropped.`);
       else seen.add(x.id);
       return ok;

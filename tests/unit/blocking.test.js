@@ -88,3 +88,37 @@ test('Scene Health flags an occupied seat and a destination inside an obstacle',
   assert.ok(f.some((x) => x.title === 'Seat already occupied'), JSON.stringify(f.map((x) => x.title)));
   assert.ok(f.some((x) => x.title === 'Destination inside an obstacle' || x.title === 'Blocked path'), JSON.stringify(f.map((x) => x.text)));
 });
+
+test('walk while briefly looking at Lackner: head look runs during the walk', () => {
+  const s = scene90();
+  const res = validateDirection({ note: { text: 'Falk, walk toward the window end of the screen while looking briefly at Lackner.' },
+    blocking: { actorId: 'falk', id: 'falk_glance', anchor: { lineId: 'l06', edge: 'end' }, steps: [{ type: 'moveTo', target: 'screen_pace_north', style: 'slowly' }, { type: 'lookAt', target: 'lackner', parallel: true, durationMs: 1200 }] } }, ctx(s));
+  assert.ok(res.ok, res.errors.join('\n'));
+  const sch = compileSchedule(res.nextScene, cd, {});
+  const walk = sch.segments.find((x) => x.id === 'falk_glance_1_moveTo');
+  const look = sch.segments.find((x) => x.id === 'falk_glance_2_lookAt');
+  assert.ok(Math.abs(look.start - walk.start) < 1e-6 && look.end < walk.end, 'look overlaps the walk');
+  const mid = evaluateSceneAt(sch, res.nextScene, look.start + 0.6).actors.falk;
+  assert.equal(mid.lookAt?.targetActorId, 'lackner');
+  assert.ok(mid.walking, 'still walking while looking');
+  assert.equal(res.blocking[0].steps[1].capability.fidelity, 'procedural');
+});
+
+test('ambiguous direction without a destination changes nothing', () => {
+  const s = scene90();
+  const res = validateDirection({ notes: ['Where should Falk go? Candidates: in_front_of_screen, at_the_glass, entrance.'] }, ctx(s));
+  assert.ok(!res.ok);
+  assert.ok(res.errors.some((e) => e.includes('no changes')));
+});
+
+test('custom named locations are usable as destinations and survive serialization', async () => {
+  const { serialize } = await import('../../js/core/scene.js');
+  const { validateScene } = await import('../../js/core/validate.js');
+  const s = scene90();
+  s.locations = [{ id: 'loc_mark', label: 'Mark', position: [2, 0, 2], facing: null }];
+  const r = expandPlan({ actorId: 'lackner', steps: [{ type: 'moveTo', target: 'loc_mark' }] }, s);
+  assert.deepEqual(r.errors, []);
+  const back = validateScene(JSON.parse(JSON.stringify(serialize(s))), cd);
+  assert.ok(back.ok, (back.errors || []).join('\n'));
+  assert.deepEqual(back.scene.locations?.[0]?.position, [2, 0, 2]);
+});

@@ -402,3 +402,5 @@ body.phone-mode .vf-top { font-size: 11px; } body.phone-mode .vf-focal { width: 
 .cap-placeholder, .cap-procedural { background: #4a3b10; }
 #btn-blocking[aria-pressed="true"] { background: #ffd166; color: #111; }
 body.mode-studio .blocking-panel, .vf-open .blocking-panel { display: none; }
+.seg.seg-turn, .seg.seg-hold { background-image: repeating-linear-gradient(135deg, transparent 0 6px, #ffffff14 6px 12px); }
+.seg.seg-hold { opacity: 0.75; }
