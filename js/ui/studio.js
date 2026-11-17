@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { CameraRig } from '../engine/cameras.js';
-import { MAX_CAMERAS, LENS_PRESETS, SHOT_PRESETS, SENSOR, fovFromFocal, focalFromVerticalFov, cueTime, cameraLive, lookAtRotation, makeCamera, nextCameraId, presetCamera } from '../core/camera.js';
+import { MAX_CAMERAS, MONITOR_SLOTS, LENS_PRESETS, SHOT_PRESETS, SENSOR, fovFromFocal, focalFromVerticalFov, cueTime, cameraLive, lookAtRotation, makeCamera, nextCameraId, presetCamera } from '../core/camera.js';
 import { h, options, replaceKeepFocus, fmt } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -384,7 +384,7 @@ export function initStudio(app) {
     const g = sheet.getContext('2d');
     g.fillStyle = '#090b0f'; g.fillRect(0, 0, sheet.width, sheet.height);
     const t = app.time.toFixed(2);
-    cams().slice(0, MAX_CAMERAS).forEach((c, i) => {
+    cams().filter((c) => c.enabled).slice(0, MONITOR_SLOTS).forEach((c, i) => {
       const x = (i % 2) * W; const y = Math.floor(i / 2) * H;
       if (c.enabled) g.drawImage(captureCanvas(c.id, SHEET_TILE), x, y);
       g.fillStyle = '#000000b0'; g.fillRect(x, y + H - 34, W, 34);

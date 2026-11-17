@@ -45,12 +45,13 @@ test('demo B ships four cameras that survive serialize → validateScene', () =>
   assert.deepEqual(res.scene.cameras, s.cameras);
 });
 
-test('imported cameras are clamped, deduplicated and capped at four', () => {
+test('imported cameras are clamped, deduplicated and capped at MAX_CAMERAS', () => {
   const w = [];
   const cams = validateCameras([
     { id: 'c1', focalLengthMm: 5000, position: [0, 1, 999], near: 5, far: 1 },
-    { id: 'c1' }, { id: 'bad id!' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }, { id: 'c5' },
+    { id: 'c1' }, { id: 'bad id!' }, ...Array.from({ length: MAX_CAMERAS + 2 }, (_, i) => ({ id: `x${i}`, sensorWidthMm: 27.99, sensorHeightMm: 19.22 })),
   ], w);
+  assert.equal(cams[1].sensorWidthMm, 27.99);
   assert.equal(cams.length, MAX_CAMERAS);
   assert.equal(cams[0].focalLengthMm, 300);
   assert.equal(cams[0].position[2], 50);
@@ -80,7 +81,7 @@ test('direction camera operations are validated', () => {
   ] }, { scene, clipDuration });
   assert.equal(bad.ok, false);
   assert.equal(bad.errors.length, 4);
-  const full = validateDirection({ cameras: [{ op: 'add', preset: 'master_wide' }, { op: 'add', preset: 'master_wide' }, { op: 'add', preset: 'master_wide' }] }, { scene, clipDuration });
+  const full = validateDirection({ cameras: Array.from({ length: MAX_CAMERAS }, () => ({ op: 'add', preset: 'master_wide' })) }, { scene, clipDuration });
   assert.equal(full.ok, false);
-  assert.match(full.errors.join(' '), /at most 4/);
+  assert.match(full.errors.join(' '), new RegExp(`at most ${MAX_CAMERAS}`));
 });
