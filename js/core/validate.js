@@ -295,7 +295,7 @@ function cameraOps(list, next, ctx, errors, changes) {
         changes.push({ kind: 'camera.remove', id: cam.id, text: `Remove camera ${cam.id} "${cam.name}"` });
       } else {
         patch(cam);
-        const what = ['name', 'preset', 'focalLengthMm', 'position', 'rotationDeg', 'enabled'].filter((k) => op[k] !== undefined);
+        const what = ['name', 'preset', 'focalLengthMm', 'position', 'rotationDeg', 'enabled', 'sensorWidthMm', 'sensorHeightMm'].filter((k) => op[k] !== undefined);
         if (!what.length) { errors.push(`${at}: update changes nothing.`); continue; }
         changes.push({ kind: 'camera.update', id: cam.id, text: `Update camera ${cam.id}: ${what.map((k) => (k === 'focalLengthMm' ? `${op[k]} mm` : k === 'preset' ? `approximate ${SHOT_PRESETS[op.preset].name}` : k)).join(', ')}` });
       }
