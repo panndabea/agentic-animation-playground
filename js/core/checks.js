@@ -7,7 +7,7 @@ import { obstacleAt } from './nav.js';
 import { validateTakes } from './takes.js';
 import { validateScene } from './validate.js';
 import { serialize } from './scene.js';
-import { phasesOf } from './schedule.js';
+import { phasesOf, effectiveScene } from './schedule.js';
 
 export const STATUS = ['passed', 'warning', 'error', 'unverified', 'notChecked'];
 export const AREAS = {
@@ -93,7 +93,7 @@ export const CHECKS = [
       if (!ctx.clipDuration) return { status: 'unverified', reason: 'Animation library not loaded.', findings: [] };
       const out = ctx.legacy().filter((f) => f.kind === 'capability').map((f) => ({ ...f, key: f.text }));
       for (const a of ctx.scene.actors) if (a.currentAnimation && ctx.clipDuration(a.currentAnimation) === undefined) out.push({ severity: 'error', title: 'Missing animation clip', text: `${a.name}: clip “${a.currentAnimation}” is not in the library.`, actorId: a.id, key: a.id });
-      for (const x of ctx.scene.actions || []) if (x.animation && ctx.clipDuration(x.animation) === undefined) out.push({ severity: 'error', title: 'Missing animation clip', text: `Action ${x.id}: clip “${x.animation}” is not in the library.`, actorId: x.actorId, actionId: x.id, key: x.id });
+      for (const x of effectiveScene(ctx.scene).actions || []) for (const clip of [x.clip, x.animation].filter(Boolean)) if (ctx.clipDuration(clip) === undefined) out.push({ severity: 'error', title: 'Missing animation clip', text: `Action ${x.id}: clip “${clip}” is not in the library.`, actorId: x.actorId, actionId: x.id, key: `${x.id}:${clip}` });
       return { findings: out };
     } },
   { id: 'props.interactions', category: 'props', title: 'Prop pickups, contact markers and ownership', mandatory: true,
@@ -116,12 +116,12 @@ export const CHECKS = [
     } },
   { id: 'timeline.references', category: 'timeline', title: 'Event references, markers and durations', mandatory: true,
     run(ctx) {
-      const { scene, schedule } = ctx; const out = [];
-      const actions = new Map((scene.actions || []).map((a) => [a.id, a]));
+      const { schedule } = ctx; const scene = effectiveScene(ctx.scene); const out = [];
+      const known = (id) => schedule.segById.has(id) || (scene.actions || []).some((a) => a.id === id);
       for (const r of scene.rules || []) {
         if (r.enabled === false) continue;
         const tr = r.trigger || {};
-        if (tr.actionId && !actions.has(tr.actionId)) { out.push({ severity: 'error', title: 'Broken reaction rule', text: `Rule ${r.id} listens to action “${tr.actionId}”, which does not exist.`, key: r.id, entities: { rules: [r.id] }, evidence: [`rule.trigger.actionId = ${tr.actionId}`] }); continue; }
+        if (tr.actionId && !known(tr.actionId)) { out.push({ severity: 'error', title: 'Broken reaction rule', text: `Rule ${r.id} listens to action “${tr.actionId}”, which does not exist.`, key: r.id, entities: { rules: [r.id] }, evidence: [`rule.trigger.actionId = ${tr.actionId}`] }); continue; }
         if (tr.actionId && tr.event && !['start', 'complete', 'end'].includes(tr.event) && !schedule.events.some((e) => e.segmentId === tr.actionId && e.event === tr.event)) {
           const markers = [...new Set(schedule.events.filter((e) => e.segmentId === tr.actionId && !['start', 'complete'].includes(e.event)).map((e) => e.event))];
           out.push({ severity: 'error', title: 'Broken reaction rule', text: `Rule ${r.id} waits for marker “${tr.event}” on ${tr.actionId}, which has no such marker.`, key: r.id, actionId: tr.actionId, entities: { rules: [r.id] },
@@ -159,8 +159,8 @@ export const CHECKS = [
     } },
   { id: 'cameras.coverage', category: 'cameras', title: 'Critical events are framed by at least one camera', mandatory: false, full: true,
     run(ctx) {
-      const { scene, schedule } = ctx; const cams = scene.cameras || []; const out = []; const evidence = [];
-      if (!cams.length) return { status: 'notChecked', reason: 'No cameras in this scene.', findings: [] };
+      const { scene, schedule } = ctx; const cams = (scene.cameras || []).filter((c) => c.enabled !== false); const out = []; const evidence = [];
+      if (!cams.length) return { status: 'notChecked', reason: 'No enabled cameras in this scene.', findings: [] };
       const evs = schedule.events.filter((e) => CRITICAL.test(e.name || '') && e.actorId).slice(0, 16);
       if (!evs.length) return { status: 'notChecked', reason: 'No critical events (impact, contact, secured, on target) in this take.', findings: [] };
       for (const e of evs) {

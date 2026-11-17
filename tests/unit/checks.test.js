@@ -99,3 +99,16 @@ test('acknowledged warnings stay listed but do not count; errors cannot be ackno
   assert.ok(fs(r2, 'cameras.coverage').every((f) => f.acknowledged));
   assert.deepEqual(r2.readiness.acknowledged.sort(), w.map((f) => f.id).sort());
 });
+
+test('review: compiled reaction triggers, disabled notes/cameras and gesture clips', async () => {
+  const { demoScene } = await import('../../js/core/scene.js');
+  const b = demoScene('group');
+  assert.equal(fs(run(b), 'timeline.references').filter((f) => f.severity === 'error').length, 0);
+  const s = scene90();
+  for (const c of s.cameras) c.enabled = false;
+  assert.equal(of(run(s), 'cameras.coverage').status, 'notChecked');
+  const g = scene90(); g.actions.find((a) => a.id === 'lackner_enter').clip = 'Nope_Clip';
+  const cd2 = (n) => (n && n !== 'Nope_Clip' ? 1.5 : undefined);
+  const r = runChecks({ scene: g, schedule: compileSchedule(g, cd2, {}), clipDuration: cd2 });
+  assert.ok(fs(r, 'animation.clips').some((f) => /Nope_Clip/.test(f.text)));
+});
