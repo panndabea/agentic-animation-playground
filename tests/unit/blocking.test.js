@@ -146,3 +146,15 @@ test('fixed plan start applies to a first hesitant move and a first lookAt', () 
     assert.ok(!('anchor' in r.actions[0]) || r.actions[0].anchor);
   }
 });
+
+test('a turn after a faceTo starts from the evaluated heading (no jump)', () => {
+  const s = scene90();
+  const res = validateDirection({ note: { text: 'Kleinkirchner faces Lackner, then turns to the glass.' },
+    blocking: { actorId: 'kleinkirchner', id: 'kk_two', start: 2, steps: [{ type: 'faceTo', target: 'lackner' }, { type: 'faceTo', target: 'at_the_glass' }] } }, ctx(s));
+  assert.ok(res.ok, res.errors.join('\n'));
+  const sch = compileSchedule(res.nextScene, cd, {});
+  const t2 = sch.segments.find((x) => x.id === 'kk_two_2_faceTo');
+  const f = (t) => evaluateSceneAt(sch, res.nextScene, t).actors.kleinkirchner.facing;
+  const d = f(t2.start + 0.001) - f(t2.start - 0.001);
+  assert.ok(Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 0.02, `jump ${d}`);
+});

@@ -14,13 +14,14 @@ export function placementAt(schedule, actor, t, depth = 0) {
     if (s.type === 'turn') {
       const u = s.duration > 0 ? Math.min(1, (Math.min(t, s.end) - s.start) / s.duration) : 1;
       const e = u * u * (3 - 2 * u);
-      let from = s.fromFacing; let to = s.endFacing;
-      if (s.faceActor && depth < 3) { // aim at where the other actor is when the turn starts
-        from = facing;
+      // rotate from the evaluated heading; aim at where a faced actor is when the turn starts
+      const from = facing;
+      let want = s.endFacing;
+      if (s.faceActor && depth < 3) {
         const p = placementAt(schedule, s.faceActor, s.start, depth + 1).position;
-        const want = Math.atan2(p[0] - position[0], p[2] - position[2]);
-        to = from + Math.atan2(Math.sin(want - from), Math.cos(want - from));
+        want = Math.atan2(p[0] - position[0], p[2] - position[2]);
       }
+      const to = from + Math.atan2(Math.sin(want - from), Math.cos(want - from));
       facing = from + (to - from) * e;
       continue;
     }
