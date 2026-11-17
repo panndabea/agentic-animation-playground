@@ -21,6 +21,10 @@ stable ids.
 
 ## Where edits go
 
+- The original take (Take A: no parent, no overrides) is the base scene itself. Its edits change the
+  base; other takes inherit them unless they override the same value (then that override is reported
+  as outdated).
+
 - Default: the active take only. The Takes drawer has “Edits go to: Base scene (all takes)”.
 - Camera edits are shared by default (“Camera edits: Shared by all takes”); switch to “Take X only”
   for take-specific framing. The comparison camera list marks cameras as shared or take-specific.

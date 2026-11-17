@@ -56,7 +56,7 @@ export function initTakes(app, { stage }) {
         h('button', { id: 'take-compare', type: 'button', disabled: list.length < 2, onclick: () => compare.show() }, 'Compare takes…'),
         h('label', { class: 'field-inline' }, 'Edits go to',
           h('select', { id: 'take-scope', onchange: (e) => { app.editScope = e.target.value; render(); app.emit('take'); } },
-            h('option', { value: 'take', selected: app.editScope === 'take' }, `Take ${t.label} only`),
+            h('option', { value: 'take', selected: app.editScope === 'take' }, app.isRootTake(t) ? `Take ${t.label} (= base scene)` : `Take ${t.label} only`),
             h('option', { value: 'base', selected: app.editScope === 'base' }, 'Base scene (all takes)'))),
         h('label', { class: 'field-inline' }, 'Camera edits',
           h('select', { id: 'take-camscope', onchange: (e) => { app.cameraScope = e.target.value; render(); } },

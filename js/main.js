@@ -66,7 +66,7 @@ const app = {
     const prev = app.scene;
     const t = app.take();
     const delta = diffScenes(prev, next);
-    const target = !t ? 'base' : scope || app.editScope;
+    const target = !t || isRootTake(t) ? 'base' : scope || app.editScope;
     const toBase = target === 'base' ? delta : delta.filter((o) => o.coll === 'cameras' && app.cameraScope === 'shared');
     const toTake = target === 'base' ? [] : delta.filter((o) => !toBase.includes(o));
     if (toBase.length) {
@@ -360,6 +360,9 @@ export function baseLocalTime(a, clock) {
 app.baseLocalTime = (id) => { const a = app.actor(id); return a ? baseLocalTime(a, runtime(id).clock) : 0; };
 
 const takeHistories = new Map();
+/** The original take (no parent, no overrides) is the base scene itself: its edits are base edits that other takes inherit unless they override them. */
+const isRootTake = (t) => !t.baseTakeId && !t.operations.length;
+app.isRootTake = isRootTake;
 const takeMeta = (t) => ({ id: t.id, label: t.label, name: t.name });
 /** Value a forced (base-scope) operation must overwrite: whatever the base holds right now. */
 function forceBefore(base, o) {
