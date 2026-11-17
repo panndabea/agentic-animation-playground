@@ -116,7 +116,7 @@ export function importProject(data, clipDuration) {
   ensureTakes(p, res.scene);
   if (data.shots && Array.isArray(data.shots.list)) {
     const ids = new Set(p.takes.list.map((t) => t.id));
-    const bound = (b) => (b && (b.type === 'time' || b.type === 'event') ? b : { type: 'time', t: 0 });
+    const bound = (b) => (b && typeof b === 'object' ? b : { type: 'invalid' });
     const list = data.shots.list.filter((s) => s && typeof s.id === 'string' && typeof s.number === 'string').map((s0) => {
       const s = JSON.parse(JSON.stringify(s0));
       return { ...s, name: String(s.name || s.number), subjectIds: Array.isArray(s.subjectIds) ? s.subjectIds.map(String) : [], notes: s.notes && typeof s.notes === 'object' ? s.notes : {},
