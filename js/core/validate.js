@@ -415,7 +415,8 @@ export function validateScene(data, clipDuration) {
     if (!Array.isArray(data[k])) { warnings.push(`"${k}" must be an array; ignored.`); continue; }
     const seen = new Set();
     scene[k] = data[k].filter((x, i) => {
-      const ok = isObj(x) && validId(x.id) && !seen.has(x.id) && (k !== 'dialogue' || typeof x.text === 'string');
+      const ok = isObj(x) && validId(x.id) && !seen.has(x.id) && (k !== 'dialogue' || typeof x.text === 'string')
+        && (k !== 'props' || (Array.isArray(x.position) && x.position.length === 3 && x.position.every((v) => Number.isFinite(v))));
       if (!ok) warnings.push(`${k}[${i}]: invalid or duplicate entry, dropped.`);
       else seen.add(x.id);
       return ok;
