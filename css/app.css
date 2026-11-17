@@ -281,7 +281,9 @@ button.choice:hover { border-color: var(--accent); }
 body.landing-open .toast { bottom: 30px; }
 @media (max-width: 760px) { .landing-choices { grid-template-columns: 1fr; } }
 
-.drawer { grid-column: 1 / 3; grid-row: 1; z-index: 6; background: var(--panel); border-right: 1px solid var(--line); box-shadow: 12px 0 28px #000a; overflow: auto; padding: 10px 14px; min-height: 0; }
+.layout { position: relative; }
+.gallery { grid-column: 1; }
+.drawer { position: absolute; left: 0; top: 0; bottom: 250px; z-index: 6; background: var(--panel); border-right: 1px solid var(--line); box-shadow: 12px 0 28px #000a; overflow: auto; padding: 10px 14px; min-height: 0; }
 .drawer[hidden] { display: none; }
 .script-drawer { width: min(560px, 100%); }
 .breakdown-drawer { width: min(1180px, 100%); }

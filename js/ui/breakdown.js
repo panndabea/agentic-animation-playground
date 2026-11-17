@@ -223,7 +223,7 @@ export function initBreakdown(app, { show }) {
       warnings.length ? h('details', { class: 'notice warn' }, h('summary', {}, `${warnings.length} validation warning(s)`), h('ul', {}, warnings.map((w) => h('li', {}, w)))) : null,
       b?.outdated ? h('div', { class: 'notice warn', id: 'bd-outdated' }, `Outdated: made from ${b.revisionId}, the screenplay is now ${rev?.id}. Re-analyse to review the differences.`) : null,
       b ? h('p', { class: 'muted', id: 'bd-origin' }, b.origin === 'curated' ? 'Prepared example breakdown (written by hand, not AI output).' : b.origin === 'director' ? 'Manual breakdown.' : `AI breakdown · ${b.model} · ${new Date(b.createdAt).toLocaleString()}`) : null,
-      actions];
+      actions].filter(Boolean);
     if (pending) {
       body.replaceChildren(...head, h('section', { class: 'bd-diff', id: 'bd-diff' }, h('h3', {}, `Differences after re-analysis (${pending.diff.length})`),
         pending.diff.length ? h('ul', {}, pending.diff.map((d, i) => h('li', {}, h('label', { class: 'field-inline' },
