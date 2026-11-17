@@ -131,3 +131,19 @@ test('sitting down never jumps the actor into the chair', async () => {
   }
   assert.ok(!sch.warnings.some((w) => /jump into/.test(w)), sch.warnings.join('; '));
 });
+
+test('an actor standing behind a chair walks away without crossing its back', async () => {
+  const { planPath } = await import('../../js/core/nav.js');
+  const { CHAIRS, chairFootprint, LOCATIONS } = await import('../../js/core/set90.js');
+  const { points } = planPath([-2.4, 0, -1.5], LOCATIONS.entrance.position);
+  for (let k = 1; k < points.length; k++) {
+    const [ax, , az] = points[k - 1]; const [bx, , bz] = points[k];
+    for (let s = 0; s <= 50; s++) {
+      const x = ax + ((bx - ax) * s) / 50; const z = az + ((bz - az) * s) / 50;
+      for (const c of CHAIRS) {
+        const [x0, z0, x1, z1] = chairFootprint(c);
+        assert.ok(!(x > x0 && x < x1 && z > z0 && z < z1), `crosses ${c.id} at (${x.toFixed(2)}, ${z.toFixed(2)})`);
+      }
+    }
+  }
+});

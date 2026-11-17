@@ -98,9 +98,13 @@ function lineFree(ax, az, bx, bz, extra) {
   return true;
 }
 
-/** The side spots of the chair `p` is in (a seated actor), or null. */
+/** The side spots of the chair whose seat `p` is on (a seated actor), or null. Behind the back does not count. */
 function chairExits(p) {
-  const o = OBSTACLES.find((ob) => ob.chairId && blockedByObstacle(ob, p[0], p[2], ob.pad));
+  const o = OBSTACLES.find((ob) => {
+    if (!ob.chairId) return false;
+    const { seat } = chairSeat(ob.chairId);
+    return Math.abs(p[0] - seat[0]) < 0.25 + ob.pad && Math.abs(p[2] - seat[2]) < 0.25;
+  });
   if (!o) return null;
   const free = chairSeat(o.chairId).exits.filter((e) => isFree(e[0], e[2]));
   return free.length ? free : null;
