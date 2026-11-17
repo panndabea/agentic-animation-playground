@@ -87,3 +87,13 @@ test('K: ZIP archive is valid with UTF-8 names', { skip: !has('unzip') && 'unzip
   const out = execFileSync('unzip', ['-t', p]).toString();
   assert.match(out, /No errors detected/); assert.match(out, /manifest\.json/);
 });
+
+test('L: project export/import keeps shots and reports unresolved references', async () => {
+  const { createProject, exportProject, importProject } = await import('../../js/core/project.js');
+  const s = scene90(); const p = createProject({ title: 'T', kind: 'example', scene: s });
+  p.takes = { activeId: 'take_a', list: [{ id: 'take_a', label: 'A', name: 'Original', baseTakeId: null, operations: [], log: [], rev: 0 }] };
+  p.shots = { list: [makeShot([], { sceneNo: '90', cameraSetupId: s.cameras[0].id, takeId: 'take_a' }), makeShot([{ number: '90A' }], { sceneNo: '90', cameraSetupId: 'cam_x', takeId: 'take_z' })], storyboardOrder: null };
+  const r = importProject(JSON.parse(JSON.stringify(exportProject(p, s))), cd);
+  assert.ok(r.ok); assert.equal(r.project.shots.list.length, 2);
+  assert.ok(r.warnings.some((w) => /take "take_z"/.test(w))); assert.ok(r.warnings.some((w) => /camera "cam_x"/.test(w)));
+});

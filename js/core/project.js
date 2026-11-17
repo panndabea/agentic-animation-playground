@@ -87,7 +87,7 @@ const cleanTake = (t) => Object.fromEntries(TAKE_KEYS.filter((k) => t[k] !== und
 function exportTakes(takes) { return { activeId: takes.activeId, list: takes.list.map(cleanTake) }; }
 export function exportProject(p, scene) {
   return { format: PROJECT_FORMAT, version: 1, exportedAt: now(), id: p.id, title: p.title, kind: p.kind, template: p.template,
-    script: p.script, sceneId: p.sceneId, breakdown: p.breakdown, review: p.review, mappings: p.mappings, scene: serialize(scene), ...(p.takes ? { takes: exportTakes(p.takes) } : {}) };
+    script: p.script, sceneId: p.sceneId, breakdown: p.breakdown, review: p.review, mappings: p.mappings, scene: serialize(scene), ...(p.takes ? { takes: exportTakes(p.takes) } : {}), ...(p.shots?.list?.length ? { shots: JSON.parse(JSON.stringify(p.shots)) } : {}), ...(p.healthAcks ? { healthAcks: p.healthAcks } : {}) };
 }
 export function importProject(data, clipDuration) {
   if (data?.format === 'agentic-animation-playground/scene') {
@@ -114,5 +114,16 @@ export function importProject(data, clipDuration) {
     p.takes = { activeId: takes.activeId, list: takes.list.map(cleanTake) };
   }
   ensureTakes(p, res.scene);
+  if (data.shots && Array.isArray(data.shots.list)) {
+    const ids = new Set(p.takes.list.map((t) => t.id)); const cams = new Set((res.scene.cameras || []).map((c) => c.id));
+    const list = data.shots.list.filter((s) => s && typeof s.id === 'string' && typeof s.number === 'string').slice(0, 500).map((s) => JSON.parse(JSON.stringify(s)));
+    for (const s of list) {
+      if (s.takeId && !ids.has(s.takeId)) warnings.push(`Shot ${s.number}: take "${s.takeId}" is not in this project.`);
+      if (s.cameraSetupId && !cams.has(s.cameraSetupId)) warnings.push(`Shot ${s.number}: camera "${s.cameraSetupId}" is not in this scene.`);
+      if ((s.frames || []).length) warnings.push(`Shot ${s.number}: storyboard images are not part of a project file — recapture them or use the production package.`);
+    }
+    p.shots = { list, storyboardOrder: Array.isArray(data.shots.storyboardOrder) ? data.shots.storyboardOrder.filter((x) => typeof x === 'string') : null, requiredEvents: [] };
+  }
+  if (data.healthAcks && typeof data.healthAcks === 'object') p.healthAcks = JSON.parse(JSON.stringify(data.healthAcks));
   return { ok: true, warnings, project: p, scene: res.scene };
 }
