@@ -2,6 +2,7 @@
 // imported scenes. Nothing from outside is applied before it passes here.
 import { compileSchedule, REACTION_TYPES, GESTURES, MAX_ACTORS, EVENT_START, EVENT_COMPLETE, BLOCKING_TYPES, reactionId } from './schedule.js';
 import { expandDirection } from './blocking.js';
+import { sceneHealth } from './health.js';
 import { EMOTION_IDS } from './catalog.js';
 import { MAX_CAMERAS, SHOT_PRESETS, FOCAL_RANGE, makeCamera, nextCameraId, presetCamera, validateCameras } from './camera.js';
 
@@ -241,7 +242,9 @@ export function validateDirection(direction, ctx) {
   warnings.push(...overlapWarnings(schedule));
   if (!changes.length) errors.push('The direction contains no changes.');
   if (errors.length) return fail(errors, warnings);
-  return { ok: true, errors, warnings, changes, nextScene: next, notes: arr(direction.notes, 'notes', []).map(String) };
+  const known = new Set(sceneHealth(scene, compileSchedule(scene, clipDuration, clipMarkers)).map((f) => `${f.title}|${f.text}`));
+  const health = sceneHealth(next, schedule).filter((f) => !known.has(`${f.title}|${f.text}`));
+  return { ok: true, errors, warnings, changes, nextScene: next, schedule, blocking: blk.plans, health, notes: arr(direction.notes, 'notes', []).map(String) };
 
   function fail(errs, warns = []) {
     return { ok: false, errors: errs, warnings: warns, changes, nextScene: null };

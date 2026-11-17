@@ -78,7 +78,7 @@ export function sceneHealth(scene, schedule) {
   // seat occupancy: at most one actor per chair at a time
   const sitting = [];
   for (const a of scene.actors) {
-    const ch = CHAIRS.find((c) => { const st = chairSeat(c.id); return st && Math.hypot(st.seat[0] - a.position[0], st.seat[2] - a.position[2]) < 0.3; });
+    const ch = CHAIRS.find((c) => { const st = chairSeat(c.id); return st && Math.hypot(st.seat[0] - (a.position || [0, 0, 0])[0], st.seat[2] - (a.position || [0, 0, 0])[2]) < 0.3; });
     if (ch && a.posture === 'sitting') sitting.push({ actorId: a.id, chair: ch.id, from: 0 });
   }
   for (const s of [...schedule.segments].filter((x) => x.seat && x.posture === 'sitting').sort((x, y) => x.start - y.start)) sitting.push({ actorId: s.actorId, chair: s.seat, from: s.start, actionId: s.id });

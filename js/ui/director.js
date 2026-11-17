@@ -168,6 +168,19 @@ export function initDirector(app) {
 
   function renderPreview() { const p = $('ai-preview'); if (p) p.replaceChildren(previewView()); }
 
+  function stepText(st) {
+    const tgt = st.actorId ? app.scene.actors.find((a) => a.id === st.actorId)?.name || st.actorId : st.location || st.chair || st.propId || (st.point ? `[${st.point.join(', ')}]` : '');
+    if (st.type === 'wait' && st.until) return `wait until ${st.until.lineId ? `line ${st.until.lineId} ${st.until.edge === 'end' ? 'ends' : 'starts'}` : st.until.actionId ? `${st.until.actionId} ${st.until.event || 'complete'}` : 'event'}`;
+    if (st.type === 'speak') return `begins line ${st.lineId}`;
+    return `${st.type}${tgt ? ` → ${tgt}` : ''}${st.parallel ? ' (while moving)' : ''}`;
+  }
+  function timingText(st, sch) {
+    const seg = st.actionId && sch?.segments.find((x) => x.id === st.actionId);
+    if (seg) return h('span', { class: 'note' }, ` ${seg.start.toFixed(1)}–${seg.end.toFixed(1)} s${seg.pathLength ? ` · ${seg.pathLength.toFixed(1)} m at ${seg.walkSpeed} m/s` : ''}`);
+    const line = st.lineId && sch?.lines.find((l) => l.id === st.lineId);
+    return line ? h('span', { class: 'note' }, ` at ${line.start.toFixed(1)} s`) : null;
+  }
+
   function previewView() {
     if (!proposal) return h('p', { class: 'note' }, 'No proposal yet.');
     const { res, raw, source, obj } = proposal;
@@ -175,6 +188,11 @@ export function initDirector(app) {
       h('h3', {}, `Proposal (${source === 'ai' ? `AI · ${proposal.model}` : 'pasted JSON'}) — ${res.ok ? 'valid' : 'rejected'}`),
       obj?.summary ? h('p', {}, String(obj.summary)) : null,
       res.changes.length ? [h('strong', {}, 'Changes'), h('ul', { class: 'changes' }, res.changes.map((c) => h('li', {}, c.text)))] : null,
+      res.blocking?.length ? [h('strong', {}, 'Blocking plan'), h('ol', { class: 'blocking-plan', id: 'ai-blocking' }, res.blocking.flatMap((p) => p.steps.map((st) => h('li', {},
+        `${app.scene.actors.find((a) => a.id === p.actorId)?.name || p.actorId}: ${stepText(st)}`,
+        st.capability ? h('span', { class: `cap cap-${st.capability.fidelity}`, title: st.capability.note || '' }, ` ${st.capability.clip || st.capability.fidelity}`) : null,
+        timingText(st, res.schedule)))))] : null,
+      res.health?.length ? [h('strong', {}, 'Scene Health (new findings)'), h('ul', { class: 'warns', id: 'ai-health' }, res.health.map((f) => h('li', {}, `${f.title}: ${f.text}`)))] : null,
       res.notes?.length ? [h('strong', {}, 'Model notes'), h('ul', {}, res.notes.map((n) => h('li', {}, n)))] : null,
       res.warnings.length ? [h('strong', {}, 'Warnings'), h('ul', { class: 'warns' }, res.warnings.map((w) => h('li', {}, w)))] : null,
       res.errors.length ? [h('strong', {}, 'Errors (nothing will be applied)'), h('ul', { class: 'errs' }, res.errors.map((e) => h('li', {}, e)))] : null,

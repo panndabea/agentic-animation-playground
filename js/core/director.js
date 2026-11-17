@@ -1,9 +1,10 @@
 // Builds the authoring prompt for the AI Director. The model only ever sees
 // scene structure (ids, clip names, markers) — never the API key — and must
 // answer with the structured direction format checked by validate.js.
-import { REACTION_TYPES } from './schedule.js';
+import { REACTION_TYPES, locationsOf } from './schedule.js';
+import { STYLES } from './blocking.js';
 import { EMOTION_IDS } from './catalog.js';
-import { LOCATIONS, CHAIRS } from './set90.js';
+import { CHAIRS } from './set90.js';
 
 export const DIRECTION_SCHEMA = `{
   "summary": "one sentence describing what you changed",
@@ -31,6 +32,15 @@ export const DIRECTION_SCHEMA = `{
   "patches": [ { "actionId": "<existing action id>", "set": { "phases": [ { "id": "<phase id>", "duration": 1.5 } ], "anchor": { "lineId": "<line id>", "edge": "start", "offsetMs": -500 } } }
              | { "lineId": "<line id>", "set": { "anchor": { "actionId": "<action id>", "event": "complete", "offsetMs": 300 } } }
              | { "ruleId": "<existing rule id>", "actorId": "<optional: only this target of a group rule>", "set": { "delayMs": 750 } } ],
+  "blocking": [ { "actorId": "<actor id>", "style": "${Object.keys(STYLES).join(' | ')}",
+                  "anchor": { "lineId": "<line id>", "edge": "start | end", "offsetMs": 0 } | { "actionId": "<action id>", "event": "complete" },
+                  "steps": [ { "type": "standUp" } | { "type": "sitDown", "target": "<chair id>" }
+                           | { "type": "moveTo", "target": "<location id | chair id | [x, 0, z]>", "style": "<style>", "avoidActorId": "<actor id>" }
+                           | { "type": "faceTo", "target": "<actor id | location id>" }
+                           | { "type": "lookAt", "target": "<actor id | location id>", "durationMs": 1500, "parallel": true }
+                           | { "type": "wait", "durationMs": 1000 } | { "type": "wait", "until": { "lineId": "<line id>", "edge": "end" } }
+                           | { "type": "takeProp", "target": "<prop id>" }
+                           | { "type": "speak", "lineId": "<this actor's line id>", "offsetMs": 300 } ] } ],
   "constraints": [ { "type": "keepClear", "actorId": "<actor id>", "ofActorId": "<actor id>", "margin": 0.9 } ],
   "baseRevision": 0,
   "notes": [ "limitations, e.g. a requested motion that does not exist in the library" ]
@@ -60,6 +70,10 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     '- Address actors (targetActorId), a group (targetGroup) or everyone (targetGroup "all"). Use semantic events (e.g. trigger {actorId:"lackner", actionId:"lackner_table_slam", event:"impact"}) or dialogue lines ({lineId, edge}) — never absolute times.',
     '- Making one actor react later or earlier to an existing rule ("Rothier should react half a second later") is a patch {ruleId, actorId, set:{delayMs}} in a note; delayMs is the new total delay after the trigger (current delay + change), so the reaction still follows its trigger when that moves.',
     '- Retiming an existing performance (e.g. "hesitate before reaching") is a patch on its phases; lengthening a phase before the contact moves the contact, phases after it do not.',
+    '- Blocking (where actors go, turn, look, wait, sit or stand) is a "blocking" plan per actor: ordered steps, each starting when the previous one completes. The plan "anchor" says when the first step starts. "wait" with "until" holds until a dialogue line or event; "speak" makes one of the actor\'s lines begin when the previous step completes. "lookAt" with "parallel": true runs on the head while the previous body step continues (e.g. look at someone while walking).',
+    '- Only use location ids, chair ids, actor ids and prop ids from the scene context. If the direction names no resolvable destination ("move over there"), do NOT guess: return no blocking and ask in "notes" which location is meant, listing a few candidates.',
+    `- Movement styles are speeds only: ${Object.keys(STYLES).join(', ')}. Any other style is unavailable — say so in "notes" and offer the closest available one.`,
+    '- "Stay out of X\'s path" is a keepClear constraint, not a blocking plan.',
     '- Keep ids short snake_case. start is in seconds (0-120), speed 0.25-2, delayMs 0-10000.',
     '',
     'Example: "When A punches, B flinches and then looks at A" with action a_punch (marker impact) becomes rules',
@@ -76,7 +90,7 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     ...(scene.groups ? { groups: scene.groups } : {}),
     ...(scene.props?.length ? { props: scene.props.map((p) => ({ id: p.id, kind: p.kind, owner: p.owner || null })) } : {}),
     ...(scene.notes?.length ? { notes: scene.notes.map((n) => ({ id: n.id, text: n.text, enabled: n.enabled !== false })) } : {}),
-    ...(scene.meta?.set ? { locations: Object.keys(LOCATIONS), chairs: CHAIRS.map((c) => c.id) } : {}),
+    ...(scene.meta?.set ? { locations: Object.keys(locationsOf(scene)), chairs: CHAIRS.map((c) => c.id) } : {}),
     semanticEvents: events.filter((e) => e.kind === 'marker' && e.segmentId && !e.segmentId.startsWith('rx:')).map((e) => ({ actorId: e.actorId, actionId: e.segmentId, event: e.event })).slice(0, 80),
     cameras: (scene.cameras || []).map((c) => ({ id: c.id, name: c.name, focalLengthMm: c.focalLengthMm, enabled: c.enabled, position: c.position })),
     defaultClipMarkers: Object.fromEntries(Object.entries(clipMarkers).map(([k, v]) => [k, v.map((m) => ({ id: m.id, normalizedTime: m.normalizedTime }))])),
