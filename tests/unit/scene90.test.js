@@ -147,3 +147,52 @@ test('an actor standing behind a chair walks away without crossing its back', as
     }
   }
 });
+
+test('a note can delay one actor of a group rule; the delayed reaction still follows the trigger', async () => {
+  const { validateDirection } = await import('../../js/core/validate.js');
+  const { scene90: make } = await import('../../js/core/scene90.js');
+  const s = make(); const base = compile(s);
+  const rule = s.rules.find((r) => r.id === 'room_looks_at_lackner');
+  const before = base.segments.find((x) => x.ruleId === rule.id && x.actorId === 'rothier');
+  const other = base.segments.find((x) => x.ruleId === rule.id && x.actorId === 'bierpriegl');
+  const res = validateDirection({ note: { text: 'Rothier should react half a second later.' },
+    patches: [{ ruleId: rule.id, actorId: 'rothier', set: { delayMs: (rule.offsetMs ?? rule.delayMs ?? 0) + 500 } }] },
+  { scene: s, clipDuration: (n) => (n ? 1.5 : undefined), source: 'json' });
+  assert.ok(res.ok, res.errors.join('; '));
+  const sch = compile(res.nextScene);
+  const after = sch.segments.find((x) => x.ruleId === rule.id && x.actorId === 'rothier');
+  assert.ok(Math.abs(after.start - before.start - 0.5) < 1e-6, `${before.start} → ${after.start}`);
+  assert.equal(sch.segments.find((x) => x.ruleId === rule.id && x.actorId === 'bierpriegl').start, other.start);
+  assert.ok(!validateDirection({ patches: [{ ruleId: rule.id, set: { delayMs: 500 } }] }, { scene: s, clipDuration: () => 1.5 }).ok, 'needs a note');
+  const notTarget = validateDirection({ note: { text: 'x' }, patches: [{ ruleId: rule.id, actorId: 'lackner', set: { delayMs: 500 } }] }, { scene: s, clipDuration: () => 1.5 });
+  assert.ok(!notTarget.ok && /not a target/.test(notTarget.errors.join(' ')), 'the trigger actor is not a target');
+  assert.ok(!validateDirection({ note: { text: 'x' }, patches: [{ ruleId: rule.id, set: { reaction: {} } }] }, { scene: s, clipDuration: () => 1.5 }).ok);
+});
+
+test('actor Q&A prompt is grounded in Falk’s performance, rules and notes and changes nothing', async () => {
+  const { buildActorQuestion } = await import('../../js/core/actorqa.js');
+  const s = scene90(); const sch = compile(s); const before = JSON.stringify(s);
+  const msgs = buildActorQuestion(s, sch, 'falk', 'What are you doing when Lackner hits the table?');
+  assert.equal(msgs.length, 2);
+  const sys = msgs[0].content;
+  assert.match(sys, /You are Falk/);
+  assert.match(sys, /room_looks_at_lackner/);
+  assert.match(sys, /falk_back_to_seat/);
+  assert.match(sys, /cannot change the scene/);
+  assert.ok(!/apiKey|sk-/.test(sys));
+  assert.equal(JSON.stringify(s), before);
+});
+
+test('actor Q&A context: scripted lines, playback delays, no disabled notes', async () => {
+  const { actorContext } = await import('../../js/core/actorqa.js');
+  const s = scene90();
+  const speaker = s.dialogue[0].speaker;
+  assert.ok(actorContext(s, compile(s), speaker).lines.length > 0, `${speaker} has lines`);
+  s.notes.push({ id: 'note_late', text: 'Rothier later', enabled: true, patches: [{ ruleId: 'room_looks_at_lackner', actorId: 'rothier', set: { delayMs: 750 } }] });
+  const ctx = actorContext(s, compile(s), 'rothier');
+  assert.equal(ctx.reactionRules.find((r) => r.id === 'room_looks_at_lackner').delayMs, 750);
+  s.notes.find((n) => n.id === 'note_all_freeze').enabled = false;
+  const off = actorContext(s, compile(s), 'rothier');
+  assert.ok(!off.reactionRules.some((r) => r.id === 'room_stops_reaching'));
+  assert.ok(!off.directorNotes.some((n) => /stop reaching/.test(n.text)));
+});
