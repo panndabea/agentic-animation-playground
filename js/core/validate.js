@@ -261,6 +261,10 @@ function cameraOps(list, next, ctx, errors, changes) {
     if (op.position !== undefined && !vec(op.position, -50, 50)) { errors.push(`${at}.position must be [x, y, z] in metres (-50..50).`); continue; }
     if (op.rotationDeg !== undefined && !vec(op.rotationDeg, -360, 360)) { errors.push(`${at}.rotationDeg must be [pitch, yaw, roll] in degrees.`); continue; }
     if (op.enabled !== undefined && typeof op.enabled !== 'boolean') { errors.push(`${at}.enabled must be true or false.`); continue; }
+    if ((op.sensorWidthMm !== undefined || op.sensorHeightMm !== undefined)
+      && !(Number.isFinite(op.sensorWidthMm) && Number.isFinite(op.sensorHeightMm) && op.sensorWidthMm >= 4 && op.sensorWidthMm <= 70 && op.sensorHeightMm >= 3 && op.sensorHeightMm <= 60)) {
+      errors.push(`${at}: sensorWidthMm and sensorHeightMm must both be given (4–70 × 3–60 mm).`); continue;
+    }
     const shot = op.preset ? presetCamera(op.preset, next, op.actorId, { heads: ctx.heads }) : null;
     const patch = (c) => {
       if (shot) Object.assign(c, { position: shot.position, rotation: shot.rotation, focalLengthMm: shot.focalLengthMm });
@@ -269,6 +273,9 @@ function cameraOps(list, next, ctx, errors, changes) {
       if (op.position) c.position = [...op.position];
       if (op.rotationDeg) c.rotation = op.rotationDeg.map((d) => d * DEG);
       if (op.enabled !== undefined) c.enabled = op.enabled;
+      if (Number.isFinite(op.sensorWidthMm) && Number.isFinite(op.sensorHeightMm) && op.sensorWidthMm >= 4 && op.sensorWidthMm <= 70 && op.sensorHeightMm >= 3 && op.sensorHeightMm <= 60) {
+        c.sensorWidthMm = op.sensorWidthMm; c.sensorHeightMm = op.sensorHeightMm;
+      }
     };
     if (op.op === 'add') {
       if (next.cameras.length >= MAX_CAMERAS) { errors.push(`${at}: at most ${MAX_CAMERAS} cameras.`); continue; }
@@ -292,7 +299,7 @@ function cameraOps(list, next, ctx, errors, changes) {
         changes.push({ kind: 'camera.remove', id: cam.id, text: `Remove camera ${cam.id} "${cam.name}"` });
       } else {
         patch(cam);
-        const what = ['name', 'preset', 'focalLengthMm', 'position', 'rotationDeg', 'enabled'].filter((k) => op[k] !== undefined);
+        const what = ['name', 'preset', 'focalLengthMm', 'position', 'rotationDeg', 'enabled', 'sensorWidthMm', 'sensorHeightMm'].filter((k) => op[k] !== undefined);
         if (!what.length) { errors.push(`${at}: update changes nothing.`); continue; }
         changes.push({ kind: 'camera.update', id: cam.id, text: `Update camera ${cam.id}: ${what.map((k) => (k === 'focalLengthMm' ? `${op[k]} mm` : k === 'preset' ? `approximate ${SHOT_PRESETS[op.preset].name}` : k)).join(', ')}` });
       }

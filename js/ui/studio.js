@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { CameraRig } from '../engine/cameras.js';
-import { MAX_CAMERAS, LENS_PRESETS, SHOT_PRESETS, SENSOR, fovFromFocal, focalFromVerticalFov, cueTime, cameraLive, lookAtRotation, makeCamera, nextCameraId, presetCamera } from '../core/camera.js';
+import { MAX_CAMERAS, MONITOR_SLOTS, LENS_PRESETS, SHOT_PRESETS, SENSOR, fovFromFocal, focalFromVerticalFov, cueTime, cameraLive, lookAtRotation, makeCamera, nextCameraId, presetCamera } from '../core/camera.js';
 import { h, options, replaceKeepFocus, fmt } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -37,6 +37,13 @@ export function initStudio(app) {
   const camData = (id) => cams().find((c) => c.id === id);
   const indexOf = (id) => cams().findIndex((c) => c.id === id);
   const full = () => cams().length >= MAX_CAMERAS;
+  /** The four monitored setups: the first four, with the selected setup taking the last slot when it is further down the list. */
+  const monitored = () => {
+    const list = cams(); const shown = list.slice(0, MONITOR_SLOTS);
+    const sel = list.find((c) => c.id === app.selectedCameraId);
+    if (sel && !shown.includes(sel)) shown[MONITOR_SLOTS - 1] = sel;
+    return shown;
+  };
   const editorObjects = () => [stage.grid, tcHelper, ...(app.editorExtras || []), ...rig.editorObjects(),
     ...[...app.views.values()].flatMap((v) => [v.ring, v.skeleton]).filter(Boolean)];
   const v3 = new THREE.Vector3();
@@ -216,6 +223,7 @@ export function initStudio(app) {
       h('div', { class: 'btn-row' },
         h('button', { id: 'cam-from-view', type: 'button', class: 'accent', disabled: full(), onclick: addFromView, title: 'New camera at the current Stage orbit view' }, '+ Camera from current view'),
         presetSelect('cam-preset')),
+      list.length > MONITOR_SLOTS ? h('p', { class: 'note', id: 'cam-monitored' }, `${list.length} saved setups · the monitors show ${MONITOR_SLOTS} (the selected setup takes the last monitor).`) : null,
       h('p', { class: 'note' }, full() ? `At most ${MAX_CAMERAS} cameras — remove one to add another.` : 'Presets are approximate, actor-relative starting points (selected actor), not exact compositions.'),
       c ? cameraForm(c) : h('p', { class: 'note' }, list.length ? 'Select a camera above, or click a camera gizmo on the Stage.' : 'No cameras yet. Orbit the Stage view to a framing you like and press “Camera from current view”.'),
     ]);
@@ -251,10 +259,10 @@ export function initStudio(app) {
   }
 
   /** Fits a 3:2 frame into `viewEl` and returns its rect relative to the canvas. */
-  function fitView(viewEl, frameEl, origin) {
+  function fitView(viewEl, frameEl, origin, aspect = ASPECT) {
     const r = viewEl.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return null;
-    const w = Math.floor(Math.min(r.width, r.height * ASPECT)); const hh = Math.floor(w / ASPECT);
+    const w = Math.floor(Math.min(r.width, r.height * aspect)); const hh = Math.floor(w / aspect);
     const x = Math.round((r.width - w) / 2); const y = Math.round((r.height - hh) / 2);
     if (frameEl) Object.assign(frameEl.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${hh}px` });
     return { x: Math.round(r.left - origin.left) + x, y: Math.round(r.top - origin.top) + y, w, h: hh };
@@ -302,7 +310,8 @@ export function initStudio(app) {
     if (maximized && !camData(maximized)) maximized = null;
     const grid = $('monitors');
     grid.classList.toggle('maxed', !!maximized);
-    grid.replaceChildren(...Array.from({ length: MAX_CAMERAS }, (_, i) => (list[i] ? monitorCell(list[i], i) : emptyCell(i))));
+    const shown = monitored();
+    grid.replaceChildren(...Array.from({ length: MONITOR_SLOTS }, (_, i) => (shown[i] ? monitorCell(shown[i], list.indexOf(shown[i])) : emptyCell(i))));
     lastTc = ''; // new cells start with empty timecodes
     $('st-capture-all').disabled = !list.some((c) => c.enabled);
     $('st-contact').disabled = !list.some((c) => c.enabled);
@@ -314,7 +323,7 @@ export function initStudio(app) {
     for (const el of $('monitors').children) {
       const c = camData(el.dataset.id);
       if (!c || !c.enabled) continue;
-      const rect = fitView(el.querySelector('.mon-view'), el.querySelector('.mon-frame'), origin);
+      const rect = fitView(el.querySelector('.mon-view'), el.querySelector('.mon-frame'), origin, c.sensorWidthMm / c.sensorHeightMm);
       if (rect) views.push({ id: c.id, camera: rig.camera(c.id), ...rect });
     }
     return views;
@@ -339,7 +348,7 @@ export function initStudio(app) {
     const views = [];
     const sel = camData(app.selectedCameraId);
     if (sel?.enabled && !$('pip').hidden) {
-      const rect = fitView($('pip-view'), null, canvas.getBoundingClientRect());
+      const rect = fitView($('pip-view'), null, canvas.getBoundingClientRect(), sel.sensorWidthMm / sel.sensorHeightMm);
       if (rect) views.push({ id: sel.id, camera: rig.camera(sel.id), ...rect });
     }
     lastViews = views;
@@ -353,7 +362,10 @@ export function initStudio(app) {
     const slug = c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || c.id;
     return `cam${indexOf(c.id) + 1}_${slug}${timeTag()}.png`;
   }
-  const captureCanvas = (id, [w, hh] = CAPTURE) => stage.capture(rig.camera(id), w, hh, editorObjects());
+  const captureCanvas = (id, [w, hh] = CAPTURE) => { // largest frame of the camera's sensor aspect inside w × hh
+    const c = camData(id); const a = c ? c.sensorWidthMm / c.sensorHeightMm : ASPECT; const cw = Math.min(w, Math.round(hh * a));
+    return stage.capture(rig.camera(id), cw, Math.round(cw / a), editorObjects());
+  };
   async function download(cv, name) {
     const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
     const url = URL.createObjectURL(blob);
@@ -384,7 +396,7 @@ export function initStudio(app) {
     const g = sheet.getContext('2d');
     g.fillStyle = '#090b0f'; g.fillRect(0, 0, sheet.width, sheet.height);
     const t = app.time.toFixed(2);
-    cams().slice(0, MAX_CAMERAS).forEach((c, i) => {
+    monitored().forEach((c, i) => {
       const x = (i % 2) * W; const y = Math.floor(i / 2) * H;
       if (c.enabled) g.drawImage(captureCanvas(c.id, SHEET_TILE), x, y);
       g.fillStyle = '#000000b0'; g.fillRect(x, y + H - 34, W, 34);

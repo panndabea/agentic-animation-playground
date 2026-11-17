@@ -1,8 +1,15 @@
 // Virtual camera data model: lens math on a fixed full-frame sensor, actor-relative
 // presets and validation. Pure data + math, no Three.js, so it is unit-testable.
 
-export const MAX_CAMERAS = 4;
-export const SENSOR = { width: 36, height: 24 }; // mm, full frame
+export const MAX_CAMERAS = 16; // saved setups per scene
+export const MONITOR_SLOTS = 4; // Camera Studio shows the first four enabled cameras
+export const SENSOR = { width: 36, height: 24 }; // mm, full frame (default)
+/** Sensor presets. Super 35 varies by camera; this preset is the ARRI ALEXA 35 4:3 Super 35 area (27.99 × 19.22 mm). */
+export const SENSORS = {
+  ff: { id: 'ff', short: 'FF 36×24', label: 'Full Frame 36 × 24 mm', width: 36, height: 24 },
+  s35: { id: 's35', short: 'S35 27.99×19.22', label: 'Super 35 27.99 × 19.22 mm (ALEXA 35, 4:3)', width: 27.99, height: 19.22 },
+};
+export const sensorOf = (c) => ({ width: c?.sensorWidthMm || SENSOR.width, height: c?.sensorHeightMm || SENSOR.height });
 export const LENS_PRESETS = [18, 24, 35, 50, 85];
 export const FOCAL_RANGE = [8, 300];
 export const SHOT_PRESETS = {
@@ -39,9 +46,19 @@ export function lookAtRotation(pos, target) {
 export function makeCamera(o = {}) {
   return {
     id: o.id, name: o.name || 'Camera', position: o.position || [0, 1.6, 5], rotation: o.rotation || [0, 0, 0],
-    focalLengthMm: o.focalLengthMm ?? 35, sensorWidthMm: SENSOR.width, sensorHeightMm: SENSOR.height,
+    focalLengthMm: o.focalLengthMm ?? 35, sensorWidthMm: o.sensorWidthMm ?? SENSOR.width, sensorHeightMm: o.sensorHeightMm ?? SENSOR.height,
     near: o.near ?? 0.1, far: o.far ?? 1000, enabled: o.enabled !== false,
   };
+}
+
+/** Next free setup id with a prefix ("90" → 90A, 90B, … 90Z, 90AA). Never reuses an existing id. */
+export function nextSetupId(cameras, prefix = '') {
+  const used = new Set(cameras.map((c) => c.setupId));
+  for (let i = 0; i < 702; i++) {
+    const tag = i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(64 + Math.floor(i / 26)) + String.fromCharCode(65 + (i % 26));
+    if (!used.has(`${prefix}${tag}`)) return `${prefix}${tag}`;
+  }
+  return `${prefix}${Date.now()}`;
 }
 
 export function nextCameraId(cameras) {
@@ -105,8 +122,8 @@ export function sanitizeCamera(c) {
     position: vec3(c.position) ? c.position.map((v) => num(v, -50, 50, 0)) : [0, 1.6, 5],
     rotation: vec3(c.rotation) ? c.rotation.map((v) => num(v, -Math.PI * 2, Math.PI * 2, 0)) : [0, 0, 0],
     focalLengthMm: num(c.focalLengthMm, FOCAL_RANGE[0], FOCAL_RANGE[1], 35),
-    sensorWidthMm: SENSOR.width,
-    sensorHeightMm: SENSOR.height,
+    sensorWidthMm: num(c.sensorWidthMm, 4, 70, SENSOR.width),
+    sensorHeightMm: num(c.sensorHeightMm, 3, 60, SENSOR.height),
     near,
     far: Math.max(near + 0.1, num(c.far, 0.2, 5000, 1000)),
     enabled: c.enabled !== false,
@@ -114,6 +131,9 @@ export function sanitizeCamera(c) {
     ...(typeof c.note === 'string' ? { note: c.note.slice(0, 400) } : {}),
     ...cue('inPoint', c.inPoint), ...cue('outPoint', c.outPoint),
     ...(typeof c.source === 'string' ? { source: c.source.slice(0, 20) } : {}),
+    ...(typeof c.sceneTime === 'number' && Number.isFinite(c.sceneTime) ? { sceneTime: Math.max(0, c.sceneTime) } : {}),
+    ...(['gyro', 'marker', 'manual', 'desktop'].includes(c.trackingMode) ? { trackingMode: c.trackingMode } : {}),
+    ...(typeof c.dropId === 'string' && ID_RE.test(c.dropId) ? { dropId: c.dropId } : {}),
   };
 }
 /** In/out points are scene cues ({lineId, edge}) or seconds. */
@@ -132,7 +152,6 @@ export function validateCameras(list, warnings) {
     const c = sanitizeCamera(raw);
     if (!c || out.some((x) => x.id === c.id)) { warnings.push(`cameras[${i}]: invalid or duplicate camera, dropped.`); continue; }
     if (out.length >= MAX_CAMERAS) { warnings.push(`cameras[${i}] (${c.id}): at most ${MAX_CAMERAS} cameras, dropped.`); continue; }
-    if (c.sensorWidthMm !== raw.sensorWidthMm && raw.sensorWidthMm !== undefined) warnings.push(`${c.id}: sensor reset to ${SENSOR.width}×${SENSOR.height} mm.`);
     out.push(c);
   }
   return out;

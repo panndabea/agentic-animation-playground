@@ -13,6 +13,8 @@ import { demoScene, colorOf, addActor, removeActor, serialize, saveScene, loadSa
 import { createProject, saveProject, loadProject, activeProjectId, setActiveProject, exportProject, importProject } from './core/project.js';
 import { SetPiecesView } from './engine/setpieces.js';
 import { initWorkspace } from './ui/workspace.js';
+import { initViewfinderLink } from './ui/vflink.js';
+import { initPhoneLink } from './ui/vfphone.js';
 import { initGallery } from './ui/gallery.js';
 import { initInspector } from './ui/inspector.js';
 import { initTimeline } from './ui/timeline.js';
@@ -94,7 +96,7 @@ const app = {
   },
   newProject(opts, scene, message) { app.openProject(createProject({ ...opts, scene }), scene, message); },
   saveProject() {
-    if (!app.project) return;
+    if (!app.project || app.phoneMode) return; // the phone only mirrors the desktop scene
     app.project.scene = serialize(app.scene);
     if (!saveProject(app.project)) app.toast('Could not save the project (browser storage full or blocked). Export it as a file.', true);
   },
@@ -240,6 +242,7 @@ app.baseLocalTime = (id) => { const a = app.actor(id); return a ? baseLocalTime(
 let saveTimer = 0;
 function scheduleSave() {
   clearTimeout(saveTimer);
+  if (app.phoneMode) return; // the phone mirrors the desktop scene and never stores it
   saveTimer = setTimeout(() => { saveScene(app.scene); app.saveProject(); }, 300);
 }
 
@@ -445,7 +448,7 @@ function setupViewportInput() {
 function setupTopbar() {
   $('btn-add-actor').onclick = () => app.addActor();
   app.on('scene', () => { $('btn-add-actor').disabled = app.scene.actors.length >= MAX_ACTORS; });
-  window.addEventListener('pagehide', () => { clearTimeout(saveTimer); saveScene(app.scene); app.saveProject(); });
+  window.addEventListener('pagehide', () => { if (app.phoneMode) return; clearTimeout(saveTimer); saveScene(app.scene); app.saveProject(); });
   $('btn-redo').onclick = () => app.redo();
   $('btn-undo').onclick = () => app.undo();
   $('tl-prev-line').onclick = () => app.stepLine(-1);
@@ -523,6 +526,8 @@ async function main() {
     throw err;
   }
   $('loading').hidden = true;
+  app.phoneMode = new URLSearchParams(location.search).get('viewfinder') === 'phone';
+  document.body.classList.toggle('phone-mode', app.phoneMode);
   app.pieces = new SetPiecesView(stage.scene);
   let project = loadProject(activeProjectId());
   let scene = null;
@@ -547,6 +552,8 @@ async function main() {
   app.studio = initStudio(app);
   app.viewfinder = initViewfinder(app, { stage, studio: app.studio });
   app.workspace = initWorkspace(app);
+  if (app.phoneMode) stage.setQuality(0.6); // iPhone 7 class GPUs: fewer pixels, steadier frame rate
+  if (app.phoneMode) app.phone = initPhoneLink(app); else app.vflinkUi = initViewfinderLink(app);
   app.seek(0);
   app.emit('scene');
   document.body.dataset.ready = 'true';
