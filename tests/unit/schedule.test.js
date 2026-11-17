@@ -104,3 +104,21 @@ test('a released held freeze resolves cues on its completion at the release time
   assert.ok(Math.abs(s.segById.get('cue').start - 3.2) < 1e-9);
   assert.ok(s.duration < 10);
 });
+
+test('timed freezes released early and long release chains settle', () => {
+  const sc = scene();
+  const impact = { actorId: 'a', actionId: 'slam', event: 'impact' };
+  sc.actors = Array.from({ length: 9 }, (_, i) => ({ id: i ? `p${i}` : 'a' }));
+  sc.rules = [{ id: 't', trigger: impact, targetActorId: 'p1', reaction: { type: 'freeze', durationMs: 5000 } },
+    { id: 'tr', trigger: impact, targetActorId: 'p1', offsetMs: 1000, reaction: { type: 'release' } },
+    { id: 'tc', trigger: { actorId: 'p1', actionId: 'rx:t', event: 'complete' }, targetActorId: 'a', reaction: { type: 'lookAt', targetActorId: 'p1', durationMs: 300 } }];
+  for (let i = 2; i <= 8; i++) {
+    sc.rules.push({ id: `f${i}`, trigger: impact, targetActorId: `p${i}`, reaction: { type: 'freeze' } });
+    const prev = i === 2 ? { actorId: 'p1', actionId: 'rx:t', event: 'complete' } : { actorId: `p${i - 1}`, actionId: `rx:f${i - 1}`, event: 'complete' };
+    sc.rules.push({ id: `r${i}`, trigger: prev, targetActorId: `p${i}`, offsetMs: 500, reaction: { type: 'release' } });
+  }
+  const s = compileSchedule(sc, clipDuration);
+  assert.ok(Math.abs(s.segById.get('rx:tc').start - 2.5) < 1e-9);
+  assert.ok(Math.abs(s.segById.get('rx:f8').end - (2.5 + 7 * 0.5)) < 1e-9);
+  assert.ok(s.duration < 20);
+});
