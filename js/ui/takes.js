@@ -209,7 +209,7 @@ export function initTakes(app, { stage }) {
       app.pause();
       build();
     },
-    hide() { cmp.open = false; cmp.playing = false; el.hidden = true; document.body.classList.remove('compare-open'); },
+    hide() { app.hideCompareViews(); cmp.open = false; cmp.playing = false; el.hidden = true; document.body.classList.remove('compare-open'); },
     set(patch) { Object.assign(cmp, patch); build(); },
     render() {
       if (!cmp.open) return false;

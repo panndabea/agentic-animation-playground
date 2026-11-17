@@ -77,6 +77,7 @@ test('D/E/F: compare view — event sync aligns both impacts, timecode sync show
   await expect(page.locator('#compare')).toBeVisible();
   await expect(page.locator('#cmp-event')).toHaveValue('lackner_table_slam@impact');
   await page.click('.cmp-ticks [data-rel="0"]');
+  for (const h of await page.locator('.cmp-view').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBeGreaterThan(100);
   const caps = page.locator('.cmp-cap');
   await expect(caps.nth(0)).toContainText('Take A · scene time');
   const t = await page.evaluate(() => { const ev = window.__app.takesUi.evaluated; const a = ev('take_a').schedule.events.find((e) => e.id === 'lackner_table_slam@impact').time; const b = ev('take_b').schedule.events.find((e) => e.id === 'lackner_table_slam@impact').time; return { a, b }; });

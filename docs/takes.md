@@ -74,4 +74,5 @@ viewport; the next frame re-poses the live take, so no state carries over.
 - The Director's `scope`/`newTake` fields are only exercised with fixed proposals in tests, not with
   a live Nebius call. Voice input reaches takes through the same editable draft as before.
 - Comparison renders both sides every frame; on slow GPUs the stage quality setting applies to both.
+- Props and set pieces that exist only in a non-active take are not drawn in the comparison (actors are).
 - Order changes of existing entities are not part of an overlay (only content changes are).

@@ -49,7 +49,7 @@ const app = {
   stale: [],
   snapshot() { const t = app.take(); return { base: cloneScene(app.base), ops: cloneScene(t?.operations || []), log: t?.log.length || 0, takeId: t?.id || null }; },
   restore(snap) {
-    app.base = snap.base;
+    if (snap.touchedBase !== false) app.base = snap.base; // a take-local edit never rewinds the shared base
     const t = app.takes().find((x) => x.id === snap.takeId);
     if (t) { t.operations = snap.ops; t.log.length = Math.min(t.log.length, snap.log); t.rev = (t.rev || 0) + 1; t.updatedAt = new Date().toISOString(); }
   },
@@ -69,6 +69,7 @@ const app = {
     const target = !t || isRootTake(t) ? 'base' : scope || app.editScope;
     const toBase = target === 'base' ? delta : delta.filter((o) => o.coll === 'cameras' && app.cameraScope === 'shared');
     const toTake = target === 'base' ? [] : delta.filter((o) => !toBase.includes(o));
+    if (record && app.history.length) app.history.at(-1).touchedBase = toBase.length > 0;
     if (toBase.length) {
       app.base = applyOverlay(app.base, toBase.map((o) => ({ ...o, before: forceBefore(app.base, o) }))).scene;
       app.base.meta = { ...(app.base.meta || {}), revision: (Number(app.base.meta?.revision) || 0) + 1 };
@@ -93,7 +94,7 @@ const app = {
   undo() {
     const prev = app.history.pop();
     if (!prev) return;
-    app.future.push(app.snapshot());
+    app.future.push({ ...app.snapshot(), touchedBase: prev.touchedBase });
     app.restore(prev);
     app.scene = deriveScene();
     recompile();
@@ -106,7 +107,7 @@ const app = {
   redo() {
     const next = app.future.pop();
     if (!next) return;
-    app.history.push(app.snapshot());
+    app.history.push({ ...app.snapshot(), touchedBase: next.touchedBase });
     app.restore(next);
     app.scene = deriveScene();
     recompile();
@@ -298,7 +299,9 @@ const app = {
     $('btn-undo').disabled = true;
     $('btn-redo').disabled = true;
     app.selectedPiece = null;
-    app.base = scene;
+    // same normalisation a reload applies, so take overrides recorded against this base still match after reload
+    const norm = validateScene(scene, app.clipDuration);
+    app.base = norm.ok ? norm.scene : scene;
     app.scene = deriveScene();
     app.rt.clear();
     recompile();
@@ -360,8 +363,10 @@ export function baseLocalTime(a, clock) {
 app.baseLocalTime = (id) => { const a = app.actor(id); return a ? baseLocalTime(a, runtime(id).clock) : 0; };
 
 const takeHistories = new Map();
+const compareViews = new Map(); // actors that exist only in a compared (non-active) take
+app.hideCompareViews = () => { for (const v of compareViews.values()) v.group.visible = false; };
 /** The original take (no parent, no overrides) is the base scene itself: its edits are base edits that other takes inherit unless they override them. */
-const isRootTake = (t) => !t.baseTakeId && !t.operations.length;
+const isRootTake = (t) => !t.baseTakeId && !t.operations.length && !app.takes().some((o) => o !== t && !o.baseTakeId);
 app.isRootTake = isRootTake;
 const takeMeta = (t) => ({ id: t.id, label: t.label, name: t.name });
 /** Value a forced (base-scope) operation must overwrite: whatever the base holds right now. */
@@ -394,6 +399,8 @@ Object.defineProperty(window, "__stage", { get: () => stage });
 function recompile() {
   app.schedule = compileSchedule(app.scene, app.clipDuration, app.clipMarkers);
   if (app.selectedSeg && !app.schedule.segById.has(app.selectedSeg)) app.selectedSeg = null;
+  for (const v of compareViews.values()) v.dispose(stage.scene);
+  compareViews.clear();
   // sync views
   for (const [id, v] of app.views) {
     if (!app.actor(id)) { v.dispose(stage.scene); app.views.delete(id); app.rt.delete(id); }
@@ -510,10 +517,16 @@ const _pt = new THREE.Vector3();
 app.poseAt = (scene, schedule, t) => {
   const state = evaluateSceneAt(schedule, scene, t);
   const present = new Set(scene.actors.map((a) => a.id));
+  for (const a of scene.actors) {
+    if (app.views.has(a.id) || compareViews.has(a.id)) continue;
+    const v = new ActorView(app.lib, a, colorOf(scene, a.id)); v.setCharacter(a.character); compareViews.set(a.id, v); stage.scene.add(v.group);
+  }
+  const viewOf = (id) => app.views.get(id) || compareViews.get(id);
   for (const [id, v] of app.views) v.group.visible = present.has(id);
+  for (const [id, v] of compareViews) v.group.visible = present.has(id);
   const sts = new Map();
   for (const a0 of scene.actors) {
-    const v = app.views.get(a0.id); const ss = state.actors[a0.id];
+    const v = viewOf(a0.id); const ss = state.actors[a0.id];
     if (!v || !ss) continue;
     sts.set(a0.id, ss);
     v.group.position.fromArray(ss.position); v.group.rotation.set(0, ss.facing, 0);
@@ -527,10 +540,10 @@ app.poseAt = (scene, schedule, t) => {
     v.evaluate(layers);
   }
   for (const a of scene.actors) {
-    const v = app.views.get(a.id); const st = sts.get(a.id);
+    const v = viewOf(a.id); const st = sts.get(a.id);
     if (!v || !st) continue;
     const fixed = st.lookAt?.frozenPoint || (!st.lookAt?.targetActorId && st.lookAt?.point);
-    const target = !fixed && st.lookAt && app.views.get(st.lookAt.targetActorId);
+    const target = !fixed && st.lookAt && viewOf(st.lookAt.targetActorId);
     v.overlay({ emotion: schedule.emotions?.[a.id] ?? a.emotion, clock: st.frozenBy ? st.frozenAt : t, lookAtTarget: target ? target.headWorld(_pt) : fixed ? _pt.fromArray(fixed) : null, lookAtWeight: st.lookAt?.weight || 0 });
     if (st.gesture) applyGesture(v, st, st.gesture.propRest);
   }
