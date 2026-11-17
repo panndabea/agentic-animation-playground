@@ -182,3 +182,17 @@ test('actor Q&A prompt is grounded in Falk’s performance, rules and notes and 
   assert.ok(!/apiKey|sk-/.test(sys));
   assert.equal(JSON.stringify(s), before);
 });
+
+test('actor Q&A context: scripted lines, playback delays, no disabled notes', async () => {
+  const { actorContext } = await import('../../js/core/actorqa.js');
+  const s = scene90();
+  const speaker = s.dialogue[0].speaker;
+  assert.ok(actorContext(s, compile(s), speaker).lines.length > 0, `${speaker} has lines`);
+  s.notes.push({ id: 'note_late', text: 'Rothier later', enabled: true, patches: [{ ruleId: 'room_looks_at_lackner', actorId: 'rothier', set: { delayMs: 750 } }] });
+  const ctx = actorContext(s, compile(s), 'rothier');
+  assert.equal(ctx.reactionRules.find((r) => r.id === 'room_looks_at_lackner').delayMs, 750);
+  s.notes.find((n) => n.id === 'note_all_freeze').enabled = false;
+  const off = actorContext(s, compile(s), 'rothier');
+  assert.ok(!off.reactionRules.some((r) => r.id === 'room_stops_reaching'));
+  assert.ok(!off.directorNotes.some((n) => /stop reaching/.test(n.text)));
+});

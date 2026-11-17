@@ -1,8 +1,11 @@
 // Actor Q&A: a director asks one virtual actor about its performance. The model
 // answers in plain text from the scene data; answers never change the scene.
+import { effectiveScene } from './schedule.js';
+
 const fmt = (t) => `${Number(t).toFixed(2)} s`;
 
-export function actorContext(scene, schedule, actorId) {
+export function actorContext(scene0, schedule, actorId) {
+  const scene = effectiveScene(scene0); // what playback uses: disabled notes dropped, delay patches applied
   const a = scene.actors.find((x) => x.id === actorId);
   if (!a) return null;
   const name = (id) => scene.actors.find((x) => x.id === id)?.name || id;
@@ -15,9 +18,9 @@ export function actorContext(scene, schedule, actorId) {
     || r.targetGroup === 'all' || groupsOf.includes(r.targetGroup))).map((r) => ({
     id: r.id, trigger: r.trigger, reaction: r.reaction, onlyIf: r.onlyIf, delayMs: r.actorDelayMs?.[actorId] ?? r.offsetMs ?? r.delayMs ?? 0, label: r.label,
   }));
-  const notes = (scene.notes || []).filter((n) => !n.scope || n.scope.group === 'all' || groupsOf.includes(n.scope.group) || n.scope.actors?.includes(actorId)
-    || JSON.stringify(n.patches || []).includes(`"${actorId}"`)).map((n) => ({ text: n.text, enabled: n.enabled !== false }));
-  const lines = (scene.dialogue || []).filter((l) => l.actorId === actorId).map((l) => ({ id: l.id, text: l.text }));
+  const notes = (scene.notes || []).filter((n) => n.enabled !== false).filter((n) => !n.scope || n.scope.group === 'all' || groupsOf.includes(n.scope.group) || n.scope.actors?.includes(actorId)
+    || JSON.stringify(n.patches || []).includes(`"${actorId}"`)).map((n) => ({ text: n.text }));
+  const lines = (scene.dialogue || []).filter((l) => (l.speaker ?? l.actorId) === actorId).map((l) => ({ id: l.id, text: l.text }));
   const keyEvents = (schedule?.events || []).filter((e) => e.kind === 'marker' && /impact|slam/.test(e.name)).slice(0, 12)
     .map((e) => ({ id: e.name, actor: name(e.actorId), time: fmt(e.time) }));
   return { actor: { id: a.id, name: a.name, role: a.role, personality: a.personality, emotion: a.emotion, groups: groupsOf },
