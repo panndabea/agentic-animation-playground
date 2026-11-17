@@ -96,7 +96,7 @@ const app = {
   },
   newProject(opts, scene, message) { app.openProject(createProject({ ...opts, scene }), scene, message); },
   saveProject() {
-    if (!app.project) return;
+    if (!app.project || app.phoneMode) return; // the phone only mirrors the desktop scene
     app.project.scene = serialize(app.scene);
     if (!saveProject(app.project)) app.toast('Could not save the project (browser storage full or blocked). Export it as a file.', true);
   },
@@ -448,7 +448,7 @@ function setupViewportInput() {
 function setupTopbar() {
   $('btn-add-actor').onclick = () => app.addActor();
   app.on('scene', () => { $('btn-add-actor').disabled = app.scene.actors.length >= MAX_ACTORS; });
-  window.addEventListener('pagehide', () => { clearTimeout(saveTimer); saveScene(app.scene); app.saveProject(); });
+  window.addEventListener('pagehide', () => { if (app.phoneMode) return; clearTimeout(saveTimer); saveScene(app.scene); app.saveProject(); });
   $('btn-redo').onclick = () => app.redo();
   $('btn-undo').onclick = () => app.undo();
   $('tl-prev-line').onclick = () => app.stepLine(-1);
