@@ -261,6 +261,10 @@ function cameraOps(list, next, ctx, errors, changes) {
     if (op.position !== undefined && !vec(op.position, -50, 50)) { errors.push(`${at}.position must be [x, y, z] in metres (-50..50).`); continue; }
     if (op.rotationDeg !== undefined && !vec(op.rotationDeg, -360, 360)) { errors.push(`${at}.rotationDeg must be [pitch, yaw, roll] in degrees.`); continue; }
     if (op.enabled !== undefined && typeof op.enabled !== 'boolean') { errors.push(`${at}.enabled must be true or false.`); continue; }
+    if ((op.sensorWidthMm !== undefined || op.sensorHeightMm !== undefined)
+      && !(Number.isFinite(op.sensorWidthMm) && Number.isFinite(op.sensorHeightMm) && op.sensorWidthMm >= 4 && op.sensorWidthMm <= 70 && op.sensorHeightMm >= 3 && op.sensorHeightMm <= 60)) {
+      errors.push(`${at}: sensorWidthMm and sensorHeightMm must both be given (4–70 × 3–60 mm).`); continue;
+    }
     const shot = op.preset ? presetCamera(op.preset, next, op.actorId, { heads: ctx.heads }) : null;
     const patch = (c) => {
       if (shot) Object.assign(c, { position: shot.position, rotation: shot.rotation, focalLengthMm: shot.focalLengthMm });
