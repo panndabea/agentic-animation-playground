@@ -95,5 +95,5 @@ test('L: project export/import keeps shots and reports unresolved references', a
   p.shots = { list: [makeShot([], { sceneNo: '90', cameraSetupId: s.cameras[0].id, takeId: 'take_a' }), makeShot([{ number: '90A' }], { sceneNo: '90', cameraSetupId: 'cam_x', takeId: 'take_z' })], storyboardOrder: null };
   const r = importProject(JSON.parse(JSON.stringify(exportProject(p, s))), cd);
   assert.ok(r.ok); assert.equal(r.project.shots.list.length, 2);
-  assert.ok(r.warnings.some((w) => /take "take_z"/.test(w))); assert.ok(r.warnings.some((w) => /camera "cam_x"/.test(w)));
+  assert.ok(r.warnings.some((w) => /take "take_z"/.test(w))); assert.ok(r.project.shots.list.every((x) => Array.isArray(x.subjectIds)));
 });

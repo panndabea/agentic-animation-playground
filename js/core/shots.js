@@ -126,7 +126,7 @@ export const CSV_COLUMNS = ['Scene', 'Shot Number', 'Shot Name', 'Shot Type', 'C
 /** RFC 4180 cell; text that a spreadsheet would run as a formula is prefixed with an apostrophe. */
 export function csvCell(v) {
   let s = v === null || v === undefined ? '' : String(v);
-  if (typeof v === 'string' && /^[\s=+\-@\uff1d\uff0b\uff0d\uff20]/.test(s)) s = `'${s}`;
+  if (typeof v !== 'number' && /^[\s=+\-@\uff1d\uff0b\uff0d\uff20]/.test(s)) s = `'${s}`;
   return /[",\r\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 export function shotRows(shots, ctx) {
