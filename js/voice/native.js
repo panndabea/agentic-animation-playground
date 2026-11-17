@@ -59,7 +59,8 @@ export class NativeEngine {
   }
 
   /** Starts live recognition. `stream` may be shared (comparison mode); the engine stops it on finish. */
-  async start({ stream = null, onInterim = () => {}, onFinalChunk = () => {} } = {}) {
+  /** `onEnd` fires when the recogniser stops by itself (silence, error) so the caller can finish the take. */
+  async start({ stream = null, onInterim = () => {}, onFinalChunk = () => {}, onEnd = () => {} } = {}) {
     const { SR } = nativeSupport(this.win);
     const rec = new SR();
     rec.lang = this.language;
@@ -76,7 +77,8 @@ export class NativeEngine {
       onInterim(interim.trim());
     };
     rec.onerror = (e) => { if (e.error !== 'aborted') this.error = nativeError(e.error, e.message); };
-    this.ended = new Promise((res) => { rec.onend = res; });
+    this.stopping = false;
+    this.ended = new Promise((res) => { rec.onend = () => { res(); if (!this.stopping && this.rec === rec) onEnd(); }; });
     this.stream = stream || await openMic(true); // unprocessed input, as the recogniser expects
     const track = this.stream.getAudioTracks()[0];
     try { rec.start(track); } catch (e) {
@@ -87,6 +89,7 @@ export class NativeEngine {
 
   async stop() {
     if (!this.rec) return { text: '' };
+    this.stopping = true;
     this.rec.stop();
     await this.ended;
     this.finish();
@@ -96,7 +99,7 @@ export class NativeEngine {
     return { engine: this.id, language: this.language, text, isFinal: true };
   }
 
-  async cancel() { if (this.rec) { this.rec.abort(); this.finish(); } }
+  async cancel() { if (this.rec) { this.stopping = true; this.rec.abort(); this.finish(); } }
 
   finish() { releaseMic(this.stream); this.stream = null; this.rec = null; }
 

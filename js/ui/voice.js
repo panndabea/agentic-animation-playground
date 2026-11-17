@@ -5,7 +5,7 @@ import { h, options } from './dom.js';
 import { ENGINES, LANGUAGES, WHISPER_MODELS, DEVICES, voicePrefs } from '../voice/prefs.js';
 import { WhisperEngine, cacheStatus, clearModelCache } from '../voice/whisper.js';
 import { NativeEngine, nativeSupport, packStatus, installPack, PACK_LABELS } from '../voice/native.js';
-import { openMic } from '../voice/recorder.js';
+import { openMic, releaseMic } from '../voice/recorder.js';
 
 const engineName = (id) => ENGINES.find(([k]) => k === id)?.[1] || id;
 
@@ -112,29 +112,36 @@ export function initVoice(app, { getText, setText }) {
     installBtn.disabled = false; refresh();
   }
 
+  let gen = 0; // bumped by cancel(): a start still loading must not open the microphone afterwards
   async function start(ids) {
     if (phase !== 'idle') return;
     const both = ids.length > 1;
+    const my = ++gen;
     try {
       setPhase('loading');
       if (ids.includes('native-local')) await native.prepare(prefs.language);
+      if (my !== gen) return;
       if (ids.includes('whisper-local')) {
         const r = await whisper.prepare(prefs.language, { model: prefs.model, device: prefs.device });
+        if (my !== gen) return;
         if (!r.reused) status(`Whisper ready on ${r.backend === 'webgpu' ? 'WebGPU' : 'WASM / CPU'}.`, 'ok');
       }
       const stream = await openMic(ids.includes('native-local') ? true : undefined);
+      if (my !== gen) { releaseMic(stream); return; }
       rec = { engines: ids, takeId: ++takeSeq };
       const tick = (s) => { time.textContent = `${s.toFixed(1)} s / ${prefs.maxSeconds} s`; };
       if (ids.includes('whisper-local')) {
         await whisper.start({ stream: both ? stream.clone() : stream, maxSeconds: prefs.maxSeconds, onTick: tick, onLimit: () => stop(), onInterrupted: () => { status('Recording interrupted: the microphone was disconnected.', 'err'); stop(); } });
       }
       if (ids.includes('native-local')) {
-        await native.start({ stream, onInterim: interim });
+        await native.start({ stream, onInterim: interim, onEnd: () => { if (rec) stop(); } });
         if (!ids.includes('whisper-local')) startTimer(tick);
       }
+      if (my !== gen) { await whisper.cancel(); await native.cancel(); return; }
       setPhase('recording');
       status(`Recording${both ? ' with both engines (same take)' : ` · ${engineName(ids[0])}`}… press Stop when done.`);
     } catch (e) {
+      if (my !== gen) return;
       await cancel(true);
       status(e.message, 'err');
     }
@@ -150,6 +157,7 @@ export function initVoice(app, { getText, setText }) {
     if (!rec || phase !== 'recording') return;
     const { engines, takeId } = rec; rec = null;
     clearInterval(timer); timer = null;
+    if (!engines.includes('whisper-local')) showTake(null); // the native recogniser keeps no audio to replay
     setPhase('processing'); status('Processing…'); interim('');
     const jobs = engines.map(async (id) => {
       if (id === 'native-local') return native.stop();
@@ -174,6 +182,7 @@ export function initVoice(app, { getText, setText }) {
   }
 
   async function cancel(silent = false) {
+    gen++;
     clearInterval(timer); timer = null;
     await whisper.cancel(); await native.cancel();
     rec = null; interim(''); setPhase('idle');
