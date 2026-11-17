@@ -2,6 +2,7 @@
 // js/core/set90.js so what is drawn is exactly what navigation and IK use.
 import * as THREE from 'three';
 import { ROOM, TABLE, GALLERY, STAIRS, DOOR, CHAIRS, OBSTACLES, SCREEN_DEFAULT } from '../core/set90.js';
+import { gripOf } from '../core/props.js';
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
 function box(w, h, d, m, x = 0, y = 0, z = 0) {
@@ -157,13 +158,14 @@ export class PropsView {
   constructor(scene3d, props) {
     this.root = new THREE.Group(); this.root.name = 'props';
     this.meshes = new Map(props.map((p) => [p.id, propMesh(p)]));
+    this.grips = new Map(props.map((p) => { const g = gripOf(p); return [p.id, { offset: new THREE.Vector3(...g.offset), rot: new THREE.Quaternion().setFromEuler(new THREE.Euler(...g.rotation)) }]; }));
     for (const m of this.meshes.values()) this.root.add(m);
     this.beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xff2a2a }));
     this.dot = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
     this.cable = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xd9822b }));
     this.root.add(this.beam, this.dot, this.cable);
     scene3d.add(this.root);
-    this.key = props.map((p) => `${p.id}:${p.kind}`).join('|');
+    this.key = propsKey(props);
   }
 
   /** Places every prop from the evaluated state; held props follow the owner's palm. */
@@ -174,7 +176,9 @@ export class PropsView {
       const v = p.owner && views.get(p.owner);
       if (v) {
         v.palmWorld(p.hand || 'r', tmp); m.position.copy(tmp);
-        v.bones[`hand_${p.hand || 'r'}`].getWorldQuaternion(q); m.quaternion.copy(q);
+        v.bones[`hand_${p.hand || 'r'}`].getWorldQuaternion(q);
+        const g = this.grips.get(id); // calibrated grip in the hand bone's frame
+        m.quaternion.copy(q).multiply(g.rot); m.position.add(g.offset.clone().applyQuaternion(q));
       } else { m.position.fromArray(p.position); m.rotation.set(0, p.rotationY || 0, 0); }
     }
     // laser: a beam while someone holding the pointer is in a point gesture
@@ -186,7 +190,9 @@ export class PropsView {
     }
     this.beam.visible = this.dot.visible = !!beam;
     if (beam) {
-      this.beam.geometry.setFromPoints([this.meshes.get('laser_pointer').position.clone(), new THREE.Vector3(...beam)]);
+      const from = this.meshes.get('laser_pointer').position; const to = new THREE.Vector3(...beam);
+      const tip = from.clone().addScaledVector(to.clone().sub(from).normalize(), 0.075); // the pointer's front end
+      this.beam.geometry.setFromPoints([tip, to]);
       this.dot.position.set(...beam);
     }
     // the technician's cable runs from the wall jacks to his hand while he works
@@ -253,6 +259,18 @@ export function applyGesture(view, st, propRest) {
     view.reach(hand, aim, w, { maxLean: 0.25 });
     return T;
   }
+  if (g.gesture === 'business') {
+    const e = g.elapsed || 0; const w = Math.min(1, e / 0.5, Math.max(0, g.remaining ?? 1) / 0.5);
+    const T = V(g.target || [0, TABLE.topY, 0]); const s1 = Math.sin(e * Math.PI * 2 * 0.8); const s2 = Math.abs(Math.sin(e * Math.PI * 2 * 2.2));
+    let P;
+    if (g.business === 'checkPhone') P = propRest === null ? head.clone().addScaledVector(side, 0.11).addScaledVector(fwd, 0.05).add(new THREE.Vector3(0, -0.04 + 0.01 * s1, 0))
+      : head.clone().addScaledVector(fwd, 0.3).add(new THREE.Vector3(0, -0.35 + 0.02 * s1, 0));
+    else if (g.business === 'shufflePapers') P = T.clone().add(new THREE.Vector3(0.03 * s1, 0.05 + 0.06 * s2, 0));
+    else if (g.business === 'typeLaptop') P = T.clone().add(new THREE.Vector3(0.07 * s1, 0.05 + 0.015 * s2, 0)).addScaledVector(fwd, -0.12);
+    else P = T.clone().add(new THREE.Vector3(0.12 * s1, 0.05 * s2, 0.06 * Math.cos(e * 3)));
+    view.reach(hand, P, w);
+    return P;
+  }
   if (g.gesture === 'putDown') {
     const T = V(g.target || [0, TABLE.topY, 0]).add(new THREE.Vector3(0, 0.03, 0));
     view.reach(hand, T, g.phase === 'lower' ? pu : 1 - pu);
@@ -260,3 +278,6 @@ export function applyGesture(view, st, propRest) {
   }
   return null;
 }
+
+/** Rebuild key for PropsView: kinds and calibrated grips. */
+export const propsKey = (props) => props.map((p) => `${p.id}:${p.kind}:${JSON.stringify(p.grip || null)}`).join('|');
