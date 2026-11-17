@@ -23,7 +23,7 @@ async function mockVoice(page, cfg = {}) {
         if (type === 'load') {
           if (cfg.fail) return postMessage({ type: 'error', id, message: cfg.fail });
           postMessage({ type: 'progress', status: 'progress', file: 'onnx/encoder_model_quantized.onnx', progress: 50, total: 1e7 });
-          return setTimeout(() => postMessage({ type: 'ready', id }), 50);
+          return setTimeout(() => postMessage({ type: 'ready', id }), cfg.slowLoad || 50);
         }
         if (type === 'transcribe') postMessage({ type: 'result', id, text: cfg.text[data.language] + (data.audio.length > 1000 ? '' : ' [no audio]'), ms: 120 });
       };`;
@@ -234,4 +234,16 @@ test('Scene 90 by voice: table-slam freeze, Rothier +0.5 s, and actor Q&A withou
   await expect(page.locator('#qa-answer')).toContainText('stay in my chair');
   expect(bodies.at(-1)).toContain('You are Falk');
   expect(await page.evaluate(() => JSON.stringify(window.__app.scene))).toBe(before);
+});
+
+test('Cancel while the model is still loading never opens the microphone', async ({ page }) => {
+  await mockVoice(page, { slowLoad: 1500 });
+  await openApp(page, { demo: 'scene90' });
+  await page.click('#btn-director');
+  await page.click('#voice-mic');
+  await page.click('#voice-cancel');
+  await page.waitForTimeout(2500);
+  expect(await page.evaluate(() => window.__streams.length)).toBe(0);
+  await expect(page.locator('#voice-mic')).toHaveText(/Record/);
+  await expect(page.locator('#voice-status')).toContainText('cancelled');
 });
