@@ -1,0 +1,74 @@
+// Pose sources for Motion Studio: the webcam through MediaPipe Pose Landmarker (runs locally in the
+// browser; frames never leave the device) and a deterministic synthetic performance for demos/tests.
+const MP_VERSION = '1.2.2';
+const MP_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
+export const POSE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
+
+let landmarkerP = null;
+async function createLandmarker() {
+  landmarkerP ||= (async () => {
+    const { FilesetResolver, PoseLandmarker } = await import(globalThis.__mediapipeModuleUrl || `${MP_BASE}/vision_bundle.mjs`);
+    const vision = await FilesetResolver.forVisionTasks(globalThis.__mediapipeWasmBase || `${MP_BASE}/wasm`);
+    const make = (delegate) => PoseLandmarker.createFromOptions(vision, { baseOptions: { modelAssetPath: globalThis.__poseModelUrl || POSE_MODEL_URL, delegate }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
+    try { return { landmarker: await make('GPU'), delegate: 'GPU' }; } catch { return { landmarker: await make('CPU'), delegate: 'CPU' }; }
+  })();
+  landmarkerP.catch(() => { landmarkerP = null; });
+  return landmarkerP;
+}
+
+export async function listCameras() {
+  if (!navigator.mediaDevices?.enumerateDevices) return [];
+  return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+}
+
+/** Webcam + MediaPipe. onFrame(frame | null) per processed video frame. */
+export class WebcamSource {
+  constructor(video) { this.video = video; this.kind = 'webcam'; this.onFrame = () => {}; this.running = false; this.stream = null; this.delegate = null; this.inferenceMs = 0; this.stride = 1; }
+  async start(deviceId) {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error(window.isSecureContext ? 'This browser cannot access cameras.' : 'Camera access needs HTTPS.');
+    this.stream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    this.video.srcObject = this.stream; this.video.muted = true; this.video.playsInline = true; await this.video.play();
+    const { landmarker, delegate } = await createLandmarker();
+    this.delegate = delegate; this.running = true;
+    let lastVideoTime = -1; let lastTs = 0; let n = 0;
+    const v = this.video; const vfc = 'requestVideoFrameCallback' in v;
+    const step = () => {
+      if (!this.running) return;
+      if (v.readyState >= 2 && v.currentTime !== lastVideoTime && n++ % this.stride === 0) {
+        lastVideoTime = v.currentTime;
+        const ts = Math.max(performance.now(), lastTs + 1); lastTs = ts;
+        const t0 = performance.now();
+        try {
+          const r = landmarker.detectForVideo(v, ts);
+          const dt = performance.now() - t0; this.inferenceMs = this.inferenceMs ? this.inferenceMs * 0.9 + dt * 0.1 : dt;
+          if (this.inferenceMs > 24 && this.stride < 3) this.stride++; else if (this.inferenceMs < 12 && this.stride > 1) this.stride--;
+          const world = r.worldLandmarks?.[0]; const image = r.landmarks?.[0];
+          this.onFrame(world && image ? { timestamp: ts, world, image } : null);
+        } catch (e) { this.onFrame(null); this.error = e.message; }
+      }
+      this.handle = vfc ? v.requestVideoFrameCallback(step) : requestAnimationFrame(step);
+    };
+    step();
+  }
+  stop() { this.running = false; for (const t of this.stream?.getTracks() || []) t.stop(); this.stream = null; this.video.srcObject = null; }
+}
+
+/** Replays the bundled synthetic landmark sequence in real time (no camera). */
+export class SyntheticSource {
+  constructor() { this.kind = 'synthetic'; this.onFrame = () => {}; this.timer = null; this.holding = false; this.dropout = null; }
+  async start() {
+    this.seq ||= await fetch(new URL('../../data/mocap/synthetic-sequence.json', import.meta.url)).then((r) => r.json());
+    const seq = this.seq; this.t0 = performance.now();
+    this.timer = setInterval(() => {
+      const now = performance.now();
+      const idx = this.holding ? 0 : Math.floor(((now - this.t0) / 1000) * seq.fps) % seq.frames.length;
+      if (this.dropout && now >= this.dropout.from && now < this.dropout.to) return this.onFrame(null);
+      const world = seq.frames[idx].map(([x, y, z, visibility]) => ({ x, y, z, visibility }));
+      this.onFrame({ timestamp: now, world, image: world.map((p) => ({ x: 0.5 + p.x / 3.2, y: 0.5 + (p.y + 0.25) / 2.4, z: p.z, visibility: p.visibility })) });
+    }, 1000 / seq.fps);
+  }
+  holdNeutral(on) { if (this.holding && !on) this.t0 = performance.now(); this.holding = on; }
+  /** Simulates the performer leaving the frame for `ms`. */
+  leaveFrame(ms) { const now = performance.now(); this.dropout = { from: now, to: now + ms }; }
+  stop() { clearInterval(this.timer); this.timer = null; }
+}
