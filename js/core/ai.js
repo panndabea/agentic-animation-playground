@@ -161,6 +161,7 @@ export function makeService({ fetchImpl } = {}) {
     reload() { state = loadProfiles(); listeners.forEach((f) => f()); },
 
     async request(p, path, init = {}, { timeoutMs = 120_000, signal } = {}) {
+      if (svc.profile(p.id) && svc.profile(p.id).baseUrl !== p.baseUrl) throw new AIError('config', 'The profile’s base URL changed during the request; retry.', { provider: p.label });
       const key = keys.get(p.id);
       if (!key) throw new AIError('auth', `No API key set for ${p.label}.`, { provider: p.label });
       const bad = validateBaseUrl(p.baseUrl);
