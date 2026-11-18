@@ -100,6 +100,10 @@
       <div id="shots-body"></div>
     </aside>
 
+    <aside id="motion-drawer" class="drawer motion-drawer" aria-label="Motion Studio" hidden>
+      <div class="panel-head"><h2>Motion Studio</h2><button type="button" class="ghost" aria-label="Close Motion Studio" onclick="document.getElementById('tab-motion').click()">✕</button></div>
+      <div id="motion-body" class="drawer-body"></div>
+    </aside>
     <aside id="voices-drawer" class="drawer voices-drawer" aria-label="Voices" hidden>
       <div class="panel-head"><h2>Voices</h2><button type="button" class="ghost" aria-label="Close Voices" onclick="document.getElementById('tab-voices').click()">✕</button></div>
       <div id="voices-body"></div>
@@ -156,6 +160,7 @@
       </div>
       <aside id="blocking-panel" class="blocking-panel" aria-label="Blocking" hidden></aside>
       <div class="stage-tools" role="toolbar" aria-label="Viewport">
+        <button id="tab-motion" type="button" aria-pressed="false" aria-controls="motion-drawer" title="Motion Studio: record a performance with your webcam and reuse it from the Motion Library">Motion Studio</button>
         <button id="btn-blocking" type="button" aria-pressed="false" title="Blocking: move, turn and direct actors on the stage">Blocking</button>
         <button id="btn-cam-add" type="button" title="Create a virtual camera from the current view">+ Camera from view</button>
         <button id="btn-cam-move" type="button" aria-pressed="false" title="Move the selected camera (drag the gizmo arrows)" disabled>Move</button>

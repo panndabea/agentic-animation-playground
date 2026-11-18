@@ -56,7 +56,7 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
   const actions = scene.actions.map((a) => ({ id: a.id, actorId: a.actorId, ...(a.type ? { type: a.type, gesture: a.gesture, to: a.to, phases: a.phases?.map((p) => p.id) } : { clip: a.clip, start: a.start }), markers: (a.markers || []).map((m) => m.id) }));
   const rules = scene.rules.map((r) => ({ id: r.id, trigger: r.trigger, targetActorId: r.targetActorId, targetGroup: r.targetGroup, onlyIf: r.onlyIf, reaction: r.reaction, delayMs: r.offsetMs ?? r.delayMs ?? 0 }));
   const byCat = {};
-  for (const c of clips) (byCat[c.category] ||= []).push(`${c.name} (${c.duration.toFixed(2)}s)`);
+  for (const c of clips) (byCat[c.category] ||= []).push(c.mocap ? `${c.name} "${c.label}" (${c.duration.toFixed(2)}s, recorded; markers: ${(clipMarkers[c.name] || []).map((m) => m.id).join(', ') || 'none'})` : `${c.name} (${c.duration.toFixed(2)}s)`);
   const system = [
     'You are the AI Director of a 3D animation playground. Convert the user\'s natural-language direction into structured scene changes.',
     'Rules:',
@@ -68,6 +68,7 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     '- "Then"/"afterwards" chains: trigger the next rule on the previous reaction, i.e. trigger.actionId = "rx:<previous rule id>" with event "complete" (give the previous rule an explicit id).',
     '- lookAt is a head/chest overlay that runs together with the body clip; to make an actor look at someone AND gesture, add two rules on the same trigger.',
     '- If a reaction should be triggered by a moment inside an action that has no suitable marker, add/update that action with a marker; normalizedTime is 0..1 of the action.',
+    '- Category "mocap" holds motions the user recorded in Motion Studio ("my recorded hesitant phone reach"). When the direction names one, add an action with that exact clip name and copy its markers; never substitute a different recording.',
     '- Do not invent animations. If no clip fits (e.g. no "startle" clip exists), pick the closest existing clip and explain the substitution in "notes", or omit it and explain.',
     '- Emotion tags are labels mapped to procedural body-language presets; they do not create new motions.',
     '- Cameras are optional: only add a "cameras" list when the direction asks about cameras or shots. At most 4 cameras. Prefer presets (approximate actor-relative framing: master_wide, medium, close_up, reaction) and focal lengths 18, 24, 35, 50 or 85 mm on a 36x24 mm sensor. "fromView": true copies the user\'s current Stage view. Exact shot composition is not guaranteed; say so in "notes" when asked for precise framing.',
@@ -80,7 +81,7 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     '- Only use location ids, chair ids, actor ids and prop ids from the scene context. If the direction names no resolvable destination ("move over there"), do NOT guess: return no blocking and ask in "notes" which location is meant, listing a few candidates.',
     `- Movement styles are speeds only: ${Object.keys(STYLES).join(', ')}. Any other style is unavailable — say so in "notes" and offer the closest available one.`,
     '- "Stay out of X\'s path" is a keepClear constraint, not a blocking plan.',
-    '- Keep ids short snake_case. start is in seconds (0-120), speed 0.25-2, delayMs 0-10000.',
+    '- Keep ids short snake_case. start is in seconds (0-600), speed 0.25-2, delayMs 0-10000.',
     '',
     'Example: "When A punches, B flinches and then looks at A" with action a_punch (marker impact) becomes rules',
     '[{"id":"b_flinch","trigger":{"actorId":"a","actionId":"a_punch","event":"impact"},"targetActorId":"b","reaction":{"type":"playAnimation","animation":"Hit_Chest"}},',

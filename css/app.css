@@ -550,3 +550,15 @@ input.num { width: 58px; }
 .vseg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
 .vseg button { border: 0; border-radius: 0; background: transparent; }
 .vseg button[aria-pressed="true"] { background: #f2b13c33; color: #ffe2a6; font-weight: 600; }
+
+/* Motion Studio (v10.3) */
+.motion-drawer { width: min(720px, 100%); }
+.mocap-cam { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #111; border-radius: 6px; overflow: hidden; }
+.mocap-video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.mocap-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mocap-status { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.mocap-status .chip.rec { background: #b3261e; color: #fff; }
+.chip.warn { background: #6b4e00; color: #fff; }
+.mocap-cards { list-style: none; padding: 0; display: grid; gap: 8px; }
+.mocap-card { border: 1px solid var(--line, #333); border-radius: 6px; padding: 8px; }
+.mocap-markers { list-style: none; padding: 0; }

@@ -14,7 +14,7 @@ const LABEL = { passed: 'Passed', warning: 'Warning', error: 'Error', unverified
 export function initHealth(app) {
   const st = { report: null, selected: null, filter: 'all', compareWith: null, timer: 0 };
   const acks = () => (app.project ? (app.project.healthAcks ||= {}) : {});
-  const ctxFor = (scene, schedule, take, stale, full) => ({ scene, schedule, project: app.project, take, stale, evaluateTake: (id) => app.takesUi?.evaluated(id) || null, base: app.base, clipDuration: app.clipDuration, full, voice: app.generatedVoice && app.dialogue ? { mode: app.dialogue.prefs.mode, browserVoices: app.dialogue.browser.voices().map((x) => x.voiceURI), status: (l) => app.generatedVoice.status(l, scene), clip: (l) => app.generatedVoice.clipFor(l, scene) } : null, acks: acks(), revision: (Number(app.base?.meta?.revision) || 0) + (take?.rev || 0) });
+  const ctxFor = (scene, schedule, take, stale, full) => ({ scene, schedule, project: app.project, take, stale, evaluateTake: (id) => app.takesUi?.evaluated(id) || null, base: app.base, clipDuration: app.clipDuration, clipInfo: (n) => app.lib?.clipMap.get(n), full, voice: app.generatedVoice && app.dialogue ? { mode: app.dialogue.prefs.mode, browserVoices: app.dialogue.browser.voices().map((x) => x.voiceURI), status: (l) => app.generatedVoice.status(l, scene), clip: (l) => app.generatedVoice.clipFor(l, scene) } : null, acks: acks(), revision: (Number(app.base?.meta?.revision) || 0) + (take?.rev || 0) });
 
   function run(full = false) {
     st.report = runChecks(ctxFor(app.scene, app.schedule, app.take(), app.stale, full));

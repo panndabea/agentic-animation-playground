@@ -56,3 +56,11 @@ are not included and are not redistributable here.
 | `@diffusionstudio/piper-wasm@1.0.0` (espeak-ng + piper-phonemize), loaded at runtime from jsDelivr, not redistributed | phonemization | GPL-3.0 (espeak-ng) |
 | `rhasspy/piper-voices` `en_US-libritts_r-medium`, downloaded at runtime from Hugging Face | English voices | CC BY 4.0 (LibriTTS-R) |
 | `rhasspy/piper-voices` `de_DE-thorsten-medium`, downloaded at runtime from Hugging Face | German voice | CC0 (Thorsten-Voice) |
+
+## Motion Studio (v10.3)
+
+| Files / source | Use | License |
+|---|---|---|
+| `js/mocap/` (landmarks, filters, calibration, retargeting), `data/mocap/synthetic-sequence.json` | ported from panndabea/motion-recorder | MIT |
+| `@mediapipe/tasks-vision@1.2.2`, loaded at runtime from jsDelivr, not redistributed | pose tracking runtime | Apache-2.0 (Google) |
+| `pose_landmarker_full.task`, loaded at runtime from storage.googleapis.com | pose model | Apache-2.0 (Google) |
