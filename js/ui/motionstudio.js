@@ -128,6 +128,9 @@ export function initMotionStudio(app) {
   async function remove(m) {
     const users = app.scene.actions.filter((a) => a.clip === clipName(m.id));
     if (users.length) { st.msg = `“${m.name}” is used by ${users.map((a) => a.id).join(', ')}. Remove those actions first.`; return render(); }
+    const name = clipName(m.id);
+    const projects = Object.keys(localStorage).filter((k) => k.startsWith('aap.') && k !== 'aap.gripPresets' && (localStorage.getItem(k) || '').includes(`"${name}"`));
+    if (projects.length) { st.msg = `“${m.name}” is used by ${projects.length} saved project(s) or take(s). Remove it there first.`; return render(); }
     if (!confirm(`Delete “${m.name}” from the Motion Library?`)) return;
     await motionStore.remove(m.id); unregisterMotion(app, m.id); st.library = await motionStore.list(); render();
   }
