@@ -66,7 +66,7 @@ export function initDirector(app) {
         h('h3', {}, 'AI provider'),
         h('div', { class: 'form' },
           h('label', { for: 'ai-profile' }, 'Provider'), h('div', { class: 'btn-row' },
-            h('select', { id: 'ai-profile', 'aria-label': 'Provider profile', onchange: (e) => { aiService.select(e.target.value); models = []; } },
+            h('select', { id: 'ai-profile', 'aria-label': 'Provider profile', onchange: (e) => { models = []; aiService.select(e.target.value); } },
               options(aiService.profiles().map((p) => [p.id, `${p.label}${p.model ? ` · ${p.model}` : ''}`]), prof.id)),
             h('button', { type: 'button', class: 'ghost', id: 'ai-manage', onclick: () => app.openAiProviders?.() }, 'Manage providers…')),
           h('label', { for: 'ai-key' }, 'API key'), keyIn,
