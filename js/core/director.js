@@ -81,7 +81,7 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     '- Only use location ids, chair ids, actor ids and prop ids from the scene context. If the direction names no resolvable destination ("move over there"), do NOT guess: return no blocking and ask in "notes" which location is meant, listing a few candidates.',
     `- Movement styles are speeds only: ${Object.keys(STYLES).join(', ')}. Any other style is unavailable — say so in "notes" and offer the closest available one.`,
     '- "Stay out of X\'s path" is a keepClear constraint, not a blocking plan.',
-    '- Keep ids short snake_case. start is in seconds (0-120), speed 0.25-2, delayMs 0-10000.',
+    '- Keep ids short snake_case. start is in seconds (0-600), speed 0.25-2, delayMs 0-10000.',
     '',
     'Example: "When A punches, B flinches and then looks at A" with action a_punch (marker impact) becomes rules',
     '[{"id":"b_flinch","trigger":{"actorId":"a","actionId":"a_punch","event":"impact"},"targetActorId":"b","reaction":{"type":"playAnimation","animation":"Hit_Chest"}},',
