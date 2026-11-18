@@ -1,7 +1,6 @@
 // Generated Voice engine: plays cached clips through Web Audio at the scene's offset, and generates
 // missing clips on request. Playback never requests synthesis; generation never changes the scene.
 import { synthesize, synthRequest, requestKey, clipStore, clipRecord, loadTtsSettings } from '../voice/tts.js';
-import { textHash } from '../core/voice.js';
 
 const DRIFT_S = 0.15;
 
@@ -27,8 +26,7 @@ export function initGeneratedVoice(app) {
     if (st.job?.current === line.id) return 'generating';
     if (clipFor(line)) return 'ready';
     if (failed.has(line.id)) return 'failed';
-    const h = textHash(line.text);
-    for (const m of meta.values()) if (m.lineId === line.id && (m.textHash !== h || m.takeId === (app.take?.()?.id ?? null))) return 'outdated';
+    for (const m of meta.values()) if (m.lineId === line.id) return 'outdated'; // a clip exists, but for other text/voice/settings
     return 'none';
   }
 

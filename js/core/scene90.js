@@ -22,7 +22,7 @@ const official = (id, name, chairId, o = {}) => {
 
 // Default voice casting: browser voices differ by pitch/rate; local Piper LibriTTS-R speakers were
 // picked by measured median pitch (male ≈ 93–121 Hz, female ≈ 220–240 Hz).
-const V = (pitch, rate, speaker) => ({ browser: { lang: 'en-US', rate, pitch, volume: 1 }, generated: { provider: 'piper', model: 'en_US-libritts_r-medium', speaker, rate } });
+const V = (pitch, rate, speaker) => ({ browser: { lang: 'en-US', rate, pitch, volume: 1 }, generated: { speaker, rate } });
 const VOICES90 = {
   lackner: V(0.8, 1, 22), falk: V(1, 1.05, 5), rothier: V(1.1, 0.95, 27), bierpriegl: V(0.9, 1.1, 31),
   kleinkirchner: V(1.05, 1, 7), police: V(0.95, 1, 3), fire: V(0.85, 1.05, 36), technician: V(1.15, 1, 6),

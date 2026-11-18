@@ -4,7 +4,7 @@
 import { h, options } from './dom.js';
 import { keys } from '../core/ai.js';
 import { timingFor } from '../core/voice.js';
-import { loadTtsSettings, saveTtsSettings, loadPiper, PIPER_MODELS, OPENAI_VOICES, TTS_PROVIDERS, OPENAI_TTS_KEY_ID, synthRequest } from '../voice/tts.js';
+import { loadTtsSettings, saveTtsSettings, loadPiper, PIPER_MODELS, OPENAI_VOICES, TTS_PROVIDERS, OPENAI_TTS_KEY_ID } from '../voice/tts.js';
 
 const STATUS = { none: 'Not generated', generating: 'Generating…', ready: 'Ready', outdated: 'Outdated', failed: 'Failed' };
 
@@ -66,7 +66,7 @@ export function initVoices(app) {
     const rows = speakers().map((id) => {
       const v = app.scene.voices?.[id] || {}; const b = v.browser || {}; const gv = v.generated || {};
       const missing = b.voiceURI && all.length && !all.some((x) => x.voiceURI === b.voiceURI);
-      const genProvider = gv.provider || s.provider;
+      const genProvider = s.provider;
       return h('tr', { 'data-actor': id },
         h('th', { scope: 'row', style: `--c:${app.actorColor(id)}` }, app.actorName(id)),
         h('td', {}, h('select', { 'aria-label': `Browser voice for ${app.actorName(id)}`, onchange: (e) => setVoice(id, 'browser', { voiceURI: e.target.value || undefined, lang: all.find((x) => x.voiceURI === e.target.value)?.lang || b.lang }) },
@@ -74,8 +74,8 @@ export function initVoices(app) {
           missing ? h('div', { class: 'warn fineprint' }, 'Saved voice is not available here; the browser default is used.') : null),
         h('td', {}, num('rate', b.rate ?? 1, 0.5, 2, (x) => setVoice(id, 'browser', { rate: x })), ' ', num('pitch', b.pitch ?? 1, 0, 2, (x) => setVoice(id, 'browser', { pitch: x }))),
         h('td', {}, genProvider === 'openai'
-          ? h('select', { 'aria-label': `OpenAI voice for ${app.actorName(id)}`, onchange: (e) => setVoice(id, 'generated', { provider: 'openai', voice: e.target.value }) }, options(OPENAI_VOICES, gv.voice || 'alloy'))
-          : h('label', {}, 'speaker ', h('input', { type: 'number', min: 0, max: (PIPER_MODELS[gv.model || s.piper.model]?.speakers || 1) - 1, value: gv.speaker ?? 0, class: 'num', 'aria-label': `Local speaker for ${app.actorName(id)}`, onchange: (e) => setVoice(id, 'generated', { provider: 'piper', speaker: Math.max(0, Math.round(Number(e.target.value) || 0)) }) }))),
+          ? h('select', { 'aria-label': `OpenAI voice for ${app.actorName(id)}`, onchange: (e) => setVoice(id, 'generated', { voice: e.target.value }) }, options(OPENAI_VOICES, gv.voice || 'alloy'))
+          : h('label', {}, 'speaker ', h('input', { type: 'number', min: 0, max: (PIPER_MODELS[gv.model || s.piper.model]?.speakers || 1) - 1, value: gv.speaker ?? 0, class: 'num', 'aria-label': `Local speaker for ${app.actorName(id)}`, onchange: (e) => setVoice(id, 'generated', { speaker: Math.max(0, Math.round(Number(e.target.value) || 0)) }) }))),
         h('td', {}, h('button', { type: 'button', class: 'ghost', title: 'Preview with the browser voice', onclick: () => { const l = lines().find((x) => x.speaker === id); if (l) d().browser.play({ ...l, key: 'preview' }, { voice: (app.scene.voices?.[id] || {}).browser || {} }); } }, '▶ Browser')));
     });
     return h('details', { class: 'voice-sec', open: true }, h('summary', {}, `Cast · ${speakers().length} speaking`),
@@ -90,7 +90,7 @@ export function initVoices(app) {
     const run = async (subset, force = false) => {
       const approved = subset.filter((l) => g().clipFor(l)?.approved);
       if (force && approved.length && !confirm(`${approved.length} approved clip(s) will be replaced. Continue?`)) return;
-      const paid = s.provider === 'openai' || subset.some((l) => synthRequest(l, app.scene.voices?.[l.speaker]).provider === 'openai');
+      const paid = s.provider === 'openai';
       if ((subset.length > 3 || paid) && !confirm(`${paid ? 'Send' : 'Generate'} ${subset.length} line(s)${paid ? ' to OpenAI (paid requests)' : ' locally in this browser'}?`)) return;
       try { const r = await g().generate(subset, { force }); app.toast(r.cancelled ? 'Generation cancelled.' : r.errors.length ? `${r.errors.length} line(s) failed: ${r.errors[0].message}` : `Generated ${r.done} line(s).`, !!r.errors.length); } catch (e) { app.toast(e.message, true); }
     };

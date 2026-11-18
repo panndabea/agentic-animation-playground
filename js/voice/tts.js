@@ -29,7 +29,7 @@ export function saveTtsSettings(s) {
 /** Resolve a line's synthesis request from the actor's generated-voice assignment. */
 export function synthRequest(line, assignment = {}, settings = loadTtsSettings(), delivery = {}) {
   const g = assignment.generated || {};
-  const provider = g.provider || settings.provider;
+  const provider = settings.provider; // one Generated Voice provider at a time; actors keep a voice per provider
   const rate = Number(delivery.rate ?? g.rate ?? 1) || 1;
   if (provider === 'openai') {
     return { provider, model: settings.openai.model, voice: g.voice || 'alloy', lang: g.lang || 'en', instructions: [g.instructions, delivery.instructions].filter(Boolean).join(' '), speed: rate, format: settings.openai.format, text: line.text };
