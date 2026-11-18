@@ -106,5 +106,5 @@ export function initGeneratedVoice(app) {
     return true;
   }
 
-  return { id: 'generated', play, stop, sync, status, clipFor, generate, cancel, approve, preview, setVolume, job: () => st.job, failure: (id) => failed.get(id), loaded: () => st.ready, playingKey: () => st.cur?.key || null };
+  return { id: 'generated', play, stop, sync, status, clipFor, generate, cancel, approve, preview, setVolume, job: () => st.job, failure: (id) => failed.get(id), loaded: () => st.ready, playingKey: () => st.cur?.key || null, position: () => (st.cur?.src && ctx ? ctx.currentTime - st.cur.startedAt : null), sources: () => (st.cur?.src ? 1 : 0) };
 }
