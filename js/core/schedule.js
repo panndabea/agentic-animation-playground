@@ -4,6 +4,7 @@
 // is the source of truth: evaluating it at any time t yields the same state,
 // whether reached by playing forward, by seeking or by scrubbing backwards.
 // Computed times are never written back into the scene.
+import { wordTime } from './voice.js';
 import { planPath, sweptCells, pointAlong, nearestFree, isFree } from './nav.js';
 import { LOCATIONS, TABLE, chairSeat } from './set90.js';
 import { BUSINESS, REACH_M, can, surfaceAt, pointTargetOf } from './props.js';
@@ -186,6 +187,11 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       const l = lineById.get(ref.lineId);
       if (!l) return (scene.dialogue || []).some((x) => x.id === ref.lineId) && !final ? PENDING : { error: `dialogue line ${ref.lineId} not found` };
       const edge = ref.edge === 'end' ? 'end' : 'start';
+      if (Number.isInteger(ref.word)) {
+        const r = wordTime(l, ref.word, scene.alignments?.[l.id], edge);
+        if (r.error) return { error: r.error };
+        return { time: r.time, eventId: `line:${l.id}@w${ref.word}`, quality: r.quality, approximate: r.quality !== 'word' };
+      }
       return { time: l[edge], eventId: `line:${l.id}@${edge}` };
     }
     if (ref.state) {
