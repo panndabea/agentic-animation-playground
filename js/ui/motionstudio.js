@@ -123,7 +123,7 @@ export function initMotionStudio(app) {
     let data; try { data = JSON.parse(text); } catch { st.msg = 'Import failed: not JSON.'; return render(); }
     const v = validateMotion(data); if (!v.ok) { st.msg = `Import failed: ${v.errors.join(' ')}`; return render(); }
     try { const r = registerMotion(app, v.motion); if (!r.ok) throw new Error(r.reason); } catch (e) { st.msg = `Import failed: ${e.message}`; return render(); }
-    await motionStore.put(v.motion); st.library = await motionStore.list(); st.msg = `Imported “${v.motion.name}”.`; render();
+    try { await motionStore.put(v.motion); } catch (e) { unregisterMotion(app, v.motion.id); st.msg = `Import failed: could not save (${e.message}).`; return render(); } st.library = await motionStore.list(); st.msg = `Imported “${v.motion.name}”.`; render();
   }
   async function remove(m) {
     const users = app.scene.actions.filter((a) => a.clip === clipName(m.id));
