@@ -58,17 +58,24 @@ export class SyntheticSource {
   constructor() { this.kind = 'synthetic'; this.onFrame = () => {}; this.timer = null; this.holding = false; this.dropout = null; }
   async start() {
     this.seq ||= await fetch(new URL('../../data/mocap/synthetic-sequence.json', import.meta.url)).then((r) => r.json());
-    const seq = this.seq; this.t0 = performance.now();
-    this.timer = setInterval(() => {
+    const seq = this.seq; this.t0 = performance.now(); this.running = true; let lastIdx = -1;
+    // driven by animation frames (like a webcam's video frames) so a busy renderer cannot starve it
+    const step = () => {
+      if (!this.running) return;
       const now = performance.now();
       const idx = this.holding ? 0 : Math.floor(((now - this.t0) / 1000) * seq.fps) % seq.frames.length;
-      if (this.dropout && now >= this.dropout.from && now < this.dropout.to) return this.onFrame(null);
-      const world = seq.frames[idx].map(([x, y, z, visibility]) => ({ x, y, z, visibility }));
-      this.onFrame({ timestamp: now, world, image: world.map((p) => ({ x: 0.5 + p.x / 3.2, y: 0.5 + (p.y + 0.25) / 2.4, z: p.z, visibility: p.visibility })) });
-    }, 1000 / seq.fps);
+      if (this.dropout && now >= this.dropout.from && now < this.dropout.to) this.onFrame(null);
+      else if (idx !== lastIdx || this.holding) {
+        lastIdx = idx;
+        const world = seq.frames[idx].map(([x, y, z, visibility]) => ({ x, y, z, visibility }));
+        this.onFrame({ timestamp: now, world, image: world.map((p) => ({ x: 0.5 + p.x / 3.2, y: 0.5 + (p.y + 0.25) / 2.4, z: p.z, visibility: p.visibility })) });
+      }
+      this.timer = requestAnimationFrame(step);
+    };
+    step();
   }
   holdNeutral(on) { if (this.holding && !on) this.t0 = performance.now(); this.holding = on; }
   /** Simulates the performer leaving the frame for `ms`. */
   leaveFrame(ms) { const now = performance.now(); this.dropout = { from: now, to: now + ms }; }
-  stop() { clearInterval(this.timer); this.timer = null; }
+  stop() { this.running = false; cancelAnimationFrame(this.timer); this.timer = null; }
 }

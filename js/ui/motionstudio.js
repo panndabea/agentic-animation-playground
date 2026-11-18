@@ -35,7 +35,8 @@ export function initMotionStudio(app) {
     st.regions = regionsVisible(bodyF.visibility); st.lastFrameAt = performance.now();
     if (st.calibrating) {
       const r = calibrator.addFrame(bodyF); st.calMsg = r.status.message;
-      if (r.result) { st.calibration = r.result; st.calibrating = false; st.source.holdNeutral?.(false); retarget.reset(); }
+      if (r.result) { st.calibration = r.result; st.calibrating = false; st.source.holdNeutral?.(false); retarget.reset(); st.status = 'tracking'; render(); }
+      else { const el = document.getElementById('mocap-cal'); if (el) el.textContent = `${st.calMsg} ${Math.round(r.status.progress * 100)} %`; }
     }
     const dt = 1 / 30;
     const res = retarget.solve(bodyF, st.calibration || undefined, dt);
@@ -209,5 +210,5 @@ export function initMotionStudio(app) {
   }
 
   app.on('scene', () => { if (!document.getElementById('motion-drawer')?.hidden) render(); });
-  return { render, startSource, stopSource, calibrate, record, stop: stopRecording, save, assign, importMotion, exportMotion, state: st, library: () => st.library, close: () => { stopSource(); } };
+  return { render, startSource, stopSource, calibrate, record, stop: stopRecording, save, assign, importMotion, exportMotion, state: st, diagnostics: () => ({ resets: calibrator?.resets, lastDeviation: calibrator?.lastDeviation, samples: calibrator?.samples.length }), library: () => st.library, close: () => { stopSource(); } };
 }

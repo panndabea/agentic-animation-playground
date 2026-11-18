@@ -17,18 +17,18 @@ function averageQuaternion(qs) {
 export class Calibrator {
   constructor(def, options = {}) {
     this.options = { holdSeconds: 1.5, minVisibility: 0.65, maxDeviationDeg: 7, ...options };
-    const fk = forwardKinematics(def); this.rest = segmentFrames(rigLandmarks(fk, fk)); this.samples = [];
+    const fk = forwardKinematics(def); this.rest = segmentFrames(rigLandmarks(fk, fk)); this.reset();
   }
-  reset() { this.samples = []; }
+  reset() { this.samples = []; this.resets = { missing: 0, deviation: 0 }; }
   addFrame(frame) {
     const o = this.options;
     const missing = REQUIRED.filter(([i]) => (frame.visibility[i] ?? 0) < o.minVisibility).map(([, n]) => n);
-    if (missing.length) { this.samples = []; return { status: { phase: 'waiting', progress: 0, missing, message: `Step back so the camera sees your ${missing.join(', ')}.` } }; }
+    if (missing.length) { this.resets.missing++; this.samples = []; return { status: { phase: 'waiting', progress: 0, missing, message: `Step back so the camera sees your ${missing.join(', ')}.` } }; }
     const legs = LEGS.every((i) => (frame.visibility[i] ?? 0) >= o.minVisibility);
     const f = segmentFrames(frame.points);
     if (this.samples.length) {
       const dev = Math.max(averageQuaternion(this.samples.map((s) => s.hips)).angleTo(f.hips), averageQuaternion(this.samples.map((s) => s.chest)).angleTo(f.chest)) * (180 / Math.PI);
-      if (dev > o.maxDeviationDeg) this.samples = [];
+      if (dev > o.maxDeviationDeg) { this.resets.deviation++; this.lastDeviation = dev; this.samples = []; }
     }
     this.samples.push({ t: frame.timestamp, ...f, legs });
     const progress = Math.min(1, (frame.timestamp - this.samples[0].t) / 1000 / o.holdSeconds);

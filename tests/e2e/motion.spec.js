@@ -1,0 +1,96 @@
+import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import { openApp } from './helpers.js';
+
+// v10.3 Motion Studio with the deterministic synthetic performance (no webcam in CI).
+test.describe.configure({ timeout: 300_000 });
+
+async function studio(page) {
+  const errors = await openApp(page);
+  await page.goto('./?landing=0&mocapSource=synthetic');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
+  await page.click('#btn-scene90');
+  await expect.poll(() => page.evaluate(() => window.__app.scene.actors.length)).toBe(10);
+  await page.click('#tab-motion');
+  await page.selectOption('#mocap-actor', 'rothier');
+  await page.click('#mocap-start');
+  await expect(page.locator('#mocap-status')).toContainText('Calibration needed');
+  return errors;
+}
+
+async function recordTake(page, { leave = 0 } = {}) {
+  await page.click('#mocap-calibrate');
+  await expect.poll(() => page.evaluate(() => !!window.__app.motionUi.state.calibration), { timeout: 30_000 }).toBe(true);
+  await expect(page.locator('#mocap-cal')).toContainText('Calibrated (full body)');
+  await expect(page.locator('#mocap-status')).toContainText('Body detected');
+  await page.uncheck('#mocap-countdown');
+  await page.click('#mocap-record');
+  await expect(page.locator('#mocap-status')).toContainText('Recording');
+  if (leave) { await page.waitForTimeout(800); await page.evaluate((ms) => window.__app.motionUi.state.source.leaveFrame(ms), leave); }
+  await page.waitForTimeout(3000);
+  await page.click('#mocap-stop');
+  await expect(page.locator('#mocap-review')).toBeVisible();
+}
+
+test('A–E, M: live mirror, record, review markers, save, persist, assign to Rothier, export/import', async ({ page }) => {
+  const errors = await studio(page);
+  // A: the actor follows the performance live
+  const arm = () => page.evaluate(() => window.__app.views.get('rothier').model.getObjectByName('upperarm_r').quaternion.toArray());
+  const a1 = await arm(); await page.waitForTimeout(700); const a2 = await arm();
+  expect(a1).not.toEqual(a2);
+  await recordTake(page);
+  await expect(page.locator('#mocap-gaps')).toHaveCount(0);
+  // C: trim + smoothing are non-destructive, B: contact marker
+  await page.fill('#mocap-trim-start', '0.2'); await page.locator('#mocap-trim-start').dispatchEvent('change');
+  await page.selectOption('#mocap-smoothing', 'medium');
+  await page.selectOption('#mocap-marker-type', 'contact');
+  await page.fill('#mocap-marker-label', 'phone contact'); await page.fill('#mocap-marker-time', '1.5');
+  await page.click('#mocap-marker-add');
+  await expect(page.locator('[data-marker="phone_contact"]')).toBeVisible();
+  // D: save to library
+  await page.fill('#mocap-name', 'Hesitant Phone Reach'); await page.fill('#mocap-descriptors', 'hesitant, nervous');
+  await page.click('#mocap-save');
+  await expect(page.locator('#mocap-msg')).toContainText('Saved “Hesitant Phone Reach”');
+  const motion = await page.evaluate(() => window.__app.motionUi.library()[0]);
+  expect(motion.duration).toBeGreaterThan(2.5);
+  expect(motion.raw.times[0]).toBe(0); expect(motion.edit.trimStart).toBe(0.2); expect(motion.edit.smoothing).toBe('medium');
+  // E: assign to Rothier at the playhead → an ordinary action with an action-scoped contact event
+  await page.evaluate(() => window.__app.seek(4));
+  await page.locator('.mocap-assign').first().click();
+  await expect(page.locator('#mocap-msg')).toContainText('Rothier performs “Hesitant Phone Reach” at 4.00 s');
+  const ev = await page.evaluate((id) => {
+    const app = window.__app; const a = app.scene.actions.find((x) => x.clip === `mocap:${id}`);
+    const e = app.schedule.events.find((x) => x.segmentId === a.id && x.event === 'phone_contact');
+    return { action: a.id, time: e?.time, start: a.start, dur: app.clipDuration(a.clip) };
+  }, motion.id);
+  expect(ev.time).toBeCloseTo(4 + 1.3, 1);
+  // deterministic seek: same pose forward and after scrubbing back
+  const poseAt = (t) => page.evaluate((t) => { const app = window.__app; app.seek(t); return app.views.get('rothier').model.getObjectByName('lowerarm_r').quaternion.toArray().map((v) => v.toFixed(4)); }, t);
+  await page.click('[aria-label="Close Motion Studio"]'); // closing the studio stops the live override
+  await expect.poll(() => page.evaluate(() => window.__app.mocapLive)).toBe(null);
+  const p1 = await poseAt(5); await poseAt(8); const p2 = await poseAt(5);
+  expect(p2).toEqual(p1);
+  // persistence: library and assignment survive a reload
+  await page.reload(); await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
+  await expect.poll(() => page.evaluate((id) => !!window.__app.lib.clipMap.get(`mocap:${id}`) && window.__app.scene.actions.some((a) => a.clip === `mocap:${id}`), motion.id)).toBe(true);
+  // M: export → import
+  await page.click('#tab-motion');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.mocap-export').first().click()]);
+  const json = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+  expect(json.format).toBe('aap-motion'); expect(json.markers[0].id).toBe('phone_contact');
+  await page.evaluate(async (j) => { j.id = 'imported_copy'; j.name = 'Imported Reach'; await window.__app.motionUi.importMotion(JSON.stringify(j)); }, json);
+  await expect(page.locator('#mocap-msg')).toContainText('Imported “Imported Reach”');
+  await page.evaluate(() => window.__app.motionUi.importMotion('{"format":"nope"}'));
+  await expect(page.locator('#mocap-msg')).toContainText('Import failed');
+  expect(errors.filter((e) => !/favicon|503/.test(e))).toEqual([]);
+});
+
+test('N: leaving the frame marks a tracking gap and flags the recording for review', async ({ page }) => {
+  await studio(page);
+  await recordTake(page, { leave: 900 });
+  await expect(page.locator('#mocap-gaps')).toContainText('Tracking was lost');
+  const m = await page.evaluate(() => window.__app.motionUi.state.review.motion);
+  expect(m.meta.needsReview).toBe(true); expect(m.gaps.length).toBeGreaterThan(0);
+  await page.click('#mocap-stop-camera');
+  await expect(page.locator('#mocap-status')).toContainText('Camera off');
+});

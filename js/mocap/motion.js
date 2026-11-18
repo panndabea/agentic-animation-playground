@@ -82,7 +82,7 @@ export function toAnimationClip(m, restHips = null, opts = {}) {
 /** Clip markers in the shape the schedule reads ({ id, label, normalizedTime }). */
 export function clipMarkersOf(m) {
   const p = processed(m);
-  return p.markers.map((k) => ({ id: k.id, label: k.label || k.type, normalizedTime: p.duration ? Math.min(1, k.clipTime / p.duration) : 0 }));
+  return p.markers.map((k) => ({ id: k.id, type: k.type, label: k.label || k.type, normalizedTime: p.duration ? Math.min(1, k.clipTime / p.duration) : 0 }));
 }
 
 export function addMarker(m, { type = 'custom', label, time }) {
