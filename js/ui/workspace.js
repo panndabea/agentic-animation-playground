@@ -13,7 +13,7 @@ const $ = (id) => document.getElementById(id);
 
 export function initWorkspace(app) {
   const landing = $('landing');
-  const drawers = { script: $('script-drawer'), breakdown: $('breakdown-drawer'), takes: $('takes-drawer'), health: $('health-drawer'), shots: $('shots-drawer') };
+  const drawers = { script: $('script-drawer'), breakdown: $('breakdown-drawer'), takes: $('takes-drawer'), health: $('health-drawer'), shots: $('shots-drawer'), ai: $('ai-drawer') };
   let open = null;
 
   // ---- projects -----------------------------------------------------------
@@ -76,6 +76,7 @@ export function initWorkspace(app) {
     if (open === 'takes') app.takesUi?.render();
     if (open === 'health') app.healthUi?.render();
     if (open === 'shots') app.shotsUi?.render();
+    if (open === 'ai') app.aiUi?.render();
     if (open) app.studio.setMode('stage');
   }
   app.showDrawer = (name) => { if (open !== name) show(name); };
@@ -84,6 +85,8 @@ export function initWorkspace(app) {
   $('tab-takes').onclick = () => show('takes');
   $('tab-health').onclick = () => show('health');
   $('tab-shots').onclick = () => show('shots');
+  $('tab-ai').onclick = () => show('ai');
+  app.openAiProviders = () => { if (open !== 'ai') show('ai'); };
   $('tab-stage').addEventListener('click', () => { if (open) show(open); });
   $('tab-studio').addEventListener('click', () => { if (open) show(open); });
   for (const el of Object.values(drawers)) el.addEventListener('keydown', (e) => { if (e.key === 'Escape') show(open); });

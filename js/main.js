@@ -26,6 +26,7 @@ import { initBlocking } from './ui/blocking.js';
 import { initTakes } from './ui/takes.js';
 import { initHealth } from './ui/health.js';
 import { initShots } from './ui/shots.js';
+import { initAiProviders } from './ui/aiproviders.js';
 import { h } from './ui/dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -763,6 +764,7 @@ async function main() {
   app.workspace = initWorkspace(app);
   app.takesUi = initTakes(app, { stage });
   app.shotsUi = initShots(app);
+  app.aiUi = initAiProviders(app);
   app.healthUi = initHealth(app);
   if (app.phoneMode) stage.setQuality(0.6); // iPhone 7 class GPUs: fewer pixels, steadier frame rate
   if (app.phoneMode) app.phone = initPhoneLink(app); else app.vflinkUi = initViewfinderLink(app);

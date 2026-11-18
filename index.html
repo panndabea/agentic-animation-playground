@@ -32,6 +32,7 @@
       <button id="tab-takes" type="button" aria-pressed="false" aria-controls="takes-drawer">Takes</button>
       <button id="tab-shots" type="button" aria-pressed="false" aria-controls="shots-drawer">Shots</button>
       <button id="tab-health" type="button" aria-pressed="false" aria-controls="health-drawer">Health</button>
+      <button id="tab-ai" type="button" aria-pressed="false" aria-controls="ai-drawer" title="AI providers, models and API keys">AI Providers</button>
       <span role="tablist" aria-label="View" class="mode-group">
       <button id="tab-stage" type="button" role="tab" aria-selected="true" aria-controls="viewport">Stage</button>
       <button id="tab-studio" type="button" role="tab" aria-selected="false" aria-controls="studio">Camera Studio</button>
@@ -98,6 +99,10 @@
       <div id="shots-body"></div>
     </aside>
 
+    <aside id="ai-drawer" class="drawer ai-drawer" aria-label="AI Providers" hidden>
+      <div class="panel-head"><h2>AI Providers</h2><button type="button" class="ghost" aria-label="Close AI Providers" onclick="document.getElementById('tab-ai').click()">✕</button></div>
+      <div id="ai-body"></div>
+    </aside>
     <aside id="health-drawer" class="drawer health-drawer" aria-label="Scene Health" hidden>
       <div class="panel-head"><h2>Scene Health</h2><button type="button" class="ghost" aria-label="Close Scene Health" onclick="document.getElementById('tab-health').click()">✕</button></div>
       <div id="health-body"></div>
