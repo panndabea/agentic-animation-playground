@@ -1,0 +1,92 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
+# Canonical scene model
+
+The one data model every feature shares ([ADR 0001](/decisions/0001-canonical-scene-model)). Schemas here are written from the validators; when in doubt, [`js/core/validate.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/validate.js) (`validateScene`) is the truth. Field lists are not generated yet (see [known limitations](/known-limitations#documentation-gaps)).
+
+## Scene
+
+**Purpose:** everything that happens in one scene. **Owner:** `app.scene`, changed only through `app.edit(fn, opts)` in `js/main.js` (one undo step per edit). **Format:** `'agentic-animation-playground/scene'`, `FORMAT_VERSION` 2 ([`js/core/scene.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/scene.js)).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `meta` | object | yes | `title`, `demo`, `description` |
+| `actors` | Actor[] | yes | max `MAX_ACTORS` = 12 |
+| `actions` | SemanticAction[] | yes | |
+| `rules` | ReactionRule[] | yes | |
+| `cameras` | CameraSetup[] | no | up to 4 rendered |
+| `dialogue`, `props`, `notes`, `constraints`, `groups`, `changes`, `setPieces`, `locations`, `voices`, `alignments` | various | no | v2 keys (`V2_KEYS`) |
+
+**Lifecycle:** created by a demo (`demoScene`), `blankScene`, assembly from a breakdown, or import; validated on every load; autosaved to `localStorage`. **Invariant:** the scene never contains computed times.
+
+## Actor
+
+Fields (`ACTOR_KEYS`): `id`, `name`, `personality`, `emotion`, `character` (`'m'`/`'f'` mannequin), `currentAnimation`, `speed`, `loop`, `position` [x,y,z], `rotation` [x,y,z], `role`, `posture`, `chair`, `business`. **Owner:** scene. **Invariant:** IDs are stable and unique; references to unknown actors are validation errors.
+
+```json
+{ "id": "rothier", "name": "Rothier", "character": "m", "currentAnimation": "Idle_Loop", "speed": 1, "loop": true,
+  "position": [1.2, 0, -0.6], "rotation": [0, 3.14, 0], "posture": "sitting", "chair": "chair_w3" }
+```
+
+## Prop
+
+A movable object with a kind from the capability registry (`PROP_KINDS` in [`js/core/props.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/props.js)): what it can do (`capabilitiesOf`, `can`), how it is held (`gripOf`), where it starts (a surface or a position). **Owner of attachment state:** the scene model via the schedule (`propsAt`); Three.js only renders ([ADR 0005](/decisions/0005-smart-prop-ownership)).
+
+## SemanticAction
+
+What an actor does: a clip (`clip`), a walk (`type: 'walk'`, `to`), a gesture (`type: 'gesture'`, `gesture` in `tableSlam | reach | point | putDown | business`), or a blocking action (`turn | lookAt | hold`). Timing comes from `start` (seconds, 0–600) or an `anchor`:
+
+- `{ lineId, edge: 'start' | 'end', offsetMs }`, relative to a dialogue line,
+- `{ actionId, event, offsetMs }`, relative to another action's event.
+
+Optional: `speed` (0.25–2), `repeats` (1–20), `propId`, `target`, `seat`, `posture`, `phases`, `markers`, `semantic`, `script` (the screenplay text it stages).
+
+## ActionPhase
+
+`{ id, duration, marker?, label?, type? }`. Defaults per gesture in `DEFAULT_PHASES` ([`js/core/schedule.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/schedule.js)); an action may override durations. A phase ending in a `type: 'contact'` marker is the boundary for retiming (pre-contact moves the contact, post-contact does not).
+
+## SemanticMarker
+
+`{ id, label, normalizedTime }` on clips (`data/clip-markers.json`, recorded motions) or produced by phases. Becomes an event `<actionId>@<id>`. `type` (`start | contact | secured | release | impact | hold | end | custom`) is kept for recorded motions. **Invariant:** IDs stay stable through trim, retime, save, export and takes.
+
+## ReactionRule
+
+`{ id, trigger, reaction, targetActorId? | targetGroup?, offsetMs?, label?, source }`. `trigger` is `{ actorId, actionId, event }` or `{ lineId, edge }`. `reaction.type` is one of `playAnimation | lookAt | freeze | release | walk | gesture`. A `freeze` without `durationMs` is held until released. Cycles are rejected.
+
+## ChangeTransaction
+
+There is no separate class. A change is an `app.edit(fn, { label })` call: the previous snapshot goes onto the active take's history (max 100), the change is routed to the take overlay or the base, and the schedule recompiles. AI changes additionally carry provenance from `aiService` (`provider`, `model`, time, task, status; never the key). Breakdown-driven changes are listed in `scene.changes`.
+
+## Take
+
+Stored in the project: `project.takes = { list: [{ id, label, name, operations, notes, … }], activeId }`. `operations` are overlay ops (`set | unset | add | remove | setKey | setMeta`) on stable IDs, each with the `before` value it expects; an op whose `before` no longer matches the base is reported as stale. Take A has no operations ([`js/core/takes.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/takes.js)).
+
+## Camera Setup
+
+`{ id, name, position, rotation, focalLengthMm (35), sensorWidthMm, sensorHeightMm, near, far, enabled }` plus setup ID and note ([`js/core/camera.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/camera.js), `makeCamera`, `sanitizeCamera`). Cameras are shared by all takes unless overridden per take.
+
+## Shot
+
+Stored in `project.shots`. `{ id, number, name, shotType, cameraSetupId, takeId, start, end, handles { pre, post }, subjectIds, description, notes, status (Draft | Planned | Reviewed | Approved), sceneRevision, frames[], source }`. `start`/`end` are `{ type: 'time', t }` or event anchors resolved per take (`resolveBoundary` in [`js/core/shots.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/shots.js)).
+
+## Dialogue Line
+
+`{ id, actorId, text, parenthetical?, gap?, anchor? }` (e.g. `l17`). Times are computed: first line at 1.0 s, then previous end + `gap` (default 0.4 s) unless anchored. Text comes verbatim from the screenplay revision.
+
+## Motion Asset
+
+`aap-motion` v1, stored in IndexedDB (`aap-motion` / `motions`) and referenced from actions as clip `mocap:<id>`. See [contracts → motion](./contracts#motion-asset-contract).
+
+## State ownership
+
+The scene model owns semantic state (who holds what, who is frozen, when events happen). Three.js renders transforms derived from it and must not decide ownership, timing or events. See the [data ownership table](./architecture#data-ownership).
+
+## Versioning and migration
+
+- Scene `FORMAT_VERSION` 2. Older autosaves (`aap.scene.v1`) are migrated once into a project on load.
+- Projects: `PROJECT_FORMAT` in [`js/core/project.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/project.js); export/import validate and never include keys or settings.
+- Motion assets: `version` 1; other versions are rejected on import.
+- Link protocol: `LINK_VERSION`; mismatched versions are refused.

@@ -1,3 +1,8 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
 # Takes & Rehearsal Variations (v8)
 
 A take is a creative variation of one scene, not an undo snapshot. All takes share one base scene

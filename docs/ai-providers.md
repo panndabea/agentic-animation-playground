@@ -1,7 +1,12 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
 # AI Provider Manager (v10.1)
 
 All AI features use one service, `aiService.generate({ task, messages, schema })` in
-[`js/core/ai.js`](../js/core/ai.js). It picks the active provider profile, adapts the request to that
+[`js/core/ai.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/ai.js). It picks the active provider profile, adapts the request to that
 provider and returns text, token usage and provenance. Prompts, validation and the
 preview → Apply workflow are unchanged; there is one pipeline, not one per provider.
 

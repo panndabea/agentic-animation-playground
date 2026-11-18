@@ -1,3 +1,8 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
 # iPhone Virtual Viewfinder (PRD v5.0)
 
 The phone is a second view onto the **same** project: the desktop sends its

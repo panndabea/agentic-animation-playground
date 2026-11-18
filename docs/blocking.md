@@ -1,3 +1,8 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
 # Blocking & Actor Direction (v6)
 
 Blocking is a mode of the Stage, not a separate tool. It edits the same canonical

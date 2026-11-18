@@ -1,3 +1,8 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
 # Motion Studio (v10.3)
 
 Record your own body movement with a webcam, review it and reuse it as an ordinary animation clip.

@@ -1,3 +1,8 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
 # Voice Director
 
 Speech is one more way to type into the existing Director box:
