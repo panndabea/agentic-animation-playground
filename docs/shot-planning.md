@@ -1,3 +1,8 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
 # Shot Planning, Storyboards & Export (v10)
 
 Open **Shots** in the top bar. A shot is editorial metadata. It references a saved camera setup, one take

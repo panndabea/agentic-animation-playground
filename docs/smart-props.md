@@ -1,3 +1,8 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
 # Smart Props & Physical Business (v7)
 
 Props stay in the canonical scene (`scene.props`). Ownership and placement come from

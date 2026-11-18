@@ -1,3 +1,8 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
 # Actor Voices, Dialogue Playback & Word Sync (v10.2)
 
 One dialogue model, two speech engines. The compiled schedule decides which line is active and at

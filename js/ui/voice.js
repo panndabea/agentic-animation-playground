@@ -1,7 +1,7 @@
 // Voice Director: microphone input for the existing Director text box.
 // Speech → editable transcript only. Nothing is applied until the director
 // presses “Apply direction” / “Ask”, which goes through the normal validated flow.
-import { h, options } from './dom.js';
+import { h, options, fill } from './dom.js';
 import { ENGINES, LANGUAGES, WHISPER_MODELS, DEVICES, voicePrefs } from '../voice/prefs.js';
 import { WhisperEngine, cacheStatus, clearModelCache } from '../voice/whisper.js';
 import { NativeEngine, nativeSupport, packStatus, installPack, PACK_LABELS } from '../voice/native.js';
@@ -215,7 +215,7 @@ export function initVoice(app, { getText, setText }) {
     const w = results['whisper-local']; const n = results['native-local'];
     if (!w && !n) { compareList.replaceChildren(h('p', { class: 'note' }, 'No transcripts yet.')); return; }
     const same = w && n && w.takeId === n.takeId;
-    compareList.replaceChildren(
+    fill(compareList,
       h('p', { class: 'note', id: 'voice-compare-take' }, w && n ? (same ? 'Same live take for both engines.' : 'Separate recordings — the transcripts are not of the same audio.') : 'Only one engine has a transcript.'),
       h('ul', { class: 'voice-compare' }, [w, n].filter(Boolean).map((r) => h('li', { dataset: { engine: r.engine } },
         h('strong', {}, engineName(r.engine)), ` · ${r.language}${r.meta ? ` · ${r.meta.backend} · ${(r.meta.transcriptionMs / 1000).toFixed(1)} s` : ''} · ${r.text.length} chars`,

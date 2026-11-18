@@ -1,3 +1,8 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
 # Scene 90 (KREUZZUG) — requirement traceability
 
 Sources: PRD v2 addendum "Scene 90", *Agentic Previs Detailed Brief* (M. Weigert,
@@ -27,7 +32,7 @@ Tests: `tests/unit/scene90.test.js` (unit, Node) and `tests/e2e/scene90.spec.js`
 | M3 | Pre-contact retime moves contact; post-contact retime keeps it | ✅ | unit: "retiming before/after contact" |
 | M4 | Derived reactions marked `derived`, drawn hatched without trim handles | ✅ | timeline legend "reaction (derived)" |
 | M5 | Stable event ids and per-occurrence ids | ✅ | unit: "stable event ids" (`segmentId@event`) |
-| M6 | `evaluateSceneAt(scene, t)` deterministic and path-independent | ✅ | unit: path independence; e2e: forward vs backward seek, ≤1e-3 on bones and props |
+| M6 | `evaluateSceneAt(schedule, scene, t)` deterministic and path-independent | ✅ | unit: path independence; e2e: forward vs backward seek, ≤1e-3 on bones and props |
 | M7 | No LLM calls during playback/scrubbing/rendering | ✅ | only `Ask Director` calls Nebius |
 | M8 | Stale proposals (old scene revision) rejected | ✅ | `baseRevision` in `validate.js`; unit + browser probe; UI offers "Re-validate on current scene" |
 | M9 | Conflicts, cycles, invalid markers, ownership conflicts visible | ✅ | `schedule.warnings`, validator errors; unit tests for invalid anchors/groups |

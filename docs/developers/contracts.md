@@ -1,0 +1,65 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
+# Module contracts
+
+The interfaces other code relies on. Names are the real exports; signatures are checked against the source.
+
+## Schedule and evaluation
+
+| | |
+|---|---|
+| Responsibility | Turn a scene into a deterministic schedule; evaluate state at `t` |
+| Interface | `compileSchedule(scene, clipDuration, clipMarkers)` → `{ segments, events, lines, … }`; `evaluateSceneAt(schedule, scene, t)` → per-actor state + props |
+| Errors | `ScheduleError` for unresolvable anchors and cycles |
+| Side effects | none (pure); never mutates the scene |
+| Tests | `tests/unit/schedule.test.js`, `tests/unit/scene90.test.js` |
+
+Code: [`js/core/schedule.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/schedule.js), [`js/core/evaluate.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/evaluate.js).
+
+## AI provider contract
+
+| | |
+|---|---|
+| Responsibility | One entry point for every AI feature; provider selection; key handling |
+| Interface | `aiService` (built by `makeService`): a call with task, messages and optional schema → `{ text, usage, provenance }` |
+| Providers | `PRESETS`: Nebius, OpenAI, OpenRouter, custom (OpenAI-compatible, HTTPS only via `validateBaseUrl`) |
+| Errors | `AIError` with a `kind` (invalid key, rate limit, credit, model, CORS, timeout, invalid JSON); messages pass through `redact` |
+| Side effects | network request to the active profile's base URL only |
+| State | profiles in `localStorage` without keys; keys in memory unless opted in |
+| Tests | `tests/unit/ai.test.js`, `tests/e2e/ai-providers.spec.js` |
+
+Adding a provider: add a preset in [`js/core/ai.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/ai.js), confirm the provider allows browser CORS, add simulated tests, and mark it "not live-verified" until tested against the live site.
+
+## Tracking provider contract
+
+Classes in [`js/tracking/providers.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/tracking/providers.js): `GyroTrackingProvider` (device orientation) and `MarkerTrackingProvider` (ArUco marker pose from the phone camera, in a worker). Each supplies camera poses to the phone viewfinder, which sends them to the desktop as validated link messages (`makeMessage` / `parseMessage` in [`js/core/link.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/link.js), `MESSAGE_TYPES`). Lost tracking is reported, never extrapolated. Tests: `tests/unit/tracking.test.js`, `tests/e2e/viewfinder-marker.spec.js`.
+
+## Voice engine contract
+
+`TTS_PROVIDERS` in [`js/voice/tts.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/voice/tts.js): `piper` (local, `loadPiper`) and `openai`. `synthesize(…)` returns audio for one line; `clipStore` caches it in IndexedDB keyed by line, text and voice so changes mark audio outdated. Playback ([`js/ui/generated-voice.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/ui/generated-voice.js)) plays the buffer at the line offset derived from `app.time` and restarts when drift exceeds 0.15 s. Word highlighting uses [`js/core/voice.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/voice.js) (pure function of offset). Tests: `tests/unit/voice.test.js`, `tests/e2e/voices-generated.spec.js`.
+
+## Motion asset contract
+
+`aap-motion` version 1 ([`js/mocap/motion.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/mocap/motion.js)):
+
+```text
+{ format: 'aap-motion', version: 1, id, name, category, createdAt, fps,
+  rig: { id, signature, bones },            // UE-style mannequin bones (js/mocap/rig.js)
+  raw: { times[], rot: { bone: [[x,y,z,w]…] }, hipsY[], confidence[] },   // never modified
+  edit: { trimStart, trimEnd, smoothing: off|light|medium|strong, speed },
+  markers: [{ id, type, label, time }], gaps: [{ start, end }], needsReview, calibration, source }
+```
+
+`validateMotion(input)` checks format, version and data; `compatibility(m, rigDef)` lists missing bones; `processed(m)` applies the edit; `toAnimationClip(m)` gives quaternion tracks plus pelvis height; `clipMarkersOf(m)` gives normalized markers for actions. Registration: `registerMotion(app, m)` in [`js/mocap/library.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/mocap/library.js). Tests: `tests/unit/mocap.test.js`.
+
+## Validation contract
+
+Two layers:
+
+- **Input validation:** `validateScene` (load/import) and `validateDirection` (AI proposals) in [`js/core/validate.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/validate.js) return sanitized data plus errors/warnings. Unknown IDs, out-of-range values and stale revisions (`sceneRevision`) are rejected without applying anything.
+- **Scene Health:** checks in [`js/core/checks.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/checks.js) return findings `{ id, severity, status, title, text, entities, evidence, resolutions, time, provenance: 'deterministic' }`. Status is one of *passed, warning, error, unverified, notChecked*; `sceneHealth` in [`js/core/health.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/health.js) derives *Ready / Needs Review / Not Ready*. A check that cannot verify something reports *unverified*, never *passed*. Resolutions are proposals that go through the Director preview.
+
+Tests: `tests/unit/validate.test.js`, `tests/unit/checks.test.js`.

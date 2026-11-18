@@ -1,3 +1,8 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
 # Scene Health & Production Readiness (v9)
 
 Open **Health** in the top bar (or the readiness chip next to the project title). Scene Health checks the

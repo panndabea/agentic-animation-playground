@@ -1,6 +1,11 @@
+---
+status: verified
+verified: 2026-11-18
+---
+
 # Script-to-Stage (PRD addendum v4.0) — what exists and how it is verified
 
-Design: direction **B · Rehearsal Stage** ([decision](design/04-decision.md)). The 3D stage stays in the middle;
+Design: direction **B · Rehearsal Stage** ([decision](https://github.com/panndabea/agentic-animation-playground/blob/main/docs/design/04-decision.md)). The 3D stage stays in the middle;
 Script and Breakdown are drawers over it; Stage and Camera Studio share one canonical scene.
 
 ## Flows

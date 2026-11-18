@@ -2,7 +2,7 @@
 // countdown, non-destructive review (trim / smoothing / speed / markers), Personal Motion Library and
 // assignment of recorded motions as ordinary timeline actions. Webcam video is never stored.
 import * as THREE from 'three';
-import { h, options } from './dom.js';
+import { h, options, fill } from './dom.js';
 import { mediaPipeToBody, regionsVisible, POSE_CONNECTIONS } from '../mocap/landmarks.js';
 import { LandmarkFilter } from '../mocap/filter.js';
 import { rigDefinitionFromModel, rigSignature } from '../mocap/rig.js';
@@ -196,7 +196,7 @@ export function initMotionStudio(app) {
   function render() {
     if (!body || document.getElementById('motion-drawer')?.hidden) return;
     const actors = app.scene.actors.map((a) => [a.id, a.name]);
-    body.replaceChildren(
+    fill(body,
       h('p', { class: 'fineprint' }, 'Perform a movement in front of your webcam; the selected actor follows live. Pose tracking runs locally in this browser (MediaPipe, ~10 MB model + runtime from Google/jsDelivr on first use). Video is never stored or uploaded.'),
       st.error ? h('p', { class: 'note error', role: 'alert', id: 'mocap-error' }, st.error) : null,
       st.msg ? h('p', { class: 'note', id: 'mocap-msg' }, st.msg) : null,

@@ -1,5 +1,7 @@
 # Agentic Animation Playground
 
+**Documentation:** <https://panndabea.github.io/agentic-animation-playground/docs/> — guides for filmmakers, developers and AI agents (source in [`docs/`](docs/); agents start at [`AGENTS.md`](AGENTS.md)).
+
 A static, browser-only 3D playground for **looking at real humanoid animations**
 and **directing up to twelve actors** that react to each other through semantic
 cues — deterministically, so every scrub of the timeline shows the same scene.

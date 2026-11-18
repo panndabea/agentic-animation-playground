@@ -11,14 +11,20 @@
     "test:e2e": "playwright test",
     "build:assets": "node scripts/build-assets.mjs",
     "vendor": "node scripts/vendor-three.mjs",
-    "check": "npm run test && npm run test:e2e"
+    "check": "npm run test && npm run test:e2e",
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:check": "node scripts/check-docs.mjs"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
     "@playwright/test": "^1.65.1",
+    "mermaid": "^11.17.2",
     "meshoptimizer": "^1.3.0",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "vitepress": "^1.6.4",
+    "vitepress-plugin-mermaid": "^2.0.17"
   }
 }
