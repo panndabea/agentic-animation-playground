@@ -20,6 +20,15 @@ const official = (id, name, chairId, o = {}) => {
   return person(id, name, { posture: 'sitting', chair: chairId, position: [...c.position], rotation: [0, c.rotationY, 0], ...o });
 };
 
+// Default voice casting: browser voices differ by pitch/rate; local Piper LibriTTS-R speakers were
+// picked by measured median pitch (male ≈ 93–121 Hz, female ≈ 220–240 Hz).
+const V = (pitch, rate, speaker) => ({ browser: { lang: 'en-US', rate, pitch, volume: 1 }, generated: { provider: 'piper', model: 'en_US-libritts_r-medium', speaker, rate } });
+const VOICES90 = {
+  lackner: V(0.8, 1, 22), falk: V(1, 1.05, 5), rothier: V(1.1, 0.95, 27), bierpriegl: V(0.9, 1.1, 31),
+  kleinkirchner: V(1.05, 1, 7), police: V(0.95, 1, 3), fire: V(0.85, 1.05, 36), technician: V(1.15, 1, 6),
+  redcross: V(1.2, 1, 20), coordinator: V(1.3, 1.05, 12),
+};
+
 export const OFFICIALS = ['falk', 'bierpriegl', 'rothier', 'police', 'fire', 'redcross', 'coordinator'];
 
 export function scene90() {
@@ -165,6 +174,6 @@ export function scene90() {
     meta: { title: 'Scene 90 · Eibsee Hotel crisis room', demo: 'scene90', set: 'eibsee_crisis_room',
       description: 'KREUZZUG, Scene 90. Rothier\'s warning sends hands to phones and radios; Lackner\'s palm hits the table (lackner.table_slam.impact) and the room freezes.' },
     groups: { officials: OFFICIALS },
-    actors, props, dialogue, actions, rules, constraints, notes, cameras,
+    actors, props, dialogue, actions, rules, constraints, notes, cameras, voices: VOICES90,
   };
 }

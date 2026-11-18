@@ -42,7 +42,7 @@ export function initDialogue(app) {
   const st = { speakingKey: null, notice: '', lastT: null };
   const save = () => localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
   const voiceOf = (actorId) => app.scene.voices?.[actorId] || {};
-  const alignmentOf = (line) => (prefs.mode === 'generated' ? app.generatedVoice?.alignment(line) : null);
+  const clipOf = (line) => (prefs.mode === 'generated' ? app.generatedVoice?.clipFor(line) : null);
 
   function engineFor(mode = prefs.mode) { return mode === 'generated' ? app.generatedVoice : browser; }
   function stopAll() { browser.stop(); app.generatedVoice?.stop(); st.speakingKey = null; }
@@ -78,13 +78,14 @@ export function initDialogue(app) {
 
   /** Progress for a line at scene time t (overlay); never an authority for scene evaluation. */
   function progress(line, t) {
-    const timing = timingFor(line.text, line.duration, alignmentOf(line));
+    const clip = clipOf(line);
+    const timing = timingFor(line.text, clip?.duration ?? line.duration, clip?.alignment);
     const p = progressAt(timing, t - line.start);
     const cur = browser.cur;
     if (prefs.mode === 'browser' && cur && cur.lineId === line.id && cur.boundaryWord != null && app.playing) {
       return { ...p, spoken: cur.boundaryWord, current: cur.boundaryWord, quality: 'word', source: 'browser boundary events' };
     }
-    return { ...p, source: timing.source };
+    return { ...p, source: timing.source, clip: !!clip };
   }
 
   function renderSubtitles(box) {
@@ -124,14 +125,16 @@ export function initDialogue(app) {
     prefs.mode = mode; save(); st.speakingKey = null;
     app.emit('dialogue');
   }
-  function set(patch) { Object.assign(prefs, patch); save(); if (patch.muted || patch.output) stopAll(); app.emit('dialogue'); }
+  function set(patch) { Object.assign(prefs, patch); save(); if ('muted' in patch || 'output' in patch) stopAll(); st.speakingKey = null; app.emit('dialogue'); }
 
   app.on('play', () => { if (!app.playing) stopAll(); });
   app.on('seek', () => { st.speakingKey = null; stopAll(); });
   app.on('take', () => { stopAll(); });
   app.on('scene', () => { st.speakingKey = null; });
 
-  return { prefs, browser, update, progress, renderSubtitles, setMode, set, stopAll, engineFor, notice: () => st.notice, voiceOf };
+  function setNotice(n) { st.notice = n; app.emit('dialogue'); }
+
+  return { prefs, browser, setNotice, update, progress, renderSubtitles, setMode, set, stopAll, engineFor, notice: () => st.notice, voiceOf };
 }
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, Number(x) || 0));
