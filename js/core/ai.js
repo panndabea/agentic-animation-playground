@@ -141,7 +141,7 @@ export function makeService({ fetchImpl } = {}) {
       const i = state.profiles.findIndex((x) => x.id === p.id);
       if (i >= 0) {
         const old = state.profiles[i];
-        if (old.baseUrl !== p.baseUrl) keys.forget(p.id); // a key never follows a profile to another endpoint
+        if (old.baseUrl !== p.baseUrl) { keys.forget(p.id); p.modelCaps = {}; } // keys and capabilities never follow a profile to another endpoint
         if (old.baseUrl !== p.baseUrl || old.model !== p.model || old.protocol !== p.protocol) p.lastTest = null;
         state.profiles[i] = p;
       } else state.profiles.push(p);

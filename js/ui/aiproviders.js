@@ -48,7 +48,7 @@ export function initAiProviders(app) {
     if (d.provider === 'custom') { const err = validateBaseUrl(d.baseUrl); if (err) throw new Error(err); }
     for (const x of d.headers) if (x.value && (x.secret || SECRET_HEADER.test(x.name))) { e.headerSecrets[x.name] = x.value; x.value = ''; x.secret = true; }
     const cur = aiService.profile(d.id);
-    if (cur) { d.modelCaps = cur.modelCaps; d.lastTest = cur.lastTest; }
+    if (cur && cur.provider === d.provider && cur.baseUrl === d.baseUrl) { d.modelCaps = cur.modelCaps; d.lastTest = cur.lastTest; }
     const saved = aiService.upsert(d);
     if (e.key) keys.set(saved.id, e.key.trim(), e.remember);
     else if (keys.get(saved.id) && keys.persistent(saved.id) !== e.remember && keys.where(saved.id) !== 'tab') keys.set(saved.id, keys.get(saved.id), e.remember);
