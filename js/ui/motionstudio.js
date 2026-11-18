@@ -122,9 +122,10 @@ export function initMotionStudio(app) {
     await motionStore.put(v.motion); registerMotion(app, v.motion); st.library = await motionStore.list(); st.msg = `Imported “${v.motion.name}”.`; render();
   }
   async function remove(m) {
-    const used = app.scene.actions.some((a) => a.clip === clipName(m.id));
-    if (!confirm(used ? `“${m.name}” is used in this scene. Delete it from the library anyway? The actions will report a missing motion.` : `Delete “${m.name}”?`)) return;
-    await motionStore.remove(m.id); if (!used) unregisterMotion(app, m.id); st.library = await motionStore.list(); render();
+    const users = app.scene.actions.filter((a) => a.clip === clipName(m.id));
+    if (users.length) { st.msg = `“${m.name}” is used by ${users.map((a) => a.id).join(', ')}. Remove those actions first.`; return render(); }
+    if (!confirm(`Delete “${m.name}” from the Motion Library?`)) return;
+    await motionStore.remove(m.id); unregisterMotion(app, m.id); st.library = await motionStore.list(); render();
   }
 
   const STATUS = { idle: 'Camera off', starting: 'Starting…', needsCalibration: 'Calibration needed', tracking: 'Body detected', limited: 'Tracking limited', noBody: 'No body detected' };

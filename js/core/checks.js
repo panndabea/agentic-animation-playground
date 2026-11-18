@@ -202,6 +202,19 @@ export const CHECKS = [
       }
       return { findings: out, evidence: [`${list.length} shot(s), ${list.reduce((n, s) => n + (s.frames || []).length, 0)} storyboard frame(s)`] };
     } },
+  { id: 'motion.recorded', category: 'animation', title: 'Recorded motions (Motion Studio): assets, review status and markers', mandatory: false,
+    run(ctx) {
+      const scene = effectiveScene(ctx.scene); const out = [];
+      const uses = (scene.actions || []).filter((a) => typeof a.clip === 'string' && a.clip.startsWith('mocap:'));
+      if (!uses.length) return { findings: [], status: 'notChecked', reason: 'No recorded motion is used in this scene.' };
+      if (!ctx.clipInfo) return { findings: [], status: 'notChecked', reason: 'Motion library not available.' };
+      for (const a of uses) {
+        const info = ctx.clipInfo(a.clip); const name = scene.actors.find((x) => x.id === a.actorId)?.name || a.actorId;
+        if (!info) { out.push({ severity: 'error', title: 'Recorded motion missing', text: `${a.id} (${name}) uses ${a.clip}, which is not in this browser's Motion Library. Import the motion file.`, key: `missing:${a.id}`, entities: { actors: [a.actorId], actions: [a.id] } }); continue; }
+        if (info.needsReview) out.push({ title: 'Recorded motion needs review', text: `“${info.label}” (${a.id}, ${name}) has tracking gaps; lost bones held their last pose.`, key: `review:${a.id}`, entities: { actors: [a.actorId], actions: [a.id] } });
+      }
+      return { findings: out, evidence: [`${uses.length} recorded-motion action(s)`] };
+    } },
   { id: 'dialogue.voices', category: 'dialogue', title: 'Dialogue voices, generated audio, word timing and dialogue cues', mandatory: false,
     run(ctx) {
       const { schedule } = ctx; const scene = effectiveScene(ctx.scene); const out = []; const v = ctx.voice;
