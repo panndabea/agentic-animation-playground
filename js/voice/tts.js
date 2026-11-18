@@ -23,6 +23,7 @@ export function loadTtsSettings() {
 }
 export function saveTtsSettings(s) {
   const err = validateBaseUrl(s.openai.baseUrl); if (err) throw new Error(err);
+  if (loadTtsSettings().openai.baseUrl !== s.openai.baseUrl) keys.forget(OPENAI_TTS_KEY_ID); // a key never follows the endpoint
   localStorage.setItem(SETTINGS_KEY, JSON.stringify({ provider: s.provider, piper: s.piper, openai: { baseUrl: s.openai.baseUrl, model: s.openai.model, format: s.openai.format } }));
 }
 

@@ -76,7 +76,7 @@ export function initVoices(app) {
         h('td', {}, genProvider === 'openai'
           ? h('select', { 'aria-label': `OpenAI voice for ${app.actorName(id)}`, onchange: (e) => setVoice(id, 'generated', { voice: e.target.value }) }, options(OPENAI_VOICES, gv.voice || 'alloy'))
           : h('label', {}, 'speaker ', h('input', { type: 'number', min: 0, max: (PIPER_MODELS[gv.model || s.piper.model]?.speakers || 1) - 1, value: gv.speaker ?? 0, class: 'num', 'aria-label': `Local speaker for ${app.actorName(id)}`, onchange: (e) => setVoice(id, 'generated', { speaker: Math.max(0, Math.round(Number(e.target.value) || 0)) }) }))),
-        h('td', {}, h('button', { type: 'button', class: 'ghost', title: 'Preview with the browser voice', onclick: () => { const l = lines().find((x) => x.speaker === id); if (l) d().browser.play({ ...l, key: 'preview' }, { voice: (app.scene.voices?.[id] || {}).browser || {} }); } }, '▶ Browser')));
+        h('td', {}, h('button', { type: 'button', class: 'ghost', title: 'Preview with the browser voice', onclick: () => { const l = lines().find((x) => x.speaker === id); if (l) d().preview(() => d().browser.play({ ...l, key: 'preview' }, { voice: (app.scene.voices?.[id] || {}).browser || {} })); } }, '▶ Browser')));
     });
     return h('details', { class: 'voice-sec', open: true }, h('summary', {}, `Cast · ${speakers().length} speaking`),
       h('table', { class: 'voice-cast' }, h('thead', {}, h('tr', {}, h('th', {}, 'Actor'), h('th', {}, 'Browser voice'), h('th', {}, 'Rate · pitch'), h('th', {}, 'Generated voice'), h('th', {}, ''))), h('tbody', {}, ...rows)),
@@ -114,7 +114,7 @@ export function initVoices(app) {
           over ? h('span', { class: 'warn fineprint' }, ' · audio longer than the dialogue slot') : null,
           status === 'failed' ? h('div', { class: 'error fineprint' }, g().failure(l.id)) : null,
           clip ? h('span', { class: 'btn-row' },
-            h('button', { type: 'button', class: 'ghost', onclick: () => g().preview(l) }, '▶ Clip'),
+            h('button', { type: 'button', class: 'ghost', onclick: () => d().preview(() => g().preview(l)) }, '▶ Clip'),
             h('label', { class: 'field-inline fineprint' }, h('input', { type: 'checkbox', checked: !!clip.approved, onchange: (e) => g().approve(l, e.target.checked) }), ' approved')) : null);
       })),
       ls.length ? null : h('p', { class: 'note' }, 'This scene has no dialogue yet.'));

@@ -9,22 +9,23 @@ export function initGeneratedVoice(app) {
   const meta = new Map(); // key → clip metadata (no bytes)
   const buffers = new Map(); // key → AudioBuffer
   const failed = new Map(); // lineId → message
-  const st = { cur: null, job: null, ready: false };
-  const voiceOf = (id) => app.scene.voices?.[id] || {};
+  const st = { cur: null, job: null, ready: false, rev: 0 };
+  const voiceOf = (id, scene = app.scene) => scene.voices?.[id] || {};
+  const bump = () => { st.rev++; app.emit('voice-state'); };
 
-  clipStore.list().then((all) => { for (const m of all) meta.set(m.key, m); st.ready = true; app.emit('dialogue'); }).catch(() => { st.ready = true; });
+  clipStore.list().then((all) => { for (const m of all) bump(), meta.set(m.key, m); st.ready = true; app.emit('dialogue'); }).catch(() => { st.ready = true; });
 
   function audio() {
     if (!ctx) { const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) return null; ctx = new AC(); gain = ctx.createGain(); gain.connect(ctx.destination); }
     return ctx;
   }
-  const reqFor = (line) => synthRequest(line, voiceOf(line.speaker), loadTtsSettings());
-  const keyFor = (line) => requestKey(reqFor(line));
-  const clipFor = (line) => meta.get(keyFor(line)) || null;
+  const reqFor = (line, scene) => synthRequest(line, voiceOf(line.speaker, scene), loadTtsSettings());
+  const keyFor = (line, scene) => requestKey(reqFor(line, scene));
+  const clipFor = (line, scene) => meta.get(keyFor(line, scene)) || null;
 
-  function status(line) {
+  function status(line, scene) {
     if (st.job?.current === line.id) return 'generating';
-    if (clipFor(line)) return 'ready';
+    if (clipFor(line, scene)) return 'ready';
     if (failed.has(line.id)) return 'failed';
     for (const m of meta.values()) if (m.lineId === line.id) return 'outdated'; // a clip exists, but for other text/voice/settings
     return 'none';
@@ -77,7 +78,7 @@ export function initGeneratedVoice(app) {
         if (ctrl.signal.aborted) break;
         const req = reqFor(line); const key = requestKey(req);
         if (meta.has(key) && !force) { job.done++; continue; }
-        job.current = line.id; failed.delete(line.id); app.emit('dialogue');
+        job.current = line.id; bump(), failed.delete(line.id); app.emit('dialogue');
         try {
           const out = await synthesize(req, { signal: ctrl.signal, onProgress: (l, t) => onProgress?.({ phase: 'download', loaded: l, total: t, line }) });
           const ac = audio();
@@ -85,10 +86,10 @@ export function initGeneratedVoice(app) {
           if (!(buf.duration > 0.05)) throw Object.assign(new Error('The generated audio is empty.'), { kind: 'invalid_output' });
           const rec = clipRecord(req, line, out, Math.round(buf.duration * 1000) / 1000, null, app.take?.()?.id ?? null);
           await clipStore.put(rec);
-          const { bytes, ...m } = rec; meta.set(key, m); buffers.set(key, buf);
+          const { bytes, ...m } = rec; bump(), meta.set(key, m); buffers.set(key, buf);
         } catch (e) {
           if (e.name === 'AbortError') break;
-          failed.set(line.id, e.message); job.errors.push({ lineId: line.id, message: e.message, kind: e.kind });
+          bump(), failed.set(line.id, e.message); job.errors.push({ lineId: line.id, message: e.message, kind: e.kind });
         }
         job.done++; job.current = null; onProgress?.({ phase: 'line', done: job.done, total: job.total }); app.emit('dialogue');
       }
@@ -104,5 +105,5 @@ export function initGeneratedVoice(app) {
     return true;
   }
 
-  return { id: 'generated', play, stop, sync, status, clipFor, generate, cancel, approve, preview, setVolume, job: () => st.job, failure: (id) => failed.get(id), loaded: () => st.ready, playingKey: () => st.cur?.key || null, position: () => (st.cur?.src && ctx ? ctx.currentTime - st.cur.startedAt : null), sources: () => (st.cur?.src ? 1 : 0) };
+  return { id: 'generated', play, stop, sync, status, clipFor, generate, cancel, approve, preview, setVolume, job: () => st.job, failure: (id) => failed.get(id), loaded: () => st.ready, revision: () => st.rev, playingKey: () => st.cur?.key || null, position: () => (st.cur?.src && ctx ? ctx.currentTime - st.cur.startedAt : null), sources: () => (st.cur?.src ? 1 : 0) };
 }

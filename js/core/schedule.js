@@ -190,7 +190,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       if (Number.isInteger(ref.word)) {
         const r = wordTime(l, ref.word, scene.alignments?.[l.id], edge);
         if (r.error) return { error: r.error };
-        return { time: r.time, eventId: `line:${l.id}@w${ref.word}`, quality: r.quality, approximate: r.quality !== 'word' };
+        return { time: r.time, eventId: `line:${l.id}@w${ref.word}`, actorId: l.speaker, quality: r.quality, approximate: r.quality !== 'word' };
       }
       return { time: l[edge], eventId: `line:${l.id}@${edge}` };
     }
@@ -416,7 +416,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
     if (r.error) { warnings.push(`Rule ${rule.id}: ${r.error}`); return true; }
     const offMs = Number(rule.offsetMs ?? rule.delayMs) || 0;
     if (offMs < 0 && !rule.anticipate) warnings.push(`Rule ${rule.id}: negative offset needs "anticipate"; using 0`);
-    const trigActor = events.find((e) => e.id === r.eventId)?.actorId;
+    const trigActor = r.actorId ?? events.find((e) => e.id === r.eventId)?.actorId;
     for (const target of targetsOf(rule, trigActor)) {
       const ms = rule.actorDelayMs?.[target] ?? offMs;
       const t0 = r.time + (ms < 0 && !rule.anticipate ? 0 : ms) / 1000;

@@ -79,3 +79,27 @@ test('dialogue health: generated-mode findings for missing/outdated/duration con
   const titles = r.findings.filter((f) => f.checkId === 'dialogue.voices').map((f) => f.title);
   for (const t of ['Generated audio missing', 'Generated audio outdated', 'Audio longer than the dialogue slot', 'Word timing estimated']) assert.ok(titles.includes(t), t);
 });
+
+import { validateScene } from '../../js/core/validate.js';
+import { serialize } from '../../js/core/scene.js';
+
+test('voice casting, alignments and word-triggered rules survive save & reload', () => {
+  const s = scene90();
+  s.alignments = { l04: { textHash: 'x', words: [] } };
+  s.rules.push({ id: 'word_rule', trigger: { lineId: 'l04', word: 2 }, targetActorId: 'falk', reaction: { type: 'freeze' } });
+  const r = validateScene(JSON.parse(JSON.stringify(serialize(s))), cd);
+  assert.ok(r.ok, r.errors?.join(';'));
+  assert.deepEqual(r.scene.voices, s.voices);
+  assert.deepEqual(r.scene.alignments, s.alignments);
+  assert.deepEqual(r.scene.rules.find((x) => x.id === 'word_rule').trigger, { lineId: 'l04', word: 2 });
+});
+
+test('a word-triggered group reaction excludes the speaker', () => {
+  const s = scene90();
+  const speaker = s.dialogue.find((l) => l.id === 'l04').speaker;
+  s.rules.push({ id: 'word_all', trigger: { lineId: 'l04', word: 2 }, targetGroup: 'all', reaction: { type: 'playAnimation', animation: 'Idle_Loop', durationMs: 500 } });
+  const sc = sched(s);
+  const segs = sc.segments.filter((g) => g.ruleId === 'word_all' || g.id?.startsWith?.('word_all'));
+  assert.ok(segs.length > 1, `segments ${segs.length}`);
+  assert.ok(!segs.some((g) => g.actorId === speaker));
+});

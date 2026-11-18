@@ -2,6 +2,7 @@
 // (passed / warning / error / unverified / not checked), links findings to scene content and offers
 // fixes only as proposals that go through the Director preview and need confirmation.
 import { h, fill } from './dom.js';
+import { loadTtsSettings } from '../voice/tts.js';
 import { runChecks, compareHealth, sceneHash, CATEGORY_LABEL } from '../core/checks.js';
 import { resolutionDirection } from '../core/health.js';
 import { takeTitle } from '../core/takes.js';
@@ -13,16 +14,18 @@ const LABEL = { passed: 'Passed', warning: 'Warning', error: 'Error', unverified
 export function initHealth(app) {
   const st = { report: null, selected: null, filter: 'all', compareWith: null, timer: 0 };
   const acks = () => (app.project ? (app.project.healthAcks ||= {}) : {});
-  const ctxFor = (scene, schedule, take, stale, full) => ({ scene, schedule, project: app.project, take, stale, evaluateTake: (id) => app.takesUi?.evaluated(id) || null, base: app.base, clipDuration: app.clipDuration, full, voice: app.generatedVoice && app.dialogue ? { mode: app.dialogue.prefs.mode, browserVoices: app.dialogue.browser.voices().map((x) => x.voiceURI), status: (l) => app.generatedVoice.status(l), clip: (l) => app.generatedVoice.clipFor(l) } : null, acks: acks(), revision: (Number(app.base?.meta?.revision) || 0) + (take?.rev || 0) });
+  const ctxFor = (scene, schedule, take, stale, full) => ({ scene, schedule, project: app.project, take, stale, evaluateTake: (id) => app.takesUi?.evaluated(id) || null, base: app.base, clipDuration: app.clipDuration, full, voice: app.generatedVoice && app.dialogue ? { mode: app.dialogue.prefs.mode, browserVoices: app.dialogue.browser.voices().map((x) => x.voiceURI), status: (l) => app.generatedVoice.status(l, scene), clip: (l) => app.generatedVoice.clipFor(l, scene) } : null, acks: acks(), revision: (Number(app.base?.meta?.revision) || 0) + (take?.rev || 0) });
 
   function run(full = false) {
     st.report = runChecks(ctxFor(app.scene, app.schedule, app.take(), app.stale, full));
+    st.report.voiceSig = voiceSig();
     if (st.selected && !st.report.findings.some((f) => f.id === st.selected)) st.selected = null;
     app.emit('health', st.report);
     render();
     return st.report;
   }
-  const isStale = () => !st.report || st.report.hash !== sceneHash(app.scene) || st.report.takeId !== (app.take()?.id || null);
+  const voiceSig = () => (app.generatedVoice && app.dialogue ? `${app.dialogue.prefs.mode}|${loadTtsSettings().provider}|${app.generatedVoice.revision()}` : '');
+  const isStale = () => !st.report || st.report.hash !== sceneHash(app.scene) || st.report.takeId !== (app.take()?.id || null) || st.report.voiceSig !== voiceSig();
   const isOpen = () => !$('health-drawer').hidden;
 
   function inspect(f) {
@@ -128,6 +131,7 @@ export function initHealth(app) {
   const schedule = () => { clearTimeout(st.timer); st.timer = setTimeout(() => run(false), 400); };
   app.on('scene', schedule);
   app.on('take', schedule);
+  app.on('voice-state', schedule);
   app.on('project', () => { st.compareWith = null; schedule(); });
   $('tab-health').addEventListener('click', () => setTimeout(() => { if (!st.report || isStale()) run(false); else render(); }));
   $('health-indicator')?.addEventListener('click', () => app.showDrawer('health'));

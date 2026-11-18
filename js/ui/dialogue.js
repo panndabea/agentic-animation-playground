@@ -120,12 +120,15 @@ export function initDialogue(app) {
     return out;
   }
 
-  function setMode(mode) {
+  function setMode(...a) { const r = setModeInner(...a); app.emit('voice-state'); return r; }
+  function setModeInner(mode) {
     if (mode === prefs.mode) return;
     stopAll(); // never two engines at once; the scene time is untouched
     prefs.mode = mode; save(); st.speakingKey = null;
     app.emit('dialogue');
   }
+  /** Previews own the output: pause timeline playback and stop both engines first. */
+  function preview(start) { if (app.playing) app.pause(); stopAll(); return start(); }
   function set(patch) { Object.assign(prefs, patch); save(); if ('muted' in patch || 'output' in patch) stopAll(); st.speakingKey = null; app.emit('dialogue'); }
 
   app.on('play', () => { if (!app.playing) stopAll(); });
@@ -135,7 +138,7 @@ export function initDialogue(app) {
 
   function setNotice(n) { st.notice = n; app.emit('dialogue'); }
 
-  return { prefs, browser, setNotice, update, progress, renderSubtitles, setMode, set, stopAll, engineFor, notice: () => st.notice, voiceOf };
+  return { prefs, browser, setNotice, update, progress, renderSubtitles, setMode, set, stopAll, preview, engineFor, notice: () => st.notice, voiceOf };
 }
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, Number(x) || 0));

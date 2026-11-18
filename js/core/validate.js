@@ -437,7 +437,7 @@ export function validateScene(data, clipDuration) {
     }
     ruleIds.add(r.id);
     scene.rules.push({
-      id: r.id, trigger: pick(r.trigger, ['actorId', 'actionId', 'event']), targetActorId: r.targetActorId,
+      id: r.id, trigger: pick(r.trigger, ['actorId', 'actionId', 'event', 'lineId', 'edge', 'word']), targetActorId: r.targetActorId,
       reaction: pick(rx, ['type', 'animation', 'speed', 'targetActorId', 'durationMs']),
       delayMs: num(r.delayMs, 0, 10000, 0), source: ['ai', 'json', 'demo', 'manual'].includes(r.source) ? r.source : 'manual', enabled: r.enabled !== false,
     });
@@ -455,6 +455,8 @@ export function validateScene(data, clipDuration) {
     }).map((x) => sanitizeJson(x));
   }
   if (isObj(data.groups)) scene.groups = Object.fromEntries(Object.entries(data.groups).filter(([g, m]) => validId(g) && Array.isArray(m)).map(([g, m]) => [g, m.filter((id) => ids.has(id))]));
+  if (isObj(data.voices)) scene.voices = Object.fromEntries(Object.entries(data.voices).filter(([id, v]) => ids.has(id) && isObj(v)).map(([id, v]) => [id, sanitizeJson(pick(v, ['browser', 'generated']))]));
+  if (isObj(data.alignments)) { const lids = new Set((scene.dialogue || []).map((l) => l.id)); scene.alignments = Object.fromEntries(Object.entries(data.alignments).filter(([id, a]) => lids.has(id) && isObj(a)).map(([id, a]) => [id, sanitizeJson(a)])); }
   const schedule = compileSchedule(scene, clipDuration);
   return { ok: true, errors: [], warnings: [...warnings, ...schedule.warnings], scene };
 }
