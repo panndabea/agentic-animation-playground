@@ -9,6 +9,7 @@ import { validateScene } from './validate.js';
 import { serialize } from './scene.js';
 import { phasesOf, effectiveScene } from './schedule.js';
 import { shotIssues } from './shots.js';
+import { tokenize, timingFor } from './voice.js';
 
 export const STATUS = ['passed', 'warning', 'error', 'unverified', 'notChecked'];
 export const AREAS = {
@@ -22,7 +23,7 @@ export const AREAS = {
   shots: { label: 'Shots', cats: ['shots'] },
   persistence: { label: 'Persistence', cats: ['persistence'] },
 };
-export const CATEGORY_LABEL = { script: 'Script & Breakdown', blocking: 'Blocking & Movement', animation: 'Animation & Actor State', props: 'Smart Props', timeline: 'Timeline & Events', playback: 'Playback determinism', cameras: 'Cameras', shots: 'Shot Planning', takes: 'Takes & Project', persistence: 'Persistence' };
+export const CATEGORY_LABEL = { script: 'Script & Breakdown', blocking: 'Blocking & Movement', animation: 'Animation & Actor State', props: 'Smart Props', timeline: 'Timeline & Events', playback: 'Playback determinism', cameras: 'Cameras', dialogue: 'Dialogue & Voices', shots: 'Shot Planning', takes: 'Takes & Project', persistence: 'Persistence' };
 
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -200,6 +201,41 @@ export const CHECKS = [
         }
       }
       return { findings: out, evidence: [`${list.length} shot(s), ${list.reduce((n, s) => n + (s.frames || []).length, 0)} storyboard frame(s)`] };
+    } },
+  { id: 'dialogue.voices', category: 'dialogue', title: 'Dialogue voices, generated audio, word timing and dialogue cues', mandatory: false,
+    run(ctx) {
+      const { schedule } = ctx; const scene = effectiveScene(ctx.scene); const out = []; const v = ctx.voice;
+      const lines = schedule.lines || []; const byId = new Map(lines.map((l) => [l.id, l]));
+      const name = (id) => scene.actors.find((a) => a.id === id)?.name || id;
+      for (const id of new Set(lines.map((l) => l.speaker).filter(Boolean))) {
+        const a = scene.voices?.[id];
+        if (!a) out.push({ severity: 'info', title: 'No voice assignment', text: `${name(id)} has no voice assignment and uses the defaults.`, key: `assign:${id}`, entities: { actors: [id] } });
+        else if (v?.mode === 'browser' && a.browser?.voiceURI && v.browserVoices?.length && !v.browserVoices.includes(a.browser.voiceURI)) out.push({ title: 'Browser voice unavailable', text: `${name(id)}’s voice “${a.browser.voiceURI}” is not installed here; the browser default is used.`, key: `bv:${id}`, entities: { actors: [id] } });
+      }
+      const refs = [...(scene.actions || []).map((a) => [a.id, a.anchor]), ...(scene.rules || []).filter((r) => r.enabled !== false).map((r) => [r.id, r.trigger])];
+      for (const [id, ref] of refs) {
+        if (!ref?.lineId || !Number.isInteger(ref.word)) continue;
+        const l = byId.get(ref.lineId);
+        if (!l) out.push({ severity: 'error', title: 'Dialogue cue: line missing', text: `${id} is cued on line ${ref.lineId}, which no longer exists.`, key: `cue:${id}` });
+        else if (ref.word < 0 || ref.word >= tokenize(l.text).length) out.push({ severity: 'error', title: 'Dialogue cue: word missing', text: `${id} is cued on word ${ref.word + 1} of line ${l.id}, which only has ${tokenize(l.text).length} words after revision.`, key: `cue:${id}`, time: l.start });
+      }
+      const sorted = [...lines].sort((a, b) => a.start - b.start);
+      for (let i = 1; i < sorted.length; i++) if (sorted[i].start < sorted[i - 1].end - 0.05 && sorted[i].speaker !== sorted[i - 1].speaker) out.push({ severity: 'info', title: 'Overlapping dialogue', text: `Lines ${sorted[i - 1].id} and ${sorted[i].id} overlap; only one voice plays at a time on this device (the later line wins).`, key: `ov:${sorted[i].id}`, time: sorted[i].start });
+      if (!v) return { findings: out, status: out.length ? undefined : 'notChecked', reason: 'Voice runtime not available — audio was not checked.' };
+      if (v.mode === 'generated') {
+        const missing = lines.filter((l) => v.status(l) === 'none' || v.status(l) === 'failed');
+        const outdated = lines.filter((l) => v.status(l) === 'outdated');
+        if (missing.length) out.push({ title: 'Generated audio missing', text: `${missing.length} line(s) have no generated audio (e.g. ${missing.slice(0, 3).map((l) => l.id).join(', ')}).`, key: 'gen:missing', evidence: missing.slice(0, 8).map((l) => `${l.id} · ${v.status(l)}`) });
+        if (outdated.length) out.push({ title: 'Generated audio outdated', text: `${outdated.length} clip(s) were generated for an earlier text or voice.`, key: 'gen:outdated', evidence: outdated.slice(0, 8).map((l) => l.id) });
+        for (const l of lines) {
+          const c = v.clip(l); if (!c) continue;
+          if (c.duration > l.duration + 0.3) out.push({ title: 'Audio longer than the dialogue slot', text: `${l.id}: audio ${c.duration.toFixed(2)} s, timeline slot ${l.duration.toFixed(2)} s. The timeline is not changed automatically.`, key: `dur:${l.id}`, time: l.start, evidence: [`audio ${c.duration.toFixed(2)} s`, `slot ${l.duration.toFixed(2)} s`] });
+          if (c.alignment && timingFor(l.text, c.duration, c.alignment).quality === 'estimated') out.push({ title: 'Invalid word timings', text: `${l.id}: stored word timings do not match the text and are ignored (estimated timing is shown).`, key: `al:${l.id}` });
+        }
+        const est = lines.filter((l) => v.clip(l) && !v.clip(l).alignment).length;
+        if (est) out.push({ severity: 'info', title: 'Word timing estimated', text: `${est} generated clip(s) have no word alignment; highlighting is estimated from the real audio duration.`, key: 'gen:estimated' });
+      }
+      return { findings: out };
     } },
   { id: 'persistence.roundtrip', category: 'persistence', title: 'Scene survives save & reload', mandatory: true,
     run(ctx) {

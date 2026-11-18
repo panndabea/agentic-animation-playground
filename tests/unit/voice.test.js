@@ -47,3 +47,35 @@ test('word references and phrase lookup', () => {
   assert.match(wordTime(line, 99, null).error, /not in line/);
   assert.notEqual(audioKey({ text: 'a', provider: 'openai', model: 'm', voice: 'v', lang: 'de' }), audioKey({ text: 'a', provider: 'openai', model: 'm', voice: 'w', lang: 'de' }));
 });
+
+import { scene90 } from '../../js/core/scene90.js';
+import { compileSchedule } from '../../js/core/schedule.js';
+import { runChecks } from '../../js/core/checks.js';
+
+const cd = (n) => (n ? 1.5 : undefined);
+const sched = (s) => compileSchedule(s, cd, {});
+
+test('H: a dialogue cue on a word lands inside the line and is marked approximate without alignment; Table Slam untouched', () => {
+  const s = scene90();
+  const base = sched(s);
+  const slam = base.events.find((e) => e.name === 'lackner.table_slam.impact').time;
+  s.actions.push({ id: 'falk_look_word', actorId: 'falk', clip: 'Idle_Loop', anchor: { lineId: 'l04', word: 4 } });
+  const sc = sched(s);
+  const l04 = sc.lines.find((l) => l.id === 'l04');
+  const seg = sc.segById.get('falk_look_word');
+  assert.ok(seg.start > l04.start && seg.start < l04.end, `${seg.start} in ${l04.start}..${l04.end}`);
+  assert.equal(sc.events.find((e) => e.name === 'lackner.table_slam.impact').time, slam);
+  s.dialogue.find((l) => l.id === 'l04').text = 'I know.';
+  const r = runChecks({ scene: s, schedule: sched(s), clipDuration: cd, full: false });
+  assert.ok(r.findings.some((f) => f.checkId === 'dialogue.voices' && /word missing/.test(f.title)));
+});
+
+test('dialogue health: generated-mode findings for missing/outdated/duration conflicts; not checked without runtime', () => {
+  const s = scene90(); const schedule = sched(s);
+  const none = runChecks({ scene: s, schedule, clipDuration: cd, full: false });
+  assert.notEqual(none.checks.find((c) => c.id === 'dialogue.voices').status, 'error');
+  const voice = { mode: 'generated', browserVoices: [], status: (l) => (l.id === 'l01' ? 'ready' : l.id === 'l02' ? 'outdated' : 'none'), clip: (l) => (l.id === 'l01' ? { duration: l.duration + 2, alignment: null } : null) };
+  const r = runChecks({ scene: s, schedule, clipDuration: cd, full: false, voice });
+  const titles = r.findings.filter((f) => f.checkId === 'dialogue.voices').map((f) => f.title);
+  for (const t of ['Generated audio missing', 'Generated audio outdated', 'Audio longer than the dialogue slot', 'Word timing estimated']) assert.ok(titles.includes(t), t);
+});

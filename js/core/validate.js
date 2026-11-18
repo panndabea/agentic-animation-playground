@@ -174,7 +174,7 @@ export function validateDirection(direction, ctx) {
     checkRange(rx, 'durationMs', `${at}.reaction`, errors);
     const rule = tag({
       id,
-      trigger: pick(t, ['actorId', 'actionId', 'event', 'lineId', 'edge', 'state', 'location', 'occurrence']),
+      trigger: pick(t, ['actorId', 'actionId', 'event', 'lineId', 'edge', 'word', 'state', 'location', 'occurrence']),
       ...pick(r, ['targetActorId', 'targetGroup', 'targetActorIds', 'onlyIf', 'label']),
       reaction: sanitizeJson(pick(rx, RX_FIELDS)),
       delayMs: r.delayMs ?? 0,
