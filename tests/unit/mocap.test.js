@@ -48,3 +48,39 @@ test('retargeter maps the synthetic performance onto the UE mannequin: finite, u
   const rest = new THREE.Quaternion().fromArray(def.bones.find((b) => b.name === 'pelvis').rotation);
   assert.ok(r0.rotations.get('pelvis').angleTo(rest) < 0.2);
 });
+
+import { motionFromSamples, processed, toAnimationClip, clipMarkersOf, addMarker, findGaps, validateMotion, compatibility, clipName } from '../../js/mocap/motion.js';
+
+function recorded(def, n = 120) {
+  const rt = new Retargeter(def); const samples = [];
+  for (let i = 0; i < n; i++) { const f = frameAt(i); if (i >= 50 && i < 62) f.visibility = f.visibility.map(() => 0.1); const r = rt.solve(f, undefined, 1 / 30); samples.push({ t: i / 30, rotations: r.rotations, hipsY: 0, confidence: r.confidence }); }
+  return samples;
+}
+
+test('C/D/M: raw capture preserved, trim/smoothing non-destructive, markers survive trim and JSON round trip, gaps flagged (N)', () => {
+  const def = rigFromGlb('assets/characters/mannequin-m.glb');
+  const samples = recorded(def);
+  const gaps = findGaps(samples.map((s) => s.t), samples.map((s) => [...s.confidence.values()].reduce((a, b) => a + b, 0) / s.confidence.size));
+  assert.equal(gaps.length, 1); assert.ok(gaps[0].start > 1.5 && gaps[0].end < 2.2);
+  const m = motionFromSamples(samples, { name: 'Hesitant Phone Reach', gaps });
+  assert.equal(m.meta.needsReview, true);
+  const rawCopy = JSON.stringify(m.raw);
+  const contact = addMarker(m, { type: 'contact', label: 'phone contact', time: 2.5 });
+  m.edit = { trimStart: 0.5, trimEnd: 3.5, smoothing: 'strong', speed: 1 };
+  const p = processed(m); const r = processed(m, { raw: true });
+  assert.ok(Math.abs(p.duration - 3) < 0.05);
+  assert.equal(JSON.stringify(m.raw), rawCopy, 'raw capture untouched');
+  const diff = Math.max(...p.rot.upperarm_r.map((q, i) => new THREE.Quaternion().fromArray(q).angleTo(new THREE.Quaternion().fromArray(r.rot.upperarm_r[i + 15]))));
+  assert.ok(diff > 0.001, 'smoothing changes the processed motion');
+  assert.ok(Math.abs(p.markers[0].clipTime - 2.0) < 1e-6);
+  const clip = toAnimationClip(m, [0, 0.05, 0.9]);
+  assert.equal(clip.name, clipName(m.id)); assert.ok(Math.abs(clip.duration - p.duration) < 1e-9);
+  assert.ok(clip.tracks.some((t) => t.name === 'upperarm_r.quaternion'));
+  assert.ok(Math.abs(clipMarkersOf(m)[0].normalizedTime - 2 / 3) < 0.02);
+  const back = validateMotion(JSON.parse(JSON.stringify(m)));
+  assert.ok(back.ok, back.errors?.join(';'));
+  assert.deepEqual(back.motion.markers, [contact]); assert.equal(back.motion.name, 'Hesitant Phone Reach');
+  assert.equal(validateMotion({ format: 'x' }).ok, false);
+  assert.ok(compatibility(m, rigFromGlb('assets/characters/mannequin-f.glb')).ok);
+  assert.deepEqual(compatibility(m, { bones: def.bones.filter((b) => b.name !== 'hand_r') }).missing, ['hand_r']);
+});
