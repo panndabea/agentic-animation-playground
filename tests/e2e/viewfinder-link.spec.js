@@ -5,6 +5,7 @@ import { test, expect } from '@playwright/test';
 const ready = (page) => page.waitForSelector('body[data-ready="true"]', { timeout: 60_000 });
 
 test('desktop ↔ phone pairing, scene sync, drop camera with ack, disconnect', async ({ browser }) => {
+  test.setTimeout(180_000); // two full Scene 90 renderers under CI software GL already take 1.2–1.4 min on main
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const desk = await ctx.newPage();
   await desk.goto('./?landing=0'); await ready(desk);

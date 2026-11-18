@@ -14,6 +14,7 @@ export function initTimeline(app) {
 
   const x = (t) => HEAD_W + t * pps;
 
+  app.timelineRender = () => render();
   function render() {
     const end = app.endTime();
     pps = Math.max(40, (body.clientWidth - HEAD_W - 20) / end);
@@ -22,7 +23,7 @@ export function initTimeline(app) {
     const step = pps > 90 ? 0.5 : pps > 45 ? 1 : 2;
     const ticks = [];
     for (let t = 0; t <= end + 1e-6; t += step) ticks.push(h('span', { class: 'tick', style: { left: `${t * pps}px` } }, Number.isInteger(t) ? `${t}s` : ''));
-    ruler.replaceChildren(...ticks);
+    ruler.replaceChildren(...ticks, ...(app.shotRanges?.() || []).map((r) => h('span', { class: `shot-range${r.selected ? ' sel' : ''}`, dataset: { shot: r.id }, title: `Shot ${r.label}: ${r.start.toFixed(2)}–${r.end.toFixed(2)} s`, style: { left: `${r.start * pps}px`, width: `${Math.max(2, (r.end - r.start) * pps)}px` } }, r.label)));
 
     const segs = app.schedule.segments;
     const rows = app.scene.actors.map((a) => {

@@ -30,6 +30,7 @@
       <button id="tab-script" type="button" aria-pressed="false" aria-controls="script-drawer">Script</button>
       <button id="tab-breakdown" type="button" aria-pressed="false" aria-controls="breakdown-drawer">Breakdown</button>
       <button id="tab-takes" type="button" aria-pressed="false" aria-controls="takes-drawer">Takes</button>
+      <button id="tab-shots" type="button" aria-pressed="false" aria-controls="shots-drawer">Shots</button>
       <button id="tab-health" type="button" aria-pressed="false" aria-controls="health-drawer">Health</button>
       <span role="tablist" aria-label="View" class="mode-group">
       <button id="tab-stage" type="button" role="tab" aria-selected="true" aria-controls="viewport">Stage</button>
@@ -89,6 +90,12 @@
         <span class="legend"><span class="src src-explicit">In script</span><span class="src src-inferred">AI inference</span><span class="src src-unresolved">Unresolved</span><span class="src src-director">Director</span><span class="src src-lib">Asset library</span></span>
         <button type="button" class="ghost" aria-label="Close Breakdown" onclick="document.getElementById('tab-breakdown').click()">✕</button></div>
       <div id="breakdown-body"></div>
+    </aside>
+
+    <aside id="shots-drawer" class="drawer shots-drawer" aria-label="Shot Planning" hidden>
+      <div class="panel-head"><h2>Shots · <span id="shots-count">0</span></h2><button type="button" class="ghost" aria-label="Close Shot Planning" onclick="document.getElementById('tab-shots').click()">✕</button></div>
+      <div id="shots-tabs" class="seg"><button type="button" data-view="list" aria-pressed="true">Shot list</button><button type="button" data-view="board" aria-pressed="false">Storyboard</button><button type="button" data-view="export" aria-pressed="false">Export</button></div>
+      <div id="shots-body"></div>
     </aside>
 
     <aside id="health-drawer" class="drawer health-drawer" aria-label="Scene Health" hidden>
