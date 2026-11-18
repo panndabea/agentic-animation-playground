@@ -71,7 +71,7 @@ export function validateDirection(direction, ctx) {
         }
       }
       next.notes = [...(next.notes || []), { id: noteId, text: n.text.trim().slice(0, 500), enabled: true, source: ctx.source || 'ai', scope,
-        ...(ctx.model ? { model: String(ctx.model).slice(0, 80) } : {}), revision: rev + 1 }];
+        ...(ctx.model ? { model: String(ctx.model).slice(0, 80) } : {}), ...(ctx.provider ? { provider: String(ctx.provider).slice(0, 60) } : {}), revision: rev + 1 }];
       changes.push({ kind: 'note.add', id: noteId, text: `Persistent director note ${noteId}: “${n.text.trim().slice(0, 120)}”` });
     }
   }

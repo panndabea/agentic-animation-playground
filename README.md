@@ -3,8 +3,8 @@
 A static, browser-only 3D playground for **looking at real humanoid animations**
 and **directing up to twelve actors** that react to each other through semantic
 cues — deterministically, so every scrub of the timeline shows the same scene.
-An optional AI Director (Nebius Token Factory) turns natural language into the
-same structured rules you can also build by hand.
+An optional AI Director (Nebius, OpenAI, OpenRouter or any OpenAI-compatible endpoint) turns natural
+language into the same structured rules you can also build by hand.
 
 **Live:** https://panndabea.github.io/agentic-animation-playground/
 
@@ -22,7 +22,7 @@ Screenplay** (`.txt` / `.fountain` / paste) or **Start with Empty Stage**. Retur
 
 - **Script** drawer: the screenplay as a page, scene and revision pickers, Edit → *Save new revision* (the original
   `r1` never changes), import. Click a dialogue line to jump the playhead to it.
-- **Breakdown** drawer: *Analyze with AI* (your Nebius key; one structured request) or, for the example, a prepared
+- **Breakdown** drawer: *Analyze with AI* (your active AI provider; one structured request) or, for the example, a prepared
   hand-written breakdown. Source text on the left, Cast · Location · Set · Props · Dialogue · Actions · Findings on the
   right; badges show where each statement comes from (in script / AI inference / unresolved / director / asset
   library). Findings can be marked reviewed, kept unresolved or annotated; they never block assembly.
@@ -209,12 +209,21 @@ while monitors and captures are drawn.
 recording/encoding, editing or automatic cutting. Four monitors cost roughly
 four scene renders per frame; lower *Quality* in the studio bar on slow GPUs.
 
+## AI Providers (v10.1)
+
+**AI Providers** in the top bar manages provider profiles: Nebius Token Factory (default, as before),
+OpenAI, OpenRouter and custom OpenAI-compatible HTTPS endpoints. Every AI feature uses the active
+profile through one service; switching never changes the scene. Keys stay in memory unless you tick
+*Remember*, go only to the profile's own base URL and are never exported or logged. *Test connection*
+sends a real minimal request. OpenAI and OpenRouter are tested only against simulated responses so far.
+Details: [docs/ai-providers.md](docs/ai-providers.md).
+
 ## AI Director (optional)
 
-1. Open **AI Director**, paste a [Nebius Token Factory](https://tokenfactory.nebius.com/) API key, *Save key*.
+1. Pick a provider in **AI Director** (or **AI Providers**), paste its API key, *Save key*.
 2. *Load models* (`GET /v1/models`), pick one or type a model id
-   (default `Qwen/Qwen3-235B-A22B-Instruct-2507`).
-3. Write or record a direction, *Apply direction* (`POST /v1/chat/completions`).
+   (Nebius default `Qwen/Qwen3-235B-A22B-Instruct-2507`).
+3. Write or record a direction, *Apply direction* (`POST /v1/chat/completions`, or `/v1/responses`).
 4. The answer is parsed as JSON and **validated** against the real actors,
    actions, markers, clip names and reaction types. You see a diff-style
    preview with warnings/errors and the raw response. Nothing changes until you
@@ -224,14 +233,13 @@ four scene renders per frame; lower *Quality* in the studio bar on slow GPUs.
 Without a key: *Copy prompt*, run it in any chat model, paste the JSON reply
 into **Manual JSON** — same validation and preview.
 
-**Key handling.** The key is kept in `sessionStorage` (cleared when the tab
-closes) unless you tick *Remember on this device* (`localStorage`). *Forget key*
-removes it from both. It is sent only as a Bearer header to
-`api.tokenfactory.nebius.com` (`credentials: 'omit'`, `referrerPolicy:
-'no-referrer'`), redacted from error messages, never put in URLs, never
-exported, and stripped from imported files. Model output is treated as data
-only; it is never executed. The LLM is never called during playback or
-scrubbing.
+**Key handling.** Keys are kept in memory (gone after reload) unless you tick
+*Remember on this device* (`localStorage`, with a warning). *Forget key*
+removes it everywhere. A key is sent only as a Bearer header to its profile's
+base URL (`credentials: 'omit'`, `referrerPolicy: 'no-referrer'`), redacted
+from error messages, never put in URLs, never exported, and stripped from
+imported files. Model output is treated as data only; it is never executed.
+The LLM is never called during playback or scrubbing.
 
 ## Voice Director
 
@@ -306,7 +314,8 @@ current Chrome and Edge (WebGL2).
   locking, no collision between actors.
 - Up to twelve actors; transitions use 0.25 s cross-fades.
 - LLM quality varies by model; proposals that fail validation are never
-  applied.
+  applied. OpenAI and OpenRouter profiles are verified only against simulated
+  API responses, not with real keys.
 - **Scene 90:** ten actors, not eleven: Falk is counted as one of the seven
   officials at the table instead of an extra figure. The table slam is
   procedural on top of an existing clip.

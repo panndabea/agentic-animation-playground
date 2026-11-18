@@ -1,7 +1,7 @@
 // Breakdown drawer: AI (or prepared) scene breakdown with evidence, findings
 // review, asset mapping and assembly into the Stage. Source text is read-only here.
 import { h, fill } from './dom.js';
-import { keyStore, settingsStore, chat, parseModelJson } from '../core/nebius.js';
+import { aiService, parseModelJson, SCHEMAS } from '../core/ai.js';
 import { breakdownMessages, validateBreakdown, assetFindings, SECTIONS } from '../core/breakdown.js';
 import { BREAKDOWN90_RAW } from '../core/breakdown90.js';
 import { currentRevision, sceneOf, diffBreakdowns } from '../core/project.js';
@@ -10,7 +10,6 @@ import { ASSETS, assetById } from '../core/assets.js';
 import { parseScreenplay } from '../core/screenplay.js';
 
 const $ = (id) => document.getElementById(id);
-const DEFAULT_MODEL = 'meta-llama/Llama-3.3-70B-Instruct';
 const STEPS = ['Reading screenplay', 'Identifying scene elements', 'Checking consistency', 'Preparing breakdown'];
 const CLASS_LABEL = { explicit: 'In script', inferred: 'AI inference', unresolved: 'Unresolved' };
 const STATUS_LABEL = { open: 'Open', reviewed: 'Reviewed', unresolved: 'Kept unresolved' };
@@ -30,16 +29,17 @@ export function initBreakdown(app, { show }) {
     const p = P(); const rev = currentRevision(p); const sc = sceneOf(p);
     if (!rev || !sc) { error = 'Add a screenplay first (Script).'; return render(); }
     const text = rev.text.slice(sc.start, sc.end);
-    if (!prepared && !keyStore.get()) { error = 'AI analysis needs a Nebius API key. Enter it in the Director drawer (stored only in this browser), or create the breakdown manually.'; return render(); }
+    if (!prepared && !aiService.hasKey()) { error = `AI analysis needs an API key for ${aiService.active().label}. Enter it in AI Providers or the Director drawer (kept in memory by default), or create the breakdown manually.`; return render(); }
     error = null; warnings = []; busy = { step: 0 }; render();
-    let raw; let model = '';
+    let raw; let model = ''; let ai = null;
     try {
       if (prepared) raw = structuredClone(BREAKDOWN90_RAW);
       else {
         ctrl = new AbortController();
-        model = settingsStore.get().model || DEFAULT_MODEL;
+        model = aiService.modelFor('screenplay_breakdown');
         busy = { step: 1 }; render();
-        const reply = await chat(keyStore.get(), { model, messages: breakdownMessages(text, { heading: sc.heading }), signal: ctrl.signal, temperature: 0.1 });
+        const r = await aiService.generate({ task: 'screenplay_breakdown', model, messages: breakdownMessages(text, { heading: sc.heading }), schema: SCHEMAS.breakdown, signal: ctrl.signal, temperature: 0.1 });
+        const reply = r.text; ai = r.provenance;
         busy = { step: 2 }; render();
         raw = parseModelJson(reply);
       }
@@ -47,6 +47,7 @@ export function initBreakdown(app, { show }) {
       const res = validateBreakdown(raw, { text: rev.text, range: [sc.start, sc.end], revisionId: rev.id, model, origin: prepared ? 'curated' : 'ai' });
       if (!res.ok) throw new Error(`The model answer did not match the breakdown format: ${res.errors.join(' ')}`);
       warnings = res.warnings;
+      if (ai) res.breakdown.ai = { provider: ai.provider, providerLabel: ai.providerLabel, model: ai.model, task: ai.task, at: ai.at, status: 'ok' };
       const prev = p.breakdown;
       if (prev && prev.revisionId !== rev.id) { pending = { next: res.breakdown, diff: diffBreakdowns(prev, res.breakdown), accepted: new Set() }; pending.diff.forEach((d, i) => pending.accepted.add(i)); }
       else { p.breakdown = res.breakdown; p.mappings = proposeMappings(res.breakdown, p.mappings); }
@@ -64,7 +65,7 @@ export function initBreakdown(app, { show }) {
       const at = list.findIndex((x) => x.id === d.id);
       if (d.change === 'removed') { if (at >= 0) list.splice(at, 1); } else if (at >= 0) list[at] = d.item; else list.push(d.item);
     }
-    Object.assign(merged, { revisionId: next.revisionId, createdAt: next.createdAt, model: next.model, origin: next.origin, outdated: false, location: next.location });
+    Object.assign(merged, { revisionId: next.revisionId, createdAt: next.createdAt, model: next.model, origin: next.origin, outdated: false, location: next.location, ...(next.ai ? { ai: next.ai } : {}) });
     p.breakdown = merged; p.mappings = proposeMappings(merged, p.mappings); pending = null;
     app.projectChanged(); app.toast(`Applied ${accepted.size} of ${diff.length} change(s). The stage is unchanged until you assemble again.`);
   }
