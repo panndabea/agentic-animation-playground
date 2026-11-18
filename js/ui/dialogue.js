@@ -52,7 +52,8 @@ export function initDialogue(app) {
     const lines = app.sceneState?.lines || (app.schedule.lines || []).filter((l) => l.start <= t && t < l.end);
     const seeked = st.lastT !== null && (t < st.lastT - 1e-3 || t - st.lastT > 0.5);
     st.lastT = t;
-    if (!playing || prefs.muted || prefs.output !== 'desktop' || app.phoneMode) { // audio belongs to the desktop; the phone viewfinder never speaks if (st.speakingKey) stopAll(); return; }
+    // audio belongs to the desktop; the phone viewfinder never speaks
+    if (!playing || prefs.muted || prefs.output !== 'desktop' || app.phoneMode) { if (st.speakingKey) stopAll(); return; }
     const line = lines[lines.length - 1]; // one voice at a time on this device; newest line wins
     if (!line) { if (st.speakingKey) stopAll(); return; }
     const key = `${line.id}@${line.start.toFixed(3)}@${prefs.mode}`;
