@@ -40,11 +40,11 @@ export function initMotionStudio(app) {
     }
     const dt = 1 / 30;
     const res = retarget.solve(bodyF, st.calibration || undefined, dt);
-    app.mocapLive = st.review ? null : { actorId: actorId(), rotations: res.rotations };
+    app.mocapLive = st.review ? null : { actorId: actorId(), rotations: res.rotations, translations: res.translations };
     st.status = !st.calibration ? 'needsCalibration' : (st.regions.torso && st.regions.armL && st.regions.armR ? 'tracking' : 'limited');
     if (st.recording) {
       const t = (performance.now() - st.recording.t0) / 1000;
-      st.recording.samples.push({ t, rotations: res.rotations, hipsY: 0, confidence: res.confidence });
+      st.recording.samples.push({ t, rotations: res.rotations, hipsY: res.groundOffset || 0, confidence: res.confidence });
       if (t >= MAX_SECONDS) stopRecording();
     }
     draw(frame);
@@ -101,6 +101,9 @@ export function initMotionStudio(app) {
   async function save() {
     const m = st.review.motion; m.revision = (m.revision || 0) + 1;
     await motionStore.put(m); const r = registerMotion(app, m);
+    const name = clipName(m.id);
+    // assigned actions copy the markers; re-sync them and recompile with the new duration
+    if (r.ok && app.scene.actions.some((a) => a.clip === name)) app.edit((s) => { for (const a of s.actions) if (a.clip === name) a.markers = clipMarkersOf(m); }, { label: `Mocap · update ${m.name}` });
     st.library = await motionStore.list(); st.msg = r.ok ? `Saved “${m.name}” to the Motion Library.` : r.reason; st.review = null; render(); app.emit('library');
   }
 

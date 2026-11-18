@@ -608,6 +608,7 @@ function frame(now) {
     const evs = eventsBetween(app.schedule, prev, app.time);
     if (evs.length) app.emit('cues', evs);
   }
+  restoreMocapOverride();
   evaluateAll(dt); // once per frame; every camera view below renders this same state
   applyMocapOverride();
   app.dialogue?.update(app.time, app.playing);
@@ -719,6 +720,15 @@ function setupTopbar() {
 
 /** Motion Studio live/preview pose: overrides the evaluated pose of one actor (never stored in the scene). */
 app.mocapPreview = (m, { raw = false, actorId } = {}) => { app.mocapPlay = { p: processed(m, { raw }), actorId, t0: performance.now() }; };
+// The mixer skips bones whose sampled value did not change (paused/held poses), so the evaluated
+// values are put back before evaluation; otherwise a stopped capture would leave its pose behind.
+let mocapSaved = null;
+function restoreMocapOverride() {
+  if (!mocapSaved) return;
+  for (const [obj, q, p] of mocapSaved.bones) { obj.quaternion.copy(q); if (p) obj.position.copy(p); }
+  mocapSaved.view.group.updateMatrixWorld(true);
+  mocapSaved = null;
+}
 function applyMocapOverride() {
   let src = app.mocapLive;
   if (app.mocapPlay) {
@@ -727,7 +737,15 @@ function applyMocapOverride() {
     else { let i = 0; while (i < p.times.length - 1 && p.times[i + 1] <= t) i++; src = { actorId, rotations: new Map(Object.entries(p.rot).map(([b, l]) => [b, { q: l[i] }])) }; }
   }
   const v = src && app.views.get(src.actorId); if (!v) return;
-  for (const [bone, q] of src.rotations) { const b = v.model.getObjectByName(bone); if (b) (q.q ? b.quaternion.fromArray(q.q) : b.quaternion.copy(q)); }
+  const saved = { view: v, bones: [] };
+  for (const [bone, q] of src.rotations) {
+    const b = v.model.getObjectByName(bone); if (!b) continue;
+    const t = src.translations?.get(bone);
+    saved.bones.push([b, b.quaternion.clone(), t ? b.position.clone() : null]);
+    if (q.q) b.quaternion.fromArray(q.q); else b.quaternion.copy(q);
+    if (t) b.position.copy(t);
+  }
+  mocapSaved = saved;
   v.group.updateMatrixWorld(true);
 }
 
