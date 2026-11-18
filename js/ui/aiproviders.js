@@ -2,7 +2,7 @@
 // connection tests and verified capabilities. Profiles are non-secret; keys never leave the browser
 // except as the Authorization header to the profile's own base URL.
 import { h, fill, options } from './dom.js';
-import { aiService, keys, PRESETS, BROWSER_ACCESS, STRUCTURED_MODES, validateBaseUrl, normalizeProfile } from '../core/ai.js';
+import { aiService, keys, PRESETS, BROWSER_ACCESS, STRUCTURED_MODES, SECRET_HEADER, validateBaseUrl, normalizeProfile } from '../core/ai.js';
 
 const $ = (id) => document.getElementById(id);
 const ACCESS_TEXT = { live: 'browser access verified live', cors: 'CORS allowed · not live-verified with a key', unknown: 'browser access unverified' };
@@ -46,6 +46,9 @@ export function initAiProviders(app) {
   function saveDraft() {
     const e = st.edit; const d = e.draft;
     if (d.provider === 'custom') { const err = validateBaseUrl(d.baseUrl); if (err) throw new Error(err); }
+    for (const x of d.headers) if (x.value && (x.secret || SECRET_HEADER.test(x.name))) { e.headerSecrets[x.name] = x.value; x.value = ''; x.secret = true; }
+    const cur = aiService.profile(d.id);
+    if (cur) { d.modelCaps = cur.modelCaps; d.lastTest = cur.lastTest; }
     const saved = aiService.upsert(d);
     if (e.key) keys.set(saved.id, e.key.trim(), e.remember);
     else if (keys.get(saved.id) && keys.persistent(saved.id) !== e.remember && keys.where(saved.id) !== 'tab') keys.set(saved.id, keys.get(saved.id), e.remember);
