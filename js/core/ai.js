@@ -43,12 +43,16 @@ export const keys = {
   },
   persistent(id) { return this.where(id) === 'device'; },
   set(id, key, persist = false) {
-    this.forget(id);
+    this.forgetKey(id);
     if (!key) return;
     if (persist) ls()?.setItem(KEY_PREFIX + id, key); else mem.set(id, key);
   },
-  forget(id) {
+  forgetKey(id) {
     mem.delete(id); ls()?.removeItem(KEY_PREFIX + id);
+    if (id === 'nebius') { ss()?.removeItem(LEGACY_KEY); ls()?.removeItem(LEGACY_KEY); }
+  },
+  forget(id) {
+    this.forgetKey(id);
     for (const k of [...mem.keys()]) if (k.startsWith(`${id}#h:`)) mem.delete(k);
     if (id === 'nebius') { ss()?.removeItem(LEGACY_KEY); ls()?.removeItem(LEGACY_KEY); }
   },
@@ -60,7 +64,7 @@ export const keys = {
 
 // ---- profiles (never contain secrets) ------------------------------------------
 const SAFE_HEADER = /^[A-Za-z0-9-]{1,64}$/;
-const SECRET_HEADER = /authorization|key|token|secret|cookie|password/i;
+export const SECRET_HEADER = /authorization|key|token|secret|cookie|password/i;
 export function normalizeProfile(p0) {
   const p = p0 && typeof p0 === 'object' ? p0 : {};
   const provider = PRESETS[p.provider] ? p.provider : 'custom';
