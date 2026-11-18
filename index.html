@@ -32,7 +32,8 @@
       <button id="tab-takes" type="button" aria-pressed="false" aria-controls="takes-drawer">Takes</button>
       <button id="tab-shots" type="button" aria-pressed="false" aria-controls="shots-drawer">Shots</button>
       <button id="tab-health" type="button" aria-pressed="false" aria-controls="health-drawer">Health</button>
-      <button id="tab-ai" type="button" aria-pressed="false" aria-controls="ai-drawer" title="AI providers, models and API keys">AI Providers</button>
+      <button id="tab-voices" type="button" aria-pressed="false" aria-controls="voices-drawer" title="Actor voices, dialogue playback and overlay">Voices</button>
+      <button id="tab-ai" type="button" aria-pressed="false" aria-controls="ai-drawer" title="AI providers, models and API keys" aria-label="AI Providers">AI</button>
       <span role="tablist" aria-label="View" class="mode-group">
       <button id="tab-stage" type="button" role="tab" aria-selected="true" aria-controls="viewport">Stage</button>
       <button id="tab-studio" type="button" role="tab" aria-selected="false" aria-controls="studio">Camera Studio</button>
@@ -99,6 +100,10 @@
       <div id="shots-body"></div>
     </aside>
 
+    <aside id="voices-drawer" class="drawer voices-drawer" aria-label="Voices" hidden>
+      <div class="panel-head"><h2>Voices</h2><button type="button" class="ghost" aria-label="Close Voices" onclick="document.getElementById('tab-voices').click()">✕</button></div>
+      <div id="voices-body"></div>
+    </aside>
     <aside id="ai-drawer" class="drawer ai-drawer" aria-label="AI Providers" hidden>
       <div class="panel-head"><h2>AI Providers</h2><button type="button" class="ghost" aria-label="Close AI Providers" onclick="document.getElementById('tab-ai').click()">✕</button></div>
       <div id="ai-body"></div>
@@ -205,6 +210,7 @@
         <label class="field-inline"><input id="tl-loop" type="checkbox"> Loop scene</label>
         <button id="tl-prev-line" type="button" title="Previous dialogue line ([)" aria-label="Previous dialogue line">⏮ line</button>
         <button id="tl-next-line" type="button" title="Next dialogue line (])" aria-label="Next dialogue line">line ⏭</button>
+        <span id="tl-voice" class="vseg tl-voice" role="group" aria-label="Dialogue voice"><button type="button" data-mode="browser" aria-pressed="true">Browser Voice</button><button type="button" data-mode="generated" aria-pressed="false">Generated Voice</button><button type="button" id="tl-mute" aria-pressed="false" title="Mute dialogue" aria-label="Mute dialogue">🔊</button></span>
         <button id="tl-add-action" type="button" title="Add the selected actor's current clip as a timed action at the playhead">+ Action at playhead</button>
         <span class="tl-legend muted"><span class="lg src"></span>action <span class="lg rx"></span>reaction (derived) ◆ marker</span>
         <span id="tl-warnings" class="warn" role="status"></span>

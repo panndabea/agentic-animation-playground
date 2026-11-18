@@ -218,6 +218,14 @@ profile through one service; switching never changes the scene. Keys stay in mem
 sends a real minimal request. OpenAI and OpenRouter are tested only against simulated responses so far.
 Details: [docs/ai-providers.md](docs/ai-providers.md).
 
+## Actor Voices (v10.2)
+
+**Browser Voice | Generated Voice** in the timeline bar plays the dialogue through the browser's speech
+voices or through cached generated clips (local Piper voices in the browser, or OpenAI Speech). Subtitles
+highlight spoken, current and upcoming words. The **Voices** drawer has the cast, the overlay, the provider
+and per-line clip status. Playback follows the timeline; seeking and scrubbing never stack audio.
+Details and limits: [docs/actor-voices.md](docs/actor-voices.md).
+
 ## AI Director (optional)
 
 1. Pick a provider in **AI Director** (or **AI Providers**), paste its API key, *Save key*.

@@ -27,6 +27,9 @@ import { initTakes } from './ui/takes.js';
 import { initHealth } from './ui/health.js';
 import { initShots } from './ui/shots.js';
 import { initAiProviders } from './ui/aiproviders.js';
+import { initDialogue } from './ui/dialogue.js';
+import { initGeneratedVoice } from './ui/generated-voice.js';
+import { initVoices } from './ui/voices.js';
 import { h } from './ui/dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -563,14 +566,7 @@ app.poseAt = (scene, schedule, t) => {
 app.compileTake = (scene) => compileSchedule(scene, app.clipDuration, app.clipMarkers);
 
 function updateSubtitles() {
-  const box = $('subtitles');
-  const lines = app.sceneState?.lines || [];
-  const key = lines.map((l) => l.id).join(',');
-  if (box.dataset.key === key) return;
-  box.dataset.key = key;
-  box.hidden = !lines.length;
-  box.replaceChildren(...lines.map((l) => h('div', { 'data-line': l.id, style: `--c:${colorOf(app.scene, l.speaker)}` },
-    h('span', { class: 'who' }, app.actorName(l.speaker)), l.parenthetical ? h('span', { class: 'par' }, `(${l.parenthetical})`) : null, l.text)));
+  app.dialogue?.renderSubtitles($('subtitles'));
 }
 
 function updateLabels() {
@@ -610,6 +606,7 @@ function frame(now) {
     if (evs.length) app.emit('cues', evs);
   }
   evaluateAll(dt); // once per frame; every camera view below renders this same state
+  app.dialogue?.update(app.time, app.playing);
   if (app.studio.mode === 'stage' && !app.viewfinder.open && !app.compare?.open) updateLabels();
   if (!app.compare?.render() && !app.viewfinder.render()) app.studio.render();
   if (app.compare?.open) for (const v of app.views.values()) v.group.visible = true;
@@ -765,6 +762,9 @@ async function main() {
   app.takesUi = initTakes(app, { stage });
   app.shotsUi = initShots(app);
   app.aiUi = initAiProviders(app);
+  app.generatedVoice = initGeneratedVoice(app);
+  app.dialogue = initDialogue(app);
+  app.voicesUi = initVoices(app);
   app.healthUi = initHealth(app);
   if (app.phoneMode) stage.setQuality(0.6); // iPhone 7 class GPUs: fewer pixels, steadier frame rate
   if (app.phoneMode) app.phone = initPhoneLink(app); else app.vflinkUi = initViewfinderLink(app);

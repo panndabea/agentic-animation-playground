@@ -164,7 +164,7 @@ export function makeService({ fetchImpl } = {}) {
     lastUsage: () => lastUsage,
     reload() { state = loadProfiles(); listeners.forEach((f) => f()); },
 
-    async request(p, path, init = {}, { timeoutMs = 120_000, signal } = {}) {
+    async request(p, path, init = {}, { timeoutMs = 120_000, signal, raw = false } = {}) {
       if (svc.profile(p.id) && svc.profile(p.id).baseUrl !== p.baseUrl) throw new AIError('config', 'The profile’s base URL changed during the request; retry.', { provider: p.label });
       const key = keys.get(p.id);
       if (!key) throw new AIError('auth', `No API key set for ${p.label}.`, { provider: p.label });
@@ -173,8 +173,8 @@ export function makeService({ fetchImpl } = {}) {
       const base = new URL(`${p.baseUrl.replace(/\/+$/, '')}/`);
       const url = new URL(path, base);
       if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) throw new AIError('config', 'Refusing to send the key outside the profile’s base URL.', { provider: p.label });
-      const headers = { ...(PRESETS[p.provider].headers || {}) };
-      for (const x of p.headers) { const v = x.secret ? keys.header(p.id, x.name) : x.value; if (v) headers[x.name] = v; }
+      const headers = { ...(PRESETS[p.provider]?.headers || {}) };
+      for (const x of p.headers || []) { const v = x.secret ? keys.header(p.id, x.name) : x.value; if (v) headers[x.name] = v; }
       Object.assign(headers, { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' });
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(new AIError('timeout', 'The request timed out.')), timeoutMs);
@@ -200,6 +200,7 @@ export function makeService({ fetchImpl } = {}) {
           throw new AIError(kind, `${p.label}: HTTP ${res.status} — ${text}${detail ? ` (${redact(detail, secrets).slice(0, 240)})` : ''}`, { status: res.status, provider: p.label });
         }
         let body;
+        if (raw) { try { body = { bytes: await res.arrayBuffer(), type: res.headers.get('content-type') || '' }; } catch (e) { throw fail(e) || new AIError('network', `${p.label}: the response was interrupted.`, { provider: p.label }); } if (signal?.aborted || ctrl.signal.aborted) throw fail(); return body; }
         try { body = await res.json(); } catch (e) { throw fail(e) || new AIError('invalid_output', `${p.label}: the response was not JSON.`, { provider: p.label }); }
         if (signal?.aborted || ctrl.signal.aborted) throw fail();
         return body;

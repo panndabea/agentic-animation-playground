@@ -47,3 +47,12 @@ are not included and are not redistributable here.
 - [js-aruco2](https://github.com/damianofalcioni/js-aruco2) 2.0.0 — ArUco marker detection and POSIT pose (`vendor/js-aruco2`), MIT; includes OpenCV-derived code under its BSD-style license (see file headers).
 - [jsQR](https://github.com/cozmo/jsQR) 1.4.0 — QR decoding of the pairing answer (`vendor/jsqr`), Apache-2.0.
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 — QR encoding of pairing codes (`vendor/qrcode-generator`), MIT.
+
+## Actor voices (v10.2)
+
+| Files / source | Use | License |
+|---|---|---|
+| `vendor/piper/` (onnxruntime-web 1.18.0: `ort.wasm.min.js`, `ort-wasm.wasm`, `ort-wasm-simd.wasm`) | Piper inference in the browser | MIT (Microsoft) |
+| `@diffusionstudio/piper-wasm@1.0.0` (espeak-ng + piper-phonemize), loaded at runtime from jsDelivr, not redistributed | phonemization | GPL-3.0 (espeak-ng) |
+| `rhasspy/piper-voices` `en_US-libritts_r-medium`, downloaded at runtime from Hugging Face | English voices | CC BY 4.0 (LibriTTS-R) |
+| `rhasspy/piper-voices` `de_DE-thorsten-medium`, downloaded at runtime from Hugging Face | German voice | CC0 (Thorsten-Voice) |
