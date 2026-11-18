@@ -177,21 +177,29 @@ export function makeService({ fetchImpl } = {}) {
       const onAbort = () => ctrl.abort(signal.reason);
       signal?.addEventListener('abort', onAbort);
       const secrets = keys.secrets(p.id);
-      let res;
+      const fail = (e) => {
+        if (signal?.aborted) { const err = new Error('Request cancelled.'); err.name = 'AbortError'; return err; }
+        if (ctrl.signal.aborted) return new AIError('timeout', `${p.label}: the request timed out after ${Math.round(timeoutMs / 1000)} s.`, { provider: p.label });
+        return null;
+      };
       try {
-        res = await doFetch(url.href, { ...init, headers, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: ctrl.signal });
-      } catch (e) {
-        if (signal?.aborted) { const err = new Error('Request cancelled.'); err.name = 'AbortError'; throw err; }
-        if (ctrl.signal.aborted) throw new AIError('timeout', `${p.label}: the request timed out after ${Math.round(timeoutMs / 1000)} s.`, { provider: p.label });
-        throw new AIError('network', `${p.label}: network or CORS error — the browser could not reach ${base.host} or the provider does not allow requests from this web page (${redact(e.message, secrets)}).`, { provider: p.label });
+        let res;
+        try {
+          res = await doFetch(url.href, { ...init, headers, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: ctrl.signal });
+        } catch (e) {
+          throw fail(e) || new AIError('network', `${p.label}: network or CORS error — the browser could not reach ${base.host} or the provider does not allow requests from this web page (${redact(e.message, secrets)}).`, { provider: p.label });
+        }
+        if (!res.ok) {
+          let detail = ''; let code = '';
+          try { const j = await res.json(); const e = j?.error ?? j?.detail ?? j?.message; detail = typeof e === 'string' ? e : e?.message || JSON.stringify(e ?? ''); code = e?.code || e?.type || ''; } catch { /* ignore */ }
+          const [kind, text] = classify(res.status, detail, code);
+          throw new AIError(kind, `${p.label}: HTTP ${res.status} — ${text}${detail ? ` (${redact(detail, secrets).slice(0, 240)})` : ''}`, { status: res.status, provider: p.label });
+        }
+        let body;
+        try { body = await res.json(); } catch (e) { throw fail(e) || new AIError('invalid_output', `${p.label}: the response was not JSON.`, { provider: p.label }); }
+        if (signal?.aborted || ctrl.signal.aborted) throw fail();
+        return body;
       } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); }
-      if (!res.ok) {
-        let detail = ''; let code = '';
-        try { const j = await res.json(); const e = j?.error ?? j?.detail ?? j?.message; detail = typeof e === 'string' ? e : e?.message || JSON.stringify(e ?? ''); code = e?.code || e?.type || ''; } catch { /* ignore */ }
-        const [kind, text] = classify(res.status, detail, code);
-        throw new AIError(kind, `${p.label}: HTTP ${res.status} — ${text}${detail ? ` (${redact(detail, secrets).slice(0, 240)})` : ''}`, { status: res.status, provider: p.label });
-      }
-      try { return await res.json(); } catch { throw new AIError('invalid_output', `${p.label}: the response was not JSON.`, { provider: p.label }); }
     },
 
     async listModels(p = svc.active()) {
