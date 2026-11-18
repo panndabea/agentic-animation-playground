@@ -145,3 +145,20 @@ test('redact and parseModelJson', () => {
   assert.deepEqual(parseModelJson('<think>{"no":1}</think>```json\n{"a":1}\n```'), { a: 1 });
   assert.throws(() => parseModelJson('no json'), /no JSON/);
 });
+
+test('review fixes: no redirects, key replacement keeps secret headers, stale profiles refused, late cancel', async () => {
+  const { svc, calls } = fake(() => ok({ data: [] }));
+  const p = svc.upsert({ id: 'cu', provider: 'custom', baseUrl: 'https://llm.example.com/v1', model: 'm', headers: [{ name: 'X-Api-Key', secret: true }] });
+  keys.setHeader('cu', 'X-Api-Key', 'hdr-secret'); keys.set('cu', 'sk-custom-abcdef');
+  keys.set('cu', 'sk-custom-replaced');
+  await svc.request(p, 'models');
+  assert.equal(calls[0].init.redirect, 'error');
+  assert.equal(calls[0].init.headers['X-Api-Key'], 'hdr-secret');
+  svc.upsert({ ...p, baseUrl: 'https://new.example.com/v1' }); keys.set('cu', 'sk-new-endpoint-key');
+  await assert.rejects(svc.request(p, 'models'), /base URL changed/);
+  assert.equal(calls.length, 1);
+  const ctrl = new AbortController();
+  const { svc: s2 } = fake(() => ({ ok: true, status: 200, json: async () => { ctrl.abort(); return { data: [] }; } }));
+  const q = s2.upsert({ id: 'oa', provider: 'openai', model: 'm' }); keys.set('oa', 'sk-openai-abcdef');
+  await assert.rejects(s2.request(q, 'models', {}, { signal: ctrl.signal }), (e) => e.name === 'AbortError');
+});
