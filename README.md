@@ -269,6 +269,10 @@ from speech alone, and audio never leaves the browser.
 
 Details, verified browsers and limits: [docs/voice-director.md](docs/voice-director.md).
 
+## Motion Studio (v10.3)
+
+Record a movement with your webcam, watch the selected actor follow live, review it (trim, smoothing, speed, markers) and save it to a personal Motion Library. Recorded motions become ordinary clips (`mocap:<id>`) on the timeline. Pose tracking runs locally (MediaPipe); video is never stored. Details: [docs/motion-studio.md](docs/motion-studio.md).
+
 ## Saving
 
 - **Projects**: each project (screenplay revisions, breakdown, finding review, asset mappings, scene) is autosaved

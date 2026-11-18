@@ -13,7 +13,7 @@ const ACTION_FIELDS = ['business', 'until', 'targetId', 'surface', 'id', 'actorI
 const RX_FIELDS = ['business', 'targetId', 'surface', 'type', 'animation', 'targetActorId', 'speed', 'durationMs', 'gesture', 'propId', 'target', 'to', 'speedMps', 'location', 'point', 'hand', 'phases', 'avoidActorId', 'semantic'];
 const PATCH_FIELDS = ['phases', 'anchor', 'speed', 'start', 'speedMps'];
 const CONDITIONS = ['reaching', 'walking', 'busy'];
-const LIMITS = { start: [0, 120], speed: [0.25, 2], delayMs: [0, 10000], durationMs: [100, 20000], repeats: [1, 20] };
+const LIMITS = { start: [0, 600], speed: [0.25, 2], delayMs: [0, 10000], durationMs: [100, 20000], repeats: [1, 20] };
 
 export function cloneScene(scene) {
   return JSON.parse(JSON.stringify(scene));
@@ -419,7 +419,7 @@ export function validateScene(data, clipDuration) {
     actionIds.add(x.id);
     const markers = (Array.isArray(x.markers) ? x.markers : [])
       .filter((m) => isObj(m) && validId(m.id) && !['start', 'complete'].includes(m.id) && typeof m.normalizedTime === 'number' && m.normalizedTime >= 0 && m.normalizedTime <= 1)
-      .map((m) => ({ id: m.id, label: String(m.label || m.id).slice(0, 40), normalizedTime: m.normalizedTime }));
+      .map((m) => ({ id: m.id, label: String(m.label || m.id).slice(0, 40), normalizedTime: m.normalizedTime, ...(typeof m.type === 'string' && /^[a-z]{1,16}$/.test(m.type) ? { type: m.type } : {}) }));
     scene.actions.push({ id: x.id, actorId: x.actorId, clip: x.clip, start: num(x.start, 0, LIMITS.start[1], 0), speed: num(x.speed, 0.25, 2, 1), repeats: Math.round(num(x.repeats, 1, 20, 1)), markers });
   }
   const ruleIds = new Set();
