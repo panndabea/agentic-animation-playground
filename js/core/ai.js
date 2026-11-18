@@ -179,7 +179,7 @@ export function makeService({ fetchImpl } = {}) {
       const secrets = keys.secrets(p.id);
       let res;
       try {
-        res = await doFetch(url.href, { ...init, headers, credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctrl.signal });
+        res = await doFetch(url.href, { ...init, headers, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: ctrl.signal });
       } catch (e) {
         if (signal?.aborted) { const err = new Error('Request cancelled.'); err.name = 'AbortError'; throw err; }
         if (ctrl.signal.aborted) throw new AIError('timeout', `${p.label}: the request timed out after ${Math.round(timeoutMs / 1000)} s.`, { provider: p.label });
