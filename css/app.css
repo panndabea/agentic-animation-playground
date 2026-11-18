@@ -517,3 +517,13 @@ body.compare-open #subtitles, body.compare-open #labels { display: none; }
 .ai-caps .warn, .note.warn { color: var(--warn, #f2a27c); }
 .ai-headers { display: grid; gap: 4px; }
 #aip-models { width: 100%; margin-top: 4px; }
+.subtitles .w { color: #9aa1ab; transition: color .12s linear; }
+.subtitles .w.sp { color: #f1dfb8; }
+.subtitles .w.cur { color: #fff6e0; font-weight: 600; text-decoration: underline; text-decoration-color: #f2b13c99; text-underline-offset: 3px; }
+.subtitles[data-preset="contrast"] { background: #000; }
+.subtitles[data-preset="contrast"] .w { color: #b8b8b8; }
+.subtitles[data-preset="contrast"] .w.sp, .subtitles[data-preset="contrast"] .w.cur { color: #fff; }
+.subtitles[data-size="s"] { font-size: 13px; } .subtitles[data-size="l"] { font-size: 19px; }
+.subtitles .sub-progress { display: block; height: 2px; margin-top: 4px; background: #ffffff22; border-radius: 2px; overflow: hidden; }
+.subtitles .sub-progress i { display: block; height: 100%; width: 0; background: var(--c, #f2b13c); }
+@media (prefers-reduced-motion: reduce) { .subtitles .w { transition: none; } }
