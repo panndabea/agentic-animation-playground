@@ -2,9 +2,10 @@
 // Usage: npm run serve (in another shell), then `node scripts/docs-screenshots.mjs [baseUrl]`.
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const BASE = process.argv[2] || 'http://localhost:8080/';
-const OUT = new URL('../docs/public/screenshots/', import.meta.url).pathname;
+const OUT = fileURLToPath(new URL('../docs/public/screenshots/', import.meta.url));
 mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });

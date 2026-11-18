@@ -2,8 +2,9 @@
 // files. Run with `npm run docs:check`; CI runs it on every push.
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = resolve(dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = join(ROOT, 'docs');
 const REPO_URL = 'https://github.com/panndabea/agentic-animation-playground/blob/main/';
 const STATUSES = ['verified', 'partial', 'planned', 'experimental', 'deprecated', 'limitation', 'archived', 'superseded', 'reference'];
@@ -20,9 +21,9 @@ const errors = [];
 const err = (file, msg) => errors.push(`${relative(ROOT, file)}: ${msg}`);
 
 function frontmatter(src) {
-  const m = /^---\n([\s\S]*?)\n---\n/.exec(src);
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(src);
   if (!m) return null;
-  return Object.fromEntries(m[1].split('\n').map((l) => /^([a-zA-Z_]+):\s*(.*)$/.exec(l)).filter(Boolean).map((x) => [x[1], x[2].replace(/^['"]|['"]$/g, '')]));
+  return Object.fromEntries(m[1].split(/\r?\n/).map((l) => /^([a-zA-Z_]+):\s*(.*)$/.exec(l)).filter(Boolean).map((x) => [x[1], x[2].replace(/^['"]|['"]$/g, '')]));
 }
 
 function pageExists(from, target) {
