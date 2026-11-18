@@ -45,6 +45,8 @@ export function unregisterMotion(app, id) {
 }
 export async function loadLibraryInto(app) {
   const all = await motionStore.list().catch(() => []);
-  for (const m of all) registerMotion(app, m);
+  for (const m of all) {
+    try { registerMotion(app, m); } catch (e) { console.warn(`Motion ${m?.id} could not be loaded: ${e.message}`); }
+  }
   return all;
 }

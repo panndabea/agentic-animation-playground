@@ -60,7 +60,7 @@ export function processed(m, { raw = false } = {}) {
   const e = raw ? { trimStart: 0, trimEnd: m.duration, smoothing: 'off', speed: 1 } : m.edit;
   const speed = Math.min(4, Math.max(0.25, Number(e.speed) || 1));
   const idx = m.raw.times.map((t, i) => [t, i]).filter(([t]) => t >= e.trimStart - 1e-6 && t <= e.trimEnd + 1e-6).map(([, i]) => i);
-  if (idx.length < 2) return { times: [0, 0.001], rot: Object.fromEntries(DRIVEN_BONES.map((b) => [b, [m.raw.rot[b][0], m.raw.rot[b][0]]])), hipsY: [0, 0], duration: 0.001, markers: [] };
+  if (idx.length < 2) return { times: [0, 0.001], rot: Object.fromEntries(Object.entries(m.raw.rot).map(([b, l]) => [b, [l[0], l[0]]])), hipsY: [0, 0], duration: 0.001, markers: [] };
   const base = m.raw.times[idx[0]];
   const times = idx.map((i) => r5((m.raw.times[i] - base) / speed));
   const sigma = SMOOTHING[e.smoothing] ?? 0;
@@ -110,7 +110,7 @@ export function validateMotion(input) {
   if (!isObj(raw) || !Array.isArray(raw.times) || raw.times.length < 2) errors.push('Missing raw samples.');
   else {
     for (let i = 1; i < raw.times.length; i++) if (!(raw.times[i] > raw.times[i - 1])) { errors.push('Sample times must increase.'); break; }
-    if (!isObj(raw.rot)) errors.push('Missing rotations.');
+    if (!isObj(raw.rot) || !Object.keys(raw.rot).length) errors.push('Missing rotations.');
     else for (const [b, list] of Object.entries(raw.rot)) if (!Array.isArray(list) || list.length !== raw.times.length || !list.every((q) => Array.isArray(q) && q.length === 4 && q.every(Number.isFinite) && Math.abs(Math.hypot(...q) - 1) < 0.05)) { errors.push(`Invalid rotations for ${b}.`); break; }
   }
   if (errors.length) return { ok: false, errors };
