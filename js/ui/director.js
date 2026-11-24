@@ -6,24 +6,9 @@ import { diffScenes } from '../core/takes.js';
 const diffEntities = (a, b) => diffScenes(a, b).map((o) => (o.coll ? `${o.coll}:${o.id}` : o.key || o.field));
 import { validateDirection, sceneRevision } from '../core/validate.js';
 import { buildActorQuestion } from '../core/actorqa.js';
+import { directorExamples, directionForExample } from '../core/director-examples.js';
 import { h, options } from './dom.js';
 import { initVoice } from './voice.js';
-
-const TRIO_EXAMPLES = [
-  'When Lena hits the impact moment, Tom should flinch immediately and then stare at her. Mara should calmly turn her head toward Lena and shake her head half a second later.',
-  'Make Tom jump back in fear when Lena strikes, and have Mara give a slow approving nod after Tom recovers.',
-  'Lena should strike twice. Tom freezes for a second at each impact, Mara looks at Tom.',
-  'Put camera 1 on a 35 mm lens and replace camera 4 with a reaction shot of Tom.',
-];
-
-const SCENE90_EXAMPLES = [
-  'Create a new take called Window tension. After Lackner finishes saying “No one sends a message”, Rothier stands up, walks to the window and looks outside.',
-  'Create a new take called Uneasy Rothier. Make Rothier’s reach for the radio take 2.5 seconds, and have him look at Lackner 750 milliseconds after the table impact.',
-  'Technician, stay out of Lackner’s path. When Kleinkirchner leaves the room, return to the wall jacks.',
-  'Set camera 90A to 24 mm, camera 90B to 85 mm, camera 90C to 50 mm and camera 90D to 35 mm.',
-];
-
-const examplesFor = (scene) => scene?.meta?.demo === 'scene90' ? SCENE90_EXAMPLES : TRIO_EXAMPLES;
 
 export function initDirector(app) {
   const $ = (id) => document.getElementById(id);
@@ -33,11 +18,12 @@ export function initDirector(app) {
   let busy = false;
   let lastMessages = null;
   let draft = ''; // the Direction text box; voice transcripts land here and are never applied automatically
+  let exampleId = null; // curated examples have reviewed, order-independent structured directions
   let mode = 'direct'; // direct | ask
   let useSelection = true;
   const withSelection = (text) => (useSelection && mode === 'direct' && app.actor(app.selectedId) ? `[Selected actor: ${app.actorName(app.selectedId)} (id ${app.selectedId}). Unless the direction names someone else, it is about this actor.]\n${text}` : text);
   let qaActor = null; let qaAnswer = null;
-  const voice = initVoice(app, { getText: () => draft, setText: (t) => { draft = t; const ta = $('ai-instruction'); if (ta) ta.value = t; } });
+  const voice = initVoice(app, { getText: () => draft, setText: (t) => { exampleId = null; draft = t; const ta = $('ai-instruction'); if (ta) ta.value = t; } });
 
   const open = (on) => { panel.hidden = !on; toggle.setAttribute('aria-expanded', String(on)); if (on) render(); };
   toggle.onclick = () => open(panel.hidden);
@@ -60,7 +46,15 @@ export function initDirector(app) {
     const modelIn = h('input', { id: 'ai-model', type: 'text', value: model, 'aria-label': 'Model id', onchange: (e) => aiService.setModel(e.target.value.trim()) });
     const where = keys.where(prof.id);
     if (!app.actor(qaActor)) qaActor = app.selectedId && app.actor(app.selectedId) ? app.selectedId : app.scene.actors[0]?.id;
-    const instr = h('textarea', { id: 'ai-instruction', rows: 4, value: draft, oninput: (e) => { draft = e.target.value; },
+    const chosenExample = directorExamples(app.scene).find((x) => x.id === exampleId && !x.applied);
+    const instr = h('textarea', { id: 'ai-instruction', rows: 4, value: draft, oninput: (e) => {
+      draft = e.target.value;
+      if (exampleId) {
+        exampleId = null;
+        const b = $('ai-generate'); if (b) { b.disabled = !key; b.textContent = 'Apply direction'; }
+        const n = $('ai-direction-note'); if (n) n.textContent = `“Apply direction” sends the text to ${prof.label} for a proposal; you review and confirm it below before the scene changes.`;
+      }
+    },
       placeholder: mode === 'ask' ? `Ask ${app.actorName(qaActor)} about the performance…` : 'Describe how the actors should react — type or record…' });
     const modeRow = h('div', { class: 'btn-row', role: 'radiogroup', 'aria-label': 'Director input' },
       h('label', { class: 'field-inline' }, h('input', { type: 'radio', name: 'ai-mode', id: 'ai-mode-direct', checked: mode === 'direct', onchange: () => { mode = 'direct'; render(); } }), 'Direct the scene'),
@@ -94,13 +88,19 @@ export function initDirector(app) {
         instr,
         h('div', { id: 'dir-context-slot' }, contextChip()),
         voice.el,
-        mode === 'direct' ? h('div', { class: 'examples' }, examplesFor(app.scene).map((ex) => h('button', { type: 'button', class: 'ghost', onclick: () => { draft = ex; instr.value = ex; } }, `“${ex}”`))) : null,
+        mode === 'direct' ? h('div', { class: 'examples' }, directorExamples(app.scene).map((ex) => h('button', {
+          type: 'button', class: 'ghost', 'data-example-id': ex.id, disabled: ex.applied, onclick: () => {
+            exampleId = ex.id; draft = ex.text; instr.value = ex.text;
+            const b = $('ai-generate'); if (b) { b.disabled = false; b.textContent = 'Preview example'; }
+            const n = $('ai-direction-note'); if (n) n.textContent = 'Prepared examples use a reviewed, deterministic proposal. You still review and confirm it before the scene changes.';
+          }
+        }, ex.applied ? `✓ “${ex.text}”` : `“${ex.text}”`))) : null,
         h('div', { class: 'btn-row' },
           mode === 'direct'
-            ? h('button', { id: 'ai-generate', type: 'button', class: 'accent', disabled: !key || busy, onclick: () => generate(draft, modelIn.value.trim()) }, busy ? 'Thinking…' : 'Apply direction')
+            ? h('button', { id: 'ai-generate', type: 'button', class: 'accent', disabled: (!key && !chosenExample) || busy, onclick: () => submitDirection(draft, modelIn.value.trim()) }, busy ? 'Thinking…' : chosenExample ? 'Preview example' : 'Apply direction')
             : h('button', { id: 'qa-ask', type: 'button', class: 'accent', disabled: !key || busy, onclick: () => ask(draft, modelIn.value.trim()) }, busy ? 'Thinking…' : `Ask ${app.actorName(qaActor)}`),
           mode === 'direct' ? h('button', { type: 'button', onclick: () => copyPrompt(draft) }, 'Copy prompt') : null),
-        h('p', { class: 'note' }, mode === 'direct' ? `“Apply direction” sends the text to ${prof.label} for a proposal; you review and confirm it below before the scene changes.` : 'Questions never change the scene. The answer comes from the actor’s scripted performance and director notes.'),
+        h('p', { class: 'note', id: 'ai-direction-note' }, mode === 'direct' ? chosenExample ? 'Prepared examples use a reviewed, deterministic proposal. You still review and confirm it before the scene changes.' : `“Apply direction” sends the text to ${prof.label} for a proposal; you review and confirm it below before the scene changes.` : 'Questions never change the scene. The answer comes from the actor’s scripted performance and director notes.'),
         status,
         mode === 'ask' && qaAnswer ? h('div', { id: 'qa-answer', class: 'preview' }, h('strong', {}, `${app.actorName(qaAnswer.actorId)}: `), qaAnswer.text) : null),
       h('section', {},
@@ -131,6 +131,14 @@ export function initDirector(app) {
       return `${e.message} The scene is unchanged.`;
     }
     return e.message;
+  }
+
+  function submitDirection(instruction, model) {
+    const ex = directorExamples(app.scene).find((x) => x.id === exampleId && !x.applied && x.text === instruction);
+    if (!ex) return generate(instruction, model);
+    const obj = directionForExample(app.scene, ex.id);
+    preview(obj, JSON.stringify(obj, null, 2), 'example', { instruction, exampleId: ex.id });
+    setStatus('Prepared example ready — review it below.', 'ok');
   }
 
   async function ask(question, model) {
@@ -216,7 +224,7 @@ export function initDirector(app) {
     if (!proposal) return h('p', { class: 'note' }, 'No proposal yet.');
     const { res, raw, source, obj } = proposal;
     return h('div', { class: 'preview', id: 'ai-proposal' },
-      h('h3', {}, `Proposal (${source === 'ai' ? `AI · ${proposal.ai?.providerLabel ? `${proposal.ai.providerLabel} · ` : ''}${proposal.model}` : source === 'blocking' ? 'Blocking tools' : source === 'health' ? 'Scene Health' : 'pasted JSON'}) — ${res.ok ? 'valid' : 'rejected'}`),
+      h('h3', {}, `Proposal (${source === 'ai' ? `AI · ${proposal.ai?.providerLabel ? `${proposal.ai.providerLabel} · ` : ''}${proposal.model}` : source === 'example' ? 'prepared example' : source === 'blocking' ? 'Blocking tools' : source === 'health' ? 'Scene Health' : 'pasted JSON'}) — ${res.ok ? 'valid' : 'rejected'}`),
       obj?.summary ? h('p', {}, String(obj.summary)) : null,
       res.changes.length ? [h('strong', {}, 'Changes'), h('ul', { class: 'changes' }, res.changes.map((c) => h('li', {}, c.text)))] : null,
       res.blocking?.length ? [h('strong', {}, 'Blocking plan'), h('ol', { class: 'blocking-plan', id: 'ai-blocking' }, res.blocking.flatMap((p) => p.steps.map((st) => h('li', {},
@@ -239,9 +247,10 @@ export function initDirector(app) {
           app.commit(res.nextScene, { scope: scope === 'base' ? 'base' : 'take', label: (proposal.instruction || obj?.summary || 'Director proposal').slice(0, 200),
             provenance: { direction: proposal.instruction || null, source, ...(proposal.ai ? { ai: { provider: proposal.ai.provider, providerLabel: proposal.ai.providerLabel, model: proposal.ai.model, task: proposal.ai.task, at: proposal.ai.at, status: res.ok ? 'applied' : proposal.ai.status } } : {}), takeId: target?.id || null, fromTakeId: takeNow?.id || null, scope: scope === 'base' ? 'base' : 'take', at: new Date().toISOString(),
               entities: [...new Set(diffEntities(app.scene, res.nextScene))].slice(0, 40) } });
-          proposal = null; renderPreview();
+          const wasExample = proposal.exampleId;
+          proposal = null; exampleId = null; render();
           app.seek(0); app.play();
-          app.toast('Direction applied — replaying from 0 s. Undo reverts it.');
+          app.toast(`${wasExample ? 'Example' : 'Direction'} applied — replaying from 0 s. Undo reverts it.`);
         } }, 'Apply & replay'),
         h('button', { type: 'button', onclick: () => { const ta = $('ai-json'); ta.value = JSON.stringify(obj ?? {}, null, 2); ta.focus(); } }, 'Edit JSON'),
         res.errors[0]?.startsWith('Stale proposal') ? h('button', { id: 'ai-rebase', type: 'button', onclick: () => preview({ ...obj, baseRevision: sceneRevision(app.scene) }, raw, source, { instruction: proposal.instruction, model: proposal.model, ai: proposal.ai }) }, 'Re-validate on current scene') : null,
@@ -255,7 +264,7 @@ export function initDirector(app) {
     try { await navigator.clipboard.writeText(text); app.toast('Prompt copied to clipboard'); } catch { const ta = $('ai-json'); ta.value = text; app.toast('Clipboard blocked — prompt placed in the JSON box', true); }
   }
 
-  app.on('scene', () => { if (proposal) preview(proposal.obj, proposal.raw, proposal.source, { instruction: proposal.instruction, model: proposal.model, scope: proposal.scope, ai: proposal.ai }); });
+  app.on('scene', () => { if (proposal) preview(proposal.obj, proposal.raw, proposal.source, { instruction: proposal.instruction, model: proposal.model, scope: proposal.scope, ai: proposal.ai, exampleId: proposal.exampleId }); });
   aiService.on(() => { if (!panel.hidden && !busy) { const d = draft; render(); draft = d; } });
 
   function usageView() {
