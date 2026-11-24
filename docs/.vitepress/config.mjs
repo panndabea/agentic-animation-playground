@@ -22,6 +22,7 @@ export default withMermaid(defineConfig({
       { text: 'AI Agents', link: '/agents/quickstart' },
       { text: 'Reference', items: [
         { text: 'Glossary', link: '/reference/glossary' },
+        { text: 'Product challenge', link: '/reference/product-challenge' },
         { text: 'Requirements index', link: '/requirements/' },
         { text: 'Decisions (ADRs)', link: '/decisions/' },
         { text: 'Known limitations', link: '/known-limitations' },
