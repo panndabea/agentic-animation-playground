@@ -9,12 +9,21 @@ import { buildActorQuestion } from '../core/actorqa.js';
 import { h, options } from './dom.js';
 import { initVoice } from './voice.js';
 
-const EXAMPLES = [
+const TRIO_EXAMPLES = [
   'When Lena hits the impact moment, Tom should flinch immediately and then stare at her. Mara should calmly turn her head toward Lena and shake her head half a second later.',
   'Make Tom jump back in fear when Lena strikes, and have Mara give a slow approving nod after Tom recovers.',
   'Lena should strike twice. Tom freezes for a second at each impact, Mara looks at Tom.',
   'Put camera 1 on a 35 mm lens and replace camera 4 with a reaction shot of Tom.',
 ];
+
+const SCENE90_EXAMPLES = [
+  'Create a new take called Window tension. After Lackner finishes saying “No one sends a message”, Rothier stands up, walks to the window and looks outside.',
+  'Create a new take called Uneasy Rothier. Make Rothier’s reach for the radio take 2.5 seconds, and have him look at Lackner 750 milliseconds after the table impact.',
+  'Technician, stay out of Lackner’s path. When Kleinkirchner leaves the room, return to the wall jacks.',
+  'Set camera 90A to 24 mm, camera 90B to 85 mm, camera 90C to 50 mm and camera 90D to 35 mm.',
+];
+
+const examplesFor = (scene) => scene?.meta?.demo === 'scene90' ? SCENE90_EXAMPLES : TRIO_EXAMPLES;
 
 export function initDirector(app) {
   const $ = (id) => document.getElementById(id);
@@ -85,7 +94,7 @@ export function initDirector(app) {
         instr,
         h('div', { id: 'dir-context-slot' }, contextChip()),
         voice.el,
-        mode === 'direct' ? h('div', { class: 'examples' }, EXAMPLES.map((ex) => h('button', { type: 'button', class: 'ghost', onclick: () => { draft = ex; instr.value = ex; } }, `“${ex}”`))) : null,
+        mode === 'direct' ? h('div', { class: 'examples' }, examplesFor(app.scene).map((ex) => h('button', { type: 'button', class: 'ghost', onclick: () => { draft = ex; instr.value = ex; } }, `“${ex}”`))) : null,
         h('div', { class: 'btn-row' },
           mode === 'direct'
             ? h('button', { id: 'ai-generate', type: 'button', class: 'accent', disabled: !key || busy, onclick: () => generate(draft, modelIn.value.trim()) }, busy ? 'Thinking…' : 'Apply direction')

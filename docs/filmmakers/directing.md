@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-11-24
 ---
 
 # Directing actors and props
@@ -20,6 +20,34 @@ There are two ways, and both end in the same place: actions on the timeline.
 - **Wait 1 s**, **Sit down in…**, **Stand up**: in the Blocking panel for the selected actor.
 
 **By writing: AI Director.** Click **AI Director** and write what you want, for example *"Rothier, stand up after the slam and walk to the window"*. The Director shows a preview (path, timing, conflicts). Nothing changes until you press **Apply direction** (or **Apply & replay**). Director Notes ("Rothier always reacts a beat late") stay on the scene; you can edit, disable or delete them. Voice input works too: press the microphone and speak.
+
+### Prompt examples
+
+Use concrete names and observable actions. Anchor timing to a line, action or another actor instead of a clock time. The example buttons in the AI Director change with the loaded scene.
+
+For **Demo C - AI Director** (Lena, Tom and Mara), try one prompt at a time:
+
+- *"When Lena hits the impact moment, Tom should flinch immediately and then stare at her. Mara should calmly turn her head toward Lena and shake her head half a second later."*
+- *"Make Tom jump back in fear when Lena strikes, and have Mara give a slow approving nod after Tom recovers."*
+- *"Lena should strike twice. Tom freezes for a second at each impact, and Mara looks at Tom."*
+- *"Put camera 1 on a 35 mm lens and replace camera 4 with a reaction shot of Tom."*
+
+For **Scene 90**, create a new Take for each larger experiment so the reference staging remains easy to compare:
+
+- *"Create a new take called Window tension. After Lackner finishes saying 'No one sends a message', Rothier stands up, walks to the window and looks outside."*
+- *"Create a new take called Uneasy Rothier. Make Rothier's reach for the radio take 2.5 seconds, and have him look at Lackner 750 milliseconds after the table impact."*
+- *"Technician, stay out of Lackner's path. When Kleinkirchner leaves the room, return to the wall jacks."*
+- *"After Rothier says 'There could be more', Police and Fire reach for their phones while Rothier reaches slowly for his radio. When Lackner's palm hits the table, all three stop where they are."*
+- *"Set camera 90A to 24 mm, camera 90B to 85 mm, camera 90C to 50 mm and camera 90D to 35 mm."*
+
+Scene 90 already contains its reference blocking and table-slam reactions. These prompts are useful as alternate Takes or as wording patterns for another imported scene; applying an instruction that is already present may produce no meaningful visual change.
+
+You can also switch to **Ask an actor** without changing the scene:
+
+- *"Falk, what are you doing when Lackner hits the table, and what cue are you reacting to?"*
+- *"Rothier, why do you reach for the radio after your warning?"*
+
+The Director can only propose actions, props, locations and animation clips that exist in the current scene. If a request is unavailable or ambiguous, the preview should state the limitation instead of inventing it.
 
 ![Blocking mode with a planned route](/screenshots/blocking.png)
 

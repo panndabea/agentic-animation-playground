@@ -11,6 +11,22 @@ const DIRECTION = {
   emotions: [{ actorId: 'tom', emotion: 'nervous' }],
 };
 
+test('AI Director examples follow the loaded scene', async ({ page }) => {
+  const errors = await openApp(page, { demo: 'scene90' });
+  await page.click('#btn-director');
+  const examples = page.locator('#director .examples button');
+  await expect(examples).toHaveCount(4);
+  await expect(examples.first()).toContainText('Window tension');
+  await examples.first().click();
+  await expect(page.locator('#ai-instruction')).toHaveValue(/Window tension/);
+
+  await page.click('#director-close');
+  await page.selectOption('#demo-select', 'director');
+  await page.click('#btn-director');
+  await expect(page.locator('#director .examples button').first()).toContainText('When Lena hits the impact moment');
+  expect(errors).toEqual([]);
+});
+
 test('AI Director JSON fallback: validate → preview → apply → replay', async ({ page }) => {
   const errors = await openApp(page, { demo: 'director' });
   await page.click('#btn-director');
