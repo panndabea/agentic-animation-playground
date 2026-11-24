@@ -228,6 +228,40 @@ export function planPath(from, to, { avoid = null } = {}) {
   return { points, length, warnings };
 }
 
+/**
+ * Pick and route to a deterministic free point near another actor. The target
+ * position is a schedule snapshot supplied by the compiler; no live tracking or
+ * per-frame replanning happens here.
+ */
+export function planApproach(from, target, { distanceM = 1, avoid = null } = {}) {
+  const wanted = Math.min(3, Math.max(0.6, Number(distanceM) || 1));
+  const y = Number(target?.[1]) || 0;
+  const tx = Number(target?.[0]) || 0;
+  const tz = Number(target?.[2]) || 0;
+  const base = Math.atan2((Number(from?.[0]) || 0) - tx, (Number(from?.[2]) || 0) - tz);
+  const offsets = [0];
+  for (let i = 1; i <= 8; i++) offsets.push(i * Math.PI / 8, -i * Math.PI / 8);
+  let best = null;
+  for (let ring = 0; ring <= 4; ring++) {
+    const radius = wanted + ring * CELL;
+    for (let i = 0; i < offsets.length; i++) {
+      const angle = base + offsets[i];
+      const point = [round(tx + Math.sin(angle) * radius), y, round(tz + Math.cos(angle) * radius)];
+      const inside = point[0] >= ROOM.minX + ACTOR_RADIUS && point[0] <= ROOM.maxX - ACTOR_RADIUS
+        && point[2] >= ROOM.minZ + ACTOR_RADIUS && point[2] <= ROOM.maxZ - ACTOR_RADIUS;
+      if (!inside || (!onGallery(point) && !isFree(point[0], point[2], avoid))) continue;
+      const plan = planPath(from, point, { avoid });
+      const fallback = plan.warnings.some((w) => /No walkable route/.test(w));
+      const score = (fallback ? 1e6 : 0) + plan.length + ring * CELL * 2;
+      if (!best || score < best.score - 1e-9) best = { ...plan, position: point, radius, score };
+    }
+    if (best && best.score < 1e6) break;
+  }
+  if (!best) return { position: null, points: [[...from]], length: 0, warnings: ['No free approach point found near the target actor.'] };
+  delete best.score;
+  return best;
+}
+
 function dist3(p, q) {
   return Math.hypot(q[0] - p[0], (q[1] || 0) - (p[1] || 0), q[2] - p[2]);
 }

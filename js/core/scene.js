@@ -91,7 +91,7 @@ export function addActor(scene) {
 
 /** Removes an actor plus every action and rule that references it. Returns counts. */
 export function removeActor(scene, id) {
-  const actions = scene.actions.filter((a) => a.actorId === id).map((a) => a.id);
+  const actions = scene.actions.filter((a) => a.actorId === id || a.targetActorId === id).map((a) => a.id);
   const before = scene.rules.length;
   const dead = new Set(actions);
   let changed = true;
@@ -104,7 +104,7 @@ export function removeActor(scene, id) {
     }
   }
   scene.rules = scene.rules.filter((r) => !dead.has(`rx:${r.id}`));
-  scene.actions = scene.actions.filter((a) => a.actorId !== id);
+  scene.actions = scene.actions.filter((a) => a.actorId !== id && a.targetActorId !== id);
   scene.actors = scene.actors.filter((a) => a.id !== id);
   return { actions: actions.length, rules: before - scene.rules.length };
 }

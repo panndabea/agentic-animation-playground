@@ -9,7 +9,8 @@ import { MAX_CAMERAS, SHOT_PRESETS, FOCAL_RANGE, makeCamera, nextCameraId, prese
 const ID_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
 const DIRECTION_KEYS = new Set(['summary', 'actions', 'rules', 'emotions', 'removeRules', 'cameras', 'notes', 'note', 'patches', 'constraints', 'baseRevision', 'blocking', 'scope', 'newTake']);
 const ACTION_FIELDS = ['business', 'until', 'targetId', 'surface', 'id', 'actorId', 'clip', 'start', 'speed', 'repeats', 'type', 'to', 'speedMps', 'gesture', 'target', 'propId', 'hand', 'phases',
-  'anchor', 'seat', 'posture', 'semantic', 'label', 'avoidActorId', 'script', 'faceActorId', 'location', 'facingDeg', 'lookAtActorId', 'point', 'durationMs', 'blockingPlanId'];
+  'anchor', 'seat', 'posture', 'semantic', 'label', 'avoidActorId', 'script', 'faceActorId', 'location', 'facingDeg', 'lookAtActorId', 'point', 'durationMs', 'blockingPlanId',
+  'targetActorId', 'distanceM', 'faceTarget'];
 const RX_FIELDS = ['business', 'targetId', 'surface', 'type', 'animation', 'targetActorId', 'speed', 'durationMs', 'gesture', 'propId', 'target', 'to', 'speedMps', 'location', 'point', 'hand', 'phases', 'avoidActorId', 'semantic'];
 const PATCH_FIELDS = ['phases', 'anchor', 'speed', 'start', 'speedMps'];
 const CONDITIONS = ['reaching', 'walking', 'busy'];
@@ -83,7 +84,15 @@ export function validateDirection(direction, ctx) {
     if (!validId(a.id)) { errors.push(`${at}.id must be a short identifier.`); continue; }
     if (!actorIds.has(a.actorId)) errors.push(`${at} (${a.id}): actor "${a.actorId}" does not exist.`);
     if (a.type === 'gesture') { if (!GESTURES.includes(a.gesture)) errors.push(`${at} (${a.id}): gesture must be one of ${GESTURES.join(', ')}.`); }
-    else if (a.type === 'walk') { if (!(typeof a.to === 'string' || (Array.isArray(a.to) && a.to.length === 3 && a.to.every(Number.isFinite)))) errors.push(`${at} (${a.id}): walk needs "to" (a named location or [x, 0, z]).`); }
+    else if (a.type === 'walk') {
+      const pointTarget = typeof a.to === 'string' || (Array.isArray(a.to) && a.to.length === 3 && a.to.every(Number.isFinite));
+      const actorTarget = typeof a.targetActorId === 'string';
+      if (pointTarget === actorTarget) errors.push(`${at} (${a.id}): walk needs exactly one destination: "to" or "targetActorId".`);
+      if (actorTarget && !actorIds.has(a.targetActorId)) errors.push(`${at} (${a.id}): target actor "${a.targetActorId}" does not exist.`);
+      if (actorTarget && a.targetActorId === a.actorId) errors.push(`${at} (${a.id}): an actor cannot approach itself.`);
+      if (actorTarget && a.distanceM !== undefined && !(Number.isFinite(a.distanceM) && a.distanceM >= 0.6 && a.distanceM <= 3)) errors.push(`${at} (${a.id}): distanceM must be between 0.6 and 3 metres.`);
+      if (actorTarget && a.faceTarget !== undefined && typeof a.faceTarget !== 'boolean') errors.push(`${at} (${a.id}): faceTarget must be true or false.`);
+    }
     else if (BLOCKING_TYPES.includes(a.type)) { /* turn / lookAt / hold: targets are resolved by the compiler, unknown ones become warnings */ }
     else if (a.type !== undefined && a.type !== 'playAnimation') errors.push(`${at} (${a.id}): type must be playAnimation, walk, gesture, turn, lookAt or hold.`);
     else if (!hasClip(a.clip)) errors.push(`${at} (${a.id}): animation "${a.clip}" is not in the loaded library.`);
@@ -413,6 +422,12 @@ export function validateScene(data, clipDuration) {
     if (isSemanticAction(x)) {
       if (x.type !== 'walk' && x.type !== 'gesture' && !BLOCKING_TYPES.includes(x.type) && !clipDuration(x.clip)) { warnings.push(`${at} (${x.id}): unknown clip "${String(x.clip).slice(0, 40)}", dropped.`); continue; }
       if (x.type === 'gesture' && !GESTURES.includes(x.gesture)) { warnings.push(`${at} (${x.id}): unknown gesture, dropped.`); continue; }
+      if (x.type === 'walk' && x.targetActorId !== undefined) {
+        if (!ids.has(x.targetActorId) || x.targetActorId === x.actorId || x.to !== undefined
+          || (x.distanceM !== undefined && !(Number.isFinite(x.distanceM) && x.distanceM >= 0.6 && x.distanceM <= 3))) {
+          warnings.push(`${at} (${x.id}): invalid actor approach, dropped.`); continue;
+        }
+      }
       actionIds.add(x.id); scene.actions.push(sanitizeJson(x)); continue;
     }
     if (!clipDuration(x.clip)) { warnings.push(`${at} (${x.id}): unknown clip "${String(x.clip).slice(0, 40)}", dropped.`); continue; }
@@ -472,7 +487,7 @@ function anchorErrors(anc, at, scene, lineIds, errors) {
 }
 
 function describeAction(a) {
-  if (a.type === 'walk') return `${a.actorId} walks to ${Array.isArray(a.to) ? a.to.join(', ') : a.to}`;
+  if (a.type === 'walk') return a.targetActorId ? `${a.actorId} approaches ${a.targetActorId} at ${Number(a.distanceM) || 1} m` : `${a.actorId} walks to ${Array.isArray(a.to) ? a.to.join(', ') : a.to}`;
   if (a.type === 'turn') return `${a.actorId} turns toward ${a.faceActorId || a.location || `${a.facingDeg}°`}`;
   if (a.type === 'lookAt') return `${a.actorId} looks at ${a.lookAtActorId || a.location || 'a point'}`;
   if (a.type === 'hold') return `${a.actorId} holds for ${((a.durationMs || 1000) / 1000).toFixed(1)} s`;
