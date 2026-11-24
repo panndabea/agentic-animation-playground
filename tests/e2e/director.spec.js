@@ -16,14 +16,45 @@ test('AI Director examples follow the loaded scene', async ({ page }) => {
   await page.click('#btn-director');
   const examples = page.locator('#director .examples button');
   await expect(examples).toHaveCount(4);
-  await expect(examples.first()).toContainText('Window tension');
+  await expect(examples.first()).toContainText('Rothier');
   await examples.first().click();
-  await expect(page.locator('#ai-instruction')).toHaveValue(/Window tension/);
+  await expect(page.locator('#ai-instruction')).toHaveValue(/Rothier/);
+  await expect(page.locator('#ai-generate')).toHaveText('Preview example');
+  await expect(page.locator('#ai-generate')).toBeEnabled();
 
   await page.click('#director-close');
   await page.selectOption('#demo-select', 'director');
   await page.click('#btn-director');
   await expect(page.locator('#director .examples button').first()).toContainText('When Lena hits the impact moment');
+  expect(errors).toEqual([]);
+});
+
+test('prepared examples apply without a key in the order 1 → 3 → 2 → 4', async ({ page }) => {
+  const errors = await openApp(page, { demo: 'director' });
+  await page.click('#btn-director');
+  await expect(page.locator('#ai-generate')).toBeDisabled();
+
+  const order = ['trio_tom_reaction', 'trio_lena_hold', 'trio_mara_reaction', 'trio_cameras'];
+  for (const id of order) {
+    const button = page.locator(`[data-example-id="${id}"]`);
+    await expect(button).toBeEnabled();
+    await button.click();
+    await page.locator('#ai-generate').click();
+    await expect(page.locator('#ai-proposal')).toContainText('prepared example');
+    await expect(page.locator('#ai-proposal')).toContainText('valid');
+    await page.locator('#ai-apply').click();
+    await expect(page.locator(`[data-example-id="${id}"]`)).toBeDisabled();
+  }
+
+  const state = await page.evaluate(() => ({
+    notes: window.__app.scene.notes.map((n) => n.id),
+    rules: window.__app.scene.rules.map((r) => r.id),
+    cameras: window.__app.scene.cameras.map((c) => [c.id, c.focalLengthMm, c.name]),
+  }));
+  expect(new Set(state.notes)).toEqual(new Set(['example_trio_tom', 'example_trio_lena', 'example_trio_mara', 'example_trio_cameras']));
+  expect(new Set(state.rules)).toEqual(new Set(['example_tom_flinch', 'example_tom_stare', 'example_lena_hold', 'example_lena_look', 'example_mara_look', 'example_mara_shake']));
+  expect(state.cameras.find(([id]) => id === 'camera_01')[1]).toBe(35);
+  expect(state.cameras.find(([id]) => id === 'camera_04').slice(1)).toEqual([50, 'Tom reaction']);
   expect(errors).toEqual([]);
 });
 

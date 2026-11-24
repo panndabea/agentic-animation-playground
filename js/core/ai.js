@@ -322,7 +322,11 @@ export function parseModelJson(text) {
 
 /** Loose top-level schemas used where a provider supports JSON Schema output. Real validation stays in validate.js / breakdown.js. */
 export const SCHEMAS = {
-  direction: { type: 'object', properties: { summary: { type: 'string' }, note: { type: 'object' }, rules: { type: 'array' }, actions: { type: 'array' }, patches: { type: 'array' }, blocking: { type: 'array' }, emotions: { type: 'array' }, cameras: { type: 'array' } } },
+  direction: { type: 'object', properties: {
+    summary: { type: 'string' }, note: { type: 'object' }, rules: { type: 'array' }, actions: { type: 'array' }, patches: { type: 'array' }, blocking: { type: 'array' }, emotions: { type: 'array' }, cameras: { type: 'array' },
+    removeRules: { type: 'array', items: { type: 'string' } }, constraints: { type: 'array' }, notes: { type: 'array', items: { type: 'string' } }, scope: { type: 'string', enum: ['take', 'base'] },
+    newTake: { type: 'object', properties: { name: { type: 'string', maxLength: 80 } } },
+  } },
   breakdown: { type: 'object', properties: { scene: { type: 'object' }, characters: { type: 'array' }, props: { type: 'array' }, setElements: { type: 'array' }, actions: { type: 'array' }, dialogue: { type: 'array' }, findings: { type: 'array' } } },
 };
 

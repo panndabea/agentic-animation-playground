@@ -25,22 +25,23 @@ There are two ways, and both end in the same place: actions on the timeline.
 
 Use concrete names and observable actions. Anchor timing to a line, action or another actor instead of a clock time. The example buttons in the AI Director change with the loaded scene.
 
+The four prepared examples are reviewed scene changes: they work without an API key, may be applied once in **any order**, and still go through preview and confirmation. A completed example is marked with a check. Editing an example's text turns it back into a normal AI direction and therefore needs the selected provider. Choose the target Take in the preview; the prompt itself does not create or select a Take.
+
 For **Demo C - AI Director** (Lena, Tom and Mara), try one prompt at a time:
 
-- *"When Lena hits the impact moment, Tom should flinch immediately and then stare at her. Mara should calmly turn her head toward Lena and shake her head half a second later."*
-- *"Make Tom jump back in fear when Lena strikes, and have Mara give a slow approving nod after Tom recovers."*
-- *"Lena should strike twice. Tom freezes for a second at each impact, and Mara looks at Tom."*
+- *"When Lena hits the impact moment, Tom should flinch immediately and then stare at her."*
+- *"When Lena hits the impact moment, Mara should calmly look at Lena after half a second and shake her head."*
+- *"At the impact, Lena should hold her pose for one second and then look at Tom."*
 - *"Put camera 1 on a 35 mm lens and replace camera 4 with a reaction shot of Tom."*
 
-For **Scene 90**, create a new Take for each larger experiment so the reference staging remains easy to compare:
+For **Scene 90**:
 
-- *"Create a new take called Window tension. After Lackner finishes saying 'No one sends a message', Rothier stands up, walks to the window and looks outside."*
-- *"Create a new take called Uneasy Rothier. Make Rothier's reach for the radio take 2.5 seconds, and have him look at Lackner 750 milliseconds after the table impact."*
-- *"Technician, stay out of Lackner's path. When Kleinkirchner leaves the room, return to the wall jacks."*
-- *"After Rothier says 'There could be more', Police and Fire reach for their phones while Rothier reaches slowly for his radio. When Lackner's palm hits the table, all three stop where they are."*
+- *"Make Rothier's reach for the radio take 2.5 seconds, and have him look at Lackner 750 milliseconds after the table impact."*
+- *"When Rothier begins 'Hold on', Falk should look at him for three seconds."*
+- *"After Kleinkirchner leaves the room, the technician should wait one second before returning to the wall jacks."*
 - *"Set camera 90A to 24 mm, camera 90B to 85 mm, camera 90C to 50 mm and camera 90D to 35 mm."*
 
-Scene 90 already contains its reference blocking and table-slam reactions. These prompts are useful as alternate Takes or as wording patterns for another imported scene; applying an instruction that is already present may produce no meaningful visual change.
+Scene 90 already contains its reference blocking and table-slam reactions. Use the preview's **New take** scope when you want all four examples in an alternate Take while keeping Take A unchanged.
 
 You can also switch to **Ask an actor** without changing the scene:
 
