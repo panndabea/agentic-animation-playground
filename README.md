@@ -307,8 +307,8 @@ from `node_modules/three`.
 
 ### Deployment
 
-`.github/workflows/pages.yml` runs unit + e2e tests on every push/PR and
-deploys the static files to GitHub Pages from `main`. In the repository
+`.github/workflows/pages.yml` always runs unit and documentation verification on pull requests, then selects affected e2e specs conservatively; the `full-e2e` label and manual workflow run execute the complete browser suite. Pushes to `main` repeat fast verification and
+deploy the static files to GitHub Pages without repeating the full browser suite. In the repository
 settings, *Pages → Source* must be **GitHub Actions**. All paths are relative,
 so the site works under `/agentic-animation-playground/`. Target browsers:
 current Chrome and Edge (WebGL2).
