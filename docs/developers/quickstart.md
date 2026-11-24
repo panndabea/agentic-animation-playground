@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-11-24
 ---
 
 # Developer quickstart
@@ -53,7 +53,7 @@ npx playwright test tests/e2e/scene90.spec.js
 npm run check                              # unit + e2e
 ```
 
-The e2e suite takes about 25 minutes with software WebGL. Run the specs for the area you touched while working, and the whole suite before you open a PR.
+The full e2e suite takes about 25 minutes with software WebGL. Run the specs for the area you touched while working. Pull-request CI selects affected specs conservatively and falls back to the full suite for shared or unmapped runtime changes; add the `full-e2e` label when a complete run is required explicitly.
 
 ## Docs
 
@@ -65,7 +65,7 @@ npm run docs:build    # static build into docs/.vitepress/dist
 
 ## Build and deployment
 
-There is nothing to build for the app. On every push to `main`, `.github/workflows/pages.yml` runs unit tests, the docs check and build, and the Playwright suite. It then copies the app files plus the built docs into `_site/` and deploys to GitHub Pages at <https://panndabea.github.io/agentic-animation-playground/> (docs under `/docs/`). Pull requests run the same tests without deploying.
+There is nothing to build for the app. Pull requests always run unit tests plus the docs check/build, then affected Playwright specs selected by `scripts/plan-e2e.mjs`; shared runtime changes and the `full-e2e` label run the complete suite. On a push to `main`, `.github/workflows/pages.yml` repeats the fast verification, copies the app files plus the built docs into `_site/`, and deploys to GitHub Pages at <https://panndabea.github.io/agentic-animation-playground/> (docs under `/docs/`) without paying for the same full browser suite again. The complete suite can also be started manually from GitHub Actions.
 
 ## Configuration
 

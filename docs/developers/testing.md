@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-11-24
 ---
 
 # Testing
@@ -21,6 +21,17 @@ verified: 2026-11-18
 | Performance | `tests/e2e/cameras.spec.js` ("one evaluation per frame…") | as above | counts evaluations/renders, no FPS benchmark |
 
 Useful e2e helpers live in `tests/e2e/helpers.js`. Against the live site: `E2E_BASE_URL=https://panndabea.github.io/agentic-animation-playground/ npx playwright test tests/e2e/takes.spec.js`.
+
+## CI browser-test policy
+
+Pull requests always run unit tests, documentation checks and the documentation build. [`scripts/plan-e2e.mjs`](https://github.com/panndabea/agentic-animation-playground/blob/main/scripts/plan-e2e.mjs) then selects browser coverage from the changed files:
+
+- documentation, unit-test and workflow-only changes do not start Chromium;
+- known feature modules run their mapped Playwright specs;
+- shared core, assets, Playwright configuration and any unmapped runtime file fall back to the complete suite;
+- the `full-e2e` pull-request label forces the complete suite.
+
+The full suite is also available through **Actions → Test and deploy to GitHub Pages → Run workflow**. A push to `main` repeats unit and documentation verification, builds the site and deploys it, but does not repeat the full browser suite already selected for the pull request. This avoids paying for the same approximately 25-minute software-WebGL run both before and after a merge. Direct pushes to `main` should remain disabled in repository branch protection.
 
 ## Test-to-requirement mapping
 
@@ -48,3 +59,4 @@ Full walk-through: [timeline → table slam](./timeline#the-scene-90-table-slam)
 - TIMELINE-DET-002 (no computed times in the scene) has no dedicated test.
 - Safari is not covered.
 - Generated-voice timing assertions are loose on CI (software rendering is slow).
+- The cost-optimized `main` deployment relies on pull requests and branch protection; a direct push receives unit/docs verification but no automatic Playwright run.

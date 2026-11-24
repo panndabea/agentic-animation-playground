@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-11-24
 ---
 
 # Make your first safe change
@@ -64,4 +64,4 @@ git commit -am "Longer pause between dialogue lines"
 git push -u origin my-first-change
 ```
 
-Open a PR against `main`. The description needs: summary, changed modules, docs updated (or why none), tests run, known limitations, regression risks. CI runs the same tests. Read [Contributing](https://github.com/panndabea/agentic-animation-playground/blob/main/CONTRIBUTING.md) before your first real change.
+Open a PR against `main`. The description needs: summary, changed modules, docs updated (or why none), tests run, known limitations, regression risks. CI always runs unit/docs verification and selects affected browser specs; add the `full-e2e` label when the complete browser suite is warranted. Read [Contributing](https://github.com/panndabea/agentic-animation-playground/blob/main/CONTRIBUTING.md) before your first real change.

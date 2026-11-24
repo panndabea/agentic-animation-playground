@@ -4,18 +4,71 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.ref }}
+  group: pages-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test:
+  verify-pr:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get install -y --no-install-recommends poppler-utils unzip
+      - run: npm test
+      - run: npm run docs:check
+      - run: npm run docs:build
+      - name: Plan browser coverage
+        id: e2e-plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FORCE_FULL_E2E: ${{ contains(github.event.pull_request.labels.*.name, 'full-e2e') }}
+        run: |
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
+          node scripts/plan-e2e.mjs "$RUNNER_TEMP/changed-files.txt" >> "$GITHUB_OUTPUT"
+      - name: Show browser plan
+        run: echo "E2E ${{ steps.e2e-plan.outputs.mode }} — ${{ steps.e2e-plan.outputs.reason }}"
+      - name: Install Chromium
+        if: steps.e2e-plan.outputs.mode != 'none'
+        run: npx playwright install --with-deps chromium
+      - name: Run affected browser tests
+        if: steps.e2e-plan.outputs.mode == 'targeted'
+        run: npx playwright test ${{ steps.e2e-plan.outputs.specs }}
+        env:
+          CI: '1'
+      - name: Run full browser suite
+        if: steps.e2e-plan.outputs.mode == 'full'
+        run: npm run test:e2e
+        env:
+          CI: '1'
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.e2e-plan.outputs.mode != 'none'
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  verify-manual:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,11 +76,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
       - run: sudo apt-get install -y --no-install-recommends poppler-utils unzip
       - run: npm test
       - run: npm run docs:check
       - run: npm run docs:build
+      - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         env:
           CI: '1'
@@ -41,9 +94,9 @@ jobs:
           retention-days: 7
 
   build:
-    needs: test
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,6 +104,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: sudo apt-get install -y --no-install-recommends poppler-utils unzip
+      - run: npm test
+      - run: npm run docs:check
       - run: npm run docs:build
       - name: Assemble static site
         run: |
@@ -64,7 +120,7 @@ jobs:
 
   deploy:
     needs: build
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: write
