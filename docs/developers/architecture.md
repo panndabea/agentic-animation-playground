@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-11-30
 ---
 
 # Architecture
@@ -28,7 +28,7 @@ flowchart LR
 ## Application shell
 
 - **Routing:** none. One page; `?landing=0` skips the start screen, `?viewfinder=phone` turns the page into the phone viewfinder.
-- **Workspaces:** Stage and Camera Studio tabs share one scene and one clock. Drawers (Script, Breakdown, Takes, Shots, Health, Voices, AI, Motion Studio, Director) open over the stage; registry in [`js/ui/workspace.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/ui/workspace.js).
+- **Workspaces:** Stage, Camera Studio and the Blocking Board share one scene and one clock. Drawers (Script, Breakdown, Takes, Shots, Health, Voices, AI, Motion Studio, Director) open over the stage; registry in [`js/ui/workspace.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/ui/workspace.js).
 - **Project state:** the `app` object in [`js/main.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/main.js): `scene`, `schedule`, `time`, `history`/`future` (per take), `edit(fn, opts)`, `undo()`, `seek(t)`.
 - **UI components:** plain DOM via the `h()` helper in `js/ui/dom.js`. No framework.
 - **Persistence:** projects in `localStorage` (`aap.project.<id>`, see [`js/core/project.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/project.js)); generated audio, storyboard frames and motions in IndexedDB.
@@ -47,6 +47,8 @@ One JSON scene owns actors, dialogue, actions, rules, props, cameras and notes. 
 - **Animation blending:** one `THREE.AnimationMixer` per actor, driven by explicit times from the evaluated state (`ActorView.evaluate` in [`js/engine/actor.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/engine/actor.js)), cross-fades over `FADE_S`.
 - **Motion clips:** library clips plus recorded `mocap:<id>` clips; semantic markers in `data/clip-markers.json`.
 - **Blocking and locomotion:** walks are planned on a grid with A* around furniture ([`js/core/nav.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/nav.js)); semantic blocking actions in [`js/core/blocking.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/blocking.js).
+- **Blocking Board:** SVG top view in [`js/ui/board.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/ui/board.js); pure command validation, route reconstruction and resource signatures in [`js/core/board.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/board.js). Routes expand to ordinary chained actions. The hidden 3D view stops rendering while the board is open.
+- **Board collaboration:** [`js/net/board-session.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/net/board-session.js) reuses `ViewfinderLink` for up to four companion devices. The desktop validates and commits Take-scoped edits, broadcasts effective scene snapshots and leads the clock. Reservations, device state and local drafts stay in memory; companions never autosave the scene. See [contracts](./contracts#blocking-board-and-collaboration).
 - **Look-at:** procedural head/upper-body overlay after the mixer.
 
 ## Smart props
@@ -172,4 +174,5 @@ Shots reference a camera ID, a take ID and a range (absolute or event-anchored):
 | Who holds which prop at `t` | `propsAt` from the schedule | Three.js only places the mesh |
 | Bone transforms | Mixer driven by evaluated clip times | `ActorView` |
 | API keys | Memory (or opt-in `localStorage`) in `ai.js` | never in scene or export |
+| Board drafts, reservations, devices | Local UI / host session memory | never in the scene, Take overlay or export |
 | Generated audio, storyboard frames, motions | IndexedDB | referenced by ID from the scene |

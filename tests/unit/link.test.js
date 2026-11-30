@@ -21,6 +21,17 @@ test('clock offset uses the fastest round trips', () => {
   assert.equal(sceneTimeAt({ t: 10, playing: true, at: 2000 }, 1500, 1000), 10.5);
   assert.equal(sceneTimeAt({ t: 10, playing: false, at: 2000 }, 9999, 0), 10);
 });
+test('board requests require a Take context, bounded command and reviewed findings', () => {
+  const edit = { requestId: 'req_abcd', action: 'edit', context: 'project/take_a', resource: 'actor:falk', signature: '{}', command: { kind: 'route' }, reviewedHealth: [] };
+  const valid = (payload) => parseMessage(makeMessage(S, 'boardRequest', payload), S).ok;
+  assert.equal(valid(edit), true);
+  assert.equal(valid({ ...edit, reviewedHealth: {} }), false);
+  assert.equal(valid({ ...edit, command: { text: 'x'.repeat(16001) } }), false);
+  assert.equal(valid({ ...edit, resource: 'cameras' }), false);
+  assert.equal(valid({ ...edit, action: 'reserve', command: undefined, signature: undefined, reviewedHealth: undefined }), true);
+  assert.equal(parseMessage(makeMessage(S, 'boardState', { context: 'p/t', sceneJson: '{}', locks: [], you: 'device_1' }), S).ok, true);
+  assert.equal(parseMessage(makeMessage(S, 'boardState', { context: 'p/t', sceneJson: '{}', locks: [{}], you: 'device_1' }), S).ok, false);
+});
 test('pairing codes round-trip and drop media lines', () => {
   const sdp = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=candidate:1 1 udp 2122260223 192.168.1.5 50000 typ host\r\na=ice-ufrag:abcd\r\na=ice-pwd:xyz\r\na=fingerprint:sha-256 AA:BB\r\na=setup:actpass\r\na=mid:0\r\na=sctp-port:5000\r\na=extmap:1 foo\r\n';
   const id = newSessionId();

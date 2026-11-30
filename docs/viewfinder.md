@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-11-30
 ---
 
 # iPhone Virtual Viewfinder (PRD v5.0)
@@ -9,6 +9,11 @@ The phone is a second view onto the **same** project: the desktop sends its
 canonical scene and revision, the phone renders it locally with Three.js and
 follows the desktop clock. The phone never edits the scene and never stores
 it; it only proposes camera setups, which the desktop validates and saves.
+
+For editable floor plans on iPhone/iPad and multiple connected editors, use the
+separate [Blocking Board](/blocking#blocking-board-top-view-and-shared-devices).
+It reuses the WebRTC transport with its own pairing links and per-actor reservations.
+The camera Viewfinder workflow below remains independent.
 
 ## Connecting (no server)
 

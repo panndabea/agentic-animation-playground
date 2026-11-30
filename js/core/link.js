@@ -19,6 +19,17 @@ const SCHEMA = {
     && isNum(m.setup.focalLengthMm) && m.setup.focalLengthMm >= 8 && m.setup.focalLengthMm <= 300
     && isNum(m.setup.sensorWidthMm) && isNum(m.setup.sensorHeightMm) && isNum(m.setup.sceneTime),
   ack: (m) => typeof m.dropId === 'string' && typeof m.ok === 'boolean',
+  boardRequest: (m) => typeof m.requestId === 'string' && ID.test(m.requestId)
+    && ['reserve', 'release', 'edit'].includes(m.action) && typeof m.context === 'string' && m.context.length <= 200
+    && typeof m.resource === 'string' && /^(actor:[A-Za-z0-9_-]{1,64}|locations)$/.test(m.resource)
+    && (m.action !== 'edit' || (typeof m.signature === 'string' && m.signature.length <= MAX_SCENE_BYTES
+      && m.command && typeof m.command === 'object' && JSON.stringify(m.command).length <= 16000
+      && Array.isArray(m.reviewedHealth) && m.reviewedHealth.length <= 200 && m.reviewedHealth.every((f) => typeof f === 'string' && f.length <= 4000))),
+  boardReply: (m) => typeof m.requestId === 'string' && ID.test(m.requestId) && typeof m.ok === 'boolean',
+  boardState: (m) => typeof m.context === 'string' && m.context.length <= 200 && typeof m.you === 'string' && ID.test(m.you)
+    && typeof m.sceneJson === 'string' && m.sceneJson.length <= MAX_SCENE_BYTES
+    && Array.isArray(m.locks) && m.locks.length <= 20 && m.locks.every((l) => l && typeof l.resource === 'string' && l.resource.length <= 80
+      && typeof l.owner === 'string' && l.owner.length <= 64 && typeof l.name === 'string' && l.name.length <= 80 && isNum(l.expires)),
   bye: () => true,
 };
 export const MESSAGE_TYPES = Object.keys(SCHEMA);

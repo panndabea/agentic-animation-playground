@@ -172,7 +172,7 @@ export function initWorkspace(app) {
   app.breakdown = initBreakdown(app, { show });
   app.library = initLibrary(app);
 
-  const skip = new URLSearchParams(location.search).get('landing') === '0' || new URLSearchParams(location.search).get('viewfinder') === 'phone';
+  const skip = new URLSearchParams(location.search).get('landing') === '0' || app.phoneMode;
   if (!skip) openLanding();
   return { get landingOpen() { return !landing.hidden; }, show, openLanding, closeLanding, renderScript };
 }
