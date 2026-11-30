@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-11-24
 ---
 
 # Blocking & Actor Direction (v6)
@@ -15,6 +15,8 @@ the timeline, the AI Director, Voice Director, Camera Studio and the iPhone View
 2. Select an actor (click it in the viewport, the Scene list or the actor tabs).
 3. Build a plan with the tools:
    - **Move To**: click the floor. The click snaps to a named location within 0.7 m.
+   - **Move near**: click another actor, or pick one from the list. The route ends at
+     a free point 1 m away and faces the target actor.
    - **Face** / **Look At**: click another actor, or pick one from the lists.
    - **Stand up**, **Sit down in…**, **Wait 1 s**, **Wait until line ends…**.
 
@@ -29,6 +31,10 @@ Natural language uses the same format. The AI Director (Nebius, text or voice) a
 with a `blocking` plan. The plan is validated and previewed in the same way, and nothing
 is applied without confirmation.
 
+For example, **“Mara goes to Tom, stops one metre away and faces him”** becomes an
+`approachActor` step referencing Tom's actor ID. The model does not invent a coordinate;
+the compiler derives the free endpoint and route deterministically.
+
 ## Data model
 
 A blocking plan is only an authoring form. `expandPlan` (`js/core/blocking.js`) turns it
@@ -38,6 +44,7 @@ into ordinary actions that are chained by anchors:
 |---|---|
 | `standUp` / `sitDown` | clip action `Sitting_Exit` / walk to the chair + `Sitting_Enter` with `seat` |
 | `moveTo` | `walk` (A* path on the set's nav grid, incl. stairs; speed from the style) |
+| `approachActor` | `walk` to a deterministic free point 0.6–3 m from an actor; the target position is sampled when the walk starts |
 | `faceTo` | `turn` (body yaw interpolated in place) |
 | `lookAt` | `lookAt` head overlay; `parallel: true` runs it during the previous step |
 | `wait` | `hold` for a duration, or the next step anchors on a line or event |
@@ -81,6 +88,9 @@ available styles.
   the previous clip is not frozen (use a freeze reaction for that).
 - Actor avoidance is the existing keep-clear constraint between two actors
   (route avoidance or a visible "no route avoids" warning). This is not crowd simulation.
+- `approachActor` is a rendezvous snapshot, not pursuit: the target position is sampled
+  when the walk starts. If the target moves more than 0.25 m before arrival, Scene Health
+  reports **Target moves during approach**; the route does not replan during playback.
 - Timeline editing of blocking steps uses the existing segment dragging. Editing steps
   of an applied plan means removing the plan (Blocking panel → Remove) and proposing it again.
 - Waypoints are added as successive Move To steps; there is no draggable path handle.

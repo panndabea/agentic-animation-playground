@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-11-24
 ---
 
 # Canonical scene model
@@ -37,7 +37,7 @@ A movable object with a kind from the capability registry (`PROP_KINDS` in [`js/
 
 ## SemanticAction
 
-What an actor does: a clip (`clip`), a walk (`type: 'walk'`, `to`), a gesture (`type: 'gesture'`, `gesture` in `tableSlam | reach | point | putDown | business`), or a blocking action (`turn | lookAt | hold`). Timing comes from `start` (seconds, 0–600) or an `anchor`:
+What an actor does: a clip (`clip`), a walk (`type: 'walk'`) to either `to` (a named location, chair or `[x,y,z]`) or `targetActorId` (an actor-relative approach), a gesture (`type: 'gesture'`, `gesture` in `tableSlam | reach | point | putDown | business`), or a blocking action (`turn | lookAt | hold`). An actor-relative walk may set `distanceM` (0.6–3, default 1) and `faceTarget` (default true). It stores the actor relationship in the scene; the free endpoint and route are derived in the schedule from the target's position when the walk starts. Timing comes from `start` (seconds, 0–600) or an `anchor`:
 
 - `{ lineId, edge: 'start' | 'end', offsetMs }`, relative to a dialogue line,
 - `{ actionId, event, offsetMs }`, relative to another action's event.

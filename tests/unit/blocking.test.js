@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scene90 } from '../../js/core/scene90.js';
+import { demoScene } from '../../js/core/scene.js';
 import { compileSchedule } from '../../js/core/schedule.js';
 import { evaluateSceneAt } from '../../js/core/evaluate.js';
 import { validateDirection } from '../../js/core/validate.js';
 import { expandPlan } from '../../js/core/blocking.js';
+import { buildMessages } from '../../js/core/director.js';
 
 const cd = (n) => (n ? 1.5 : undefined);
 const ctx = (s) => ({ scene: s, clipDuration: cd, clipMarkers: {}, source: 'json' });
@@ -46,6 +48,53 @@ test('blocking direction validates, compiles and evaluates deterministically', (
   evaluateSceneAt(sch, res.nextScene, 300);
   const a2 = evaluateSceneAt(sch, res.nextScene, mid).actors.bierpriegl;
   assert.deepEqual(a1, a2);
+});
+
+test('approachActor keeps an actor reference in the scene and derives a deterministic free endpoint', () => {
+  const s = demoScene('director');
+  const res = validateDirection({ note: { text: 'Mara, walk to Tom and face him.' }, blocking: {
+    actorId: 'mara', id: 'mara_to_tom', start: 0,
+    steps: [{ type: 'approachActor', target: 'tom', distanceM: 1, faceTarget: true }],
+  } }, ctx(s));
+  assert.ok(res.ok, res.errors.join('\n'));
+  const action = res.nextScene.actions.find((a) => a.id === 'mara_to_tom_1_approachActor');
+  assert.equal(action.targetActorId, 'tom');
+  assert.equal(action.distanceM, 1);
+  assert.ok(!('to' in action), 'computed endpoint is not written into the canonical scene');
+  const walk = res.schedule.segments.find((x) => x.id === action.id);
+  assert.equal(walk.targetActorId, 'tom');
+  const end = walk.path.at(-1);
+  const d = Math.hypot(end[0] - walk.targetStartPosition[0], end[2] - walk.targetStartPosition[2]);
+  assert.ok(d >= 0.95 && d <= 1.3, `approach distance ${d}`);
+  const after = evaluateSceneAt(res.schedule, res.nextScene, walk.end + 0.01).actors;
+  const want = Math.atan2(walk.targetStartPosition[0] - after.mara.position[0], walk.targetStartPosition[2] - after.mara.position[2]);
+  assert.ok(Math.abs(Math.atan2(Math.sin(after.mara.facing - want), Math.cos(after.mara.facing - want))) < 0.02, 'faces target snapshot');
+  const mid = walk.start + walk.duration / 2;
+  const direct = evaluateSceneAt(res.schedule, res.nextScene, mid).actors.mara;
+  evaluateSceneAt(res.schedule, res.nextScene, 100);
+  assert.deepEqual(evaluateSceneAt(res.schedule, res.nextScene, mid).actors.mara, direct, 'backward seek is identical');
+});
+
+test('approachActor rejects invalid targets and warns when the target moves during the walk', () => {
+  const s = demoScene('director');
+  const bad = expandPlan({ actorId: 'mara', steps: [{ type: 'approachActor', target: 'mara' }, { type: 'approachActor', target: 'tom', distanceM: 0.2 }] }, s);
+  assert.ok(bad.errors.some((e) => e.includes('cannot approach itself')));
+  assert.ok(bad.errors.some((e) => e.includes('between 0.6 and 3')));
+  s.actions.push({ id: 'tom_crosses', actorId: 'tom', type: 'walk', to: [-3.5, 0, 2.5], start: 0, speedMps: 1.25 });
+  const res = validateDirection({ note: { text: 'Mara approaches Tom.' }, blocking: {
+    actorId: 'mara', id: 'mara_moving_target', start: 0, steps: [{ type: 'approachActor', target: 'tom' }],
+  } }, ctx(s));
+  assert.ok(res.ok, res.errors.join('\n'));
+  assert.ok(res.health.some((f) => f.title === 'Target moves during approach'), JSON.stringify(res.health));
+});
+
+test('AI Director prompt maps actor-relative movement to approachActor instead of guessed coordinates', () => {
+  const s = demoScene('director');
+  const messages = buildMessages(s, [], {}, 'Mara goes to Tom and stops one metre away.');
+  assert.match(messages[0].content, /use approachActor with that actor id/);
+  assert.match(messages[0].content, /"type": "approachActor"/);
+  assert.match(messages[1].content, /"id":"mara"/);
+  assert.match(messages[1].content, /"id":"tom"/);
 });
 
 test('unsupported style and unknown target are reported, not invented', () => {

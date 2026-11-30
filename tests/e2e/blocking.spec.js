@@ -75,6 +75,38 @@ test('Move To on the floor shows a planned route; overlays are hidden from camer
   await expect(page.locator('#blocking-panel')).toBeHidden();
 });
 
+test('Move near another actor previews and applies a deterministic actor-relative walk', async ({ page }) => {
+  const errors = await loadScene90(page);
+  await page.evaluate(() => { window.__app.pause(); window.__app.seek(0); window.__app.select('falk'); });
+  await page.click('#btn-blocking');
+  await page.selectOption('#blk-approach', 'lackner');
+  await expect(page.locator('#blk-draft')).toContainText('move near Lackner (1 m)');
+  await expect(page.locator('#blk-draft-info')).toContainText('Route');
+  await page.screenshot({ path: 'test-results/blocking-approach.png', fullPage: true });
+  await page.click('#blk-propose');
+  await expect(page.locator('#ai-proposal h3')).toContainText('valid');
+  await expect(page.locator('#ai-blocking')).toContainText('approachActor → Lackner');
+  await page.click('#ai-apply');
+  const result = await page.evaluate(() => {
+    const app = window.__app;
+    const walk = app.schedule.segments.find((s) => s.actorId === 'falk' && s.semantic === 'approach_actor');
+    const action = app.scene.actions.find((a) => a.id === walk?.id);
+    const end = walk?.path.at(-1);
+    return {
+      targetActorId: walk?.targetActorId,
+      sceneTargetActorId: action?.targetActorId,
+      sceneHasPoint: Object.hasOwn(action || {}, 'to'),
+      distance: end ? Math.hypot(end[0] - walk.targetStartPosition[0], end[2] - walk.targetStartPosition[2]) : null,
+    };
+  });
+  expect(result.targetActorId).toBe('lackner');
+  expect(result.sceneTargetActorId).toBe('lackner');
+  expect(result.sceneHasPoint).toBe(false);
+  expect(result.distance).toBeGreaterThanOrEqual(0.95);
+  expect(result.distance).toBeLessThanOrEqual(1.3);
+  expect(errors).toEqual([]);
+});
+
 test('Scene Health lists a seat conflict with resolutions that go through the proposal flow', async ({ page }) => {
   await loadScene90(page);
   await page.evaluate(() => window.__app.select('technician'));

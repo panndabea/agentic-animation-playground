@@ -4,7 +4,7 @@
 // (validated, previewed, applied with undo). Overlays are editor objects: camera
 // monitors and captures never show them.
 import * as THREE from 'three';
-import { planPath } from '../core/nav.js';
+import { planPath, planApproach } from '../core/nav.js';
 import { locationsOf } from '../core/schedule.js';
 import { evaluateSceneAt } from '../core/evaluate.js';
 import { STYLES } from '../core/blocking.js';
@@ -65,6 +65,15 @@ export function initBlocking(app) {
     const s0 = draftStart(); if (!s0) return [];
     let pos = s0.position; const out = [];
     for (const step of st.draft) {
+      if (step.type === 'approachActor') {
+        const target = stateAt(startTime()).actors[step.target]?.position;
+        if (!target) continue;
+        const plan = planApproach(pos, target, { distanceM: step.distanceM });
+        if (!plan.position) { out.push({ step, points: plan.points, length: plan.length, warnings: plan.warnings }); continue; }
+        out.push({ step, points: plan.points, length: plan.length, warnings: plan.warnings });
+        pos = plan.points[plan.points.length - 1];
+        continue;
+      }
       if (step.type !== 'moveTo' && step.type !== 'sitDown') continue;
       const to = resolvePoint(step.target); if (!to) continue;
       const plan = planPath(pos, to);
@@ -123,10 +132,12 @@ export function initBlocking(app) {
     if (!st.on || !st.tool) return false;
     const id = app.selectedId;
     if (!id) { app.toast('Select an actor first.', true); return true; }
-    if (st.tool === 'lookAt' || st.tool === 'faceTo') {
+    if (st.tool === 'lookAt' || st.tool === 'faceTo' || st.tool === 'approachActor') {
       const other = stage.pick(ev, [...app.views.values()].map((v) => v.model));
-      if (!other || other === id) { app.toast(`Click another actor to ${st.tool === 'lookAt' ? 'look at' : 'face'}.`, true); return true; }
-      st.draft.push({ type: st.tool, target: other, ...(st.tool === 'lookAt' ? { parallel: st.draft.at(-1)?.type === 'moveTo', durationMs: 2000 } : {}) });
+      const verb = st.tool === 'lookAt' ? 'look at' : st.tool === 'faceTo' ? 'face' : 'approach';
+      if (!other || other === id) { app.toast(`Click another actor to ${verb}.`, true); return true; }
+      st.draft.push({ type: st.tool, target: other, ...(st.tool === 'lookAt' ? { parallel: ['moveTo', 'approachActor'].includes(st.draft.at(-1)?.type), durationMs: 2000 } : {}),
+        ...(st.tool === 'approachActor' ? { distanceM: 1, faceTarget: true } : {}) });
       st.tool = null; render(); rebuild(); return true;
     }
     const p = stage.groundPoint(ev); if (!p) return true;
@@ -158,7 +169,7 @@ export function initBlocking(app) {
   function stepLabel(s) {
     const t = Array.isArray(s.target) ? `[${s.target.join(', ')}]` : s.target ? (app.actor(s.target)?.name || locs()[s.target]?.label || s.target) : '';
     if (s.type === 'wait') return s.until ? `wait until line ${s.until.lineId} ends` : `wait ${(s.durationMs / 1000).toFixed(1)} s`;
-    return `${{ moveTo: 'move to', faceTo: 'face', lookAt: 'look at', standUp: 'stand up', sitDown: 'sit down in', takeProp: 'take' }[s.type] || s.type} ${t}${s.parallel ? ' while walking' : ''}`.trim();
+    return `${{ moveTo: 'move to', approachActor: 'move near', faceTo: 'face', lookAt: 'look at', standUp: 'stand up', sitDown: 'sit down in', takeProp: 'take' }[s.type] || s.type} ${t}${s.type === 'approachActor' ? ` (${Number(s.distanceM) || 1} m)` : ''}${s.parallel ? ' while walking' : ''}`.trim();
   }
 
   // ------------------------------------------------------------ panel
@@ -179,6 +190,7 @@ export function initBlocking(app) {
       a ? [
         h('div', { class: 'btn-row blk-tools', role: 'toolbar', 'aria-label': 'Blocking tools' },
           tool('moveTo', 'Move To', 'Click the floor or a named location (snaps within 0.7 m)'),
+          tool('approachActor', 'Move near', 'Click another actor to walk to a free point nearby'),
           tool('faceTo', 'Face', 'Click another actor to turn the body toward'),
           tool('lookAt', 'Look At', 'Click another actor to look at (head only, runs while walking)'),
           h('button', { type: 'button', id: 'blk-stand', onclick: () => add({ type: 'standUp' }) }, 'Stand up'),
@@ -186,11 +198,13 @@ export function initBlocking(app) {
         h('div', { class: 'row' },
           h('select', { id: 'blk-loc', 'aria-label': 'Move to a named location', onchange: (e) => { if (e.target.value) add({ type: 'moveTo', target: e.target.value }); } },
             options([['', 'Move to location…'], ...Object.entries(locs()).map(([k, l]) => [k, l.label])], '')),
+          h('select', { id: 'blk-approach', 'aria-label': 'Move near an actor', onchange: (e) => { if (e.target.value) add({ type: 'approachActor', target: e.target.value, distanceM: 1, faceTarget: true }); } },
+            options([['', 'Move near…'], ...app.scene.actors.filter((x) => x.id !== a.id).map((x) => [x.id, x.name])], '')),
           h('select', { id: 'blk-seat', 'aria-label': 'Sit down in a chair', onchange: (e) => { if (e.target.value) add({ type: 'sitDown', target: e.target.value }); } },
             options([['', 'Sit down in…'], ...CHAIRS.map((c) => [c.id, c.id])], '')),
           h('select', { id: 'blk-face', 'aria-label': 'Turn toward an actor', onchange: (e) => { if (e.target.value) add({ type: 'faceTo', target: e.target.value }); } },
             options([['', 'Face…'], ...app.scene.actors.filter((x) => x.id !== a.id).map((x) => [x.id, x.name])], '')),
-          h('select', { id: 'blk-look', 'aria-label': 'Look at an actor', onchange: (e) => { if (e.target.value) add({ type: 'lookAt', target: e.target.value, parallel: st.draft.at(-1)?.type === 'moveTo', durationMs: 2000 }); } },
+          h('select', { id: 'blk-look', 'aria-label': 'Look at an actor', onchange: (e) => { if (e.target.value) add({ type: 'lookAt', target: e.target.value, parallel: ['moveTo', 'approachActor'].includes(st.draft.at(-1)?.type), durationMs: 2000 }); } },
             options([['', 'Look at…'], ...app.scene.actors.filter((x) => x.id !== a.id).map((x) => [x.id, x.name])], '')),
           h('select', { id: 'blk-wait-line', 'aria-label': 'Wait until a line ends', onchange: (e) => { if (e.target.value) add({ type: 'wait', until: { lineId: e.target.value, edge: 'end' } }); } },
             options([['', 'Wait until line ends…'], ...lines.map((l) => [l.id, `${l.id} · ${actorName(l.speaker)}`])], ''))),

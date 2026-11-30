@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-11-24
 ---
 
 # Module contracts
@@ -18,6 +18,12 @@ The interfaces other code relies on. Names are the real exports; signatures are 
 | Tests | `tests/unit/schedule.test.js`, `tests/unit/scene90.test.js` |
 
 Code: [`js/core/schedule.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/schedule.js), [`js/core/evaluate.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/evaluate.js).
+
+Actor-relative walks use `{ type: 'walk', targetActorId, distanceM?, faceTarget? }`.
+Compilation samples the target's deterministic placement at the walk start, selects a
+free nearby endpoint and stores the computed route only in the schedule. Playback never
+replans or calls an AI provider. A target that moves more than 0.25 m before arrival is
+reported by Scene Health.
 
 ## AI provider contract
 

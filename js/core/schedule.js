@@ -5,7 +5,7 @@
 // whether reached by playing forward, by seeking or by scrubbing backwards.
 // Computed times are never written back into the scene.
 import { wordTime } from './voice.js';
-import { planPath, sweptCells, pointAlong, nearestFree, isFree } from './nav.js';
+import { planPath, planApproach, sweptCells, pointAlong, nearestFree, isFree } from './nav.js';
 import { LOCATIONS, TABLE, chairSeat } from './set90.js';
 import { BUSINESS, REACH_M, can, surfaceAt, pointTargetOf } from './props.js';
 
@@ -169,7 +169,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
     mk(EVENT_COMPLETE, seg.end, { kind: EVENT_COMPLETE, posture: seg.posture || null });
     if (seg.type === 'walk') {
       stateEvent(seg, 'startWalking', seg.start);
-      stateEvent(seg, 'arrive', seg.end, { location: seg.to?.location || null });
+      stateEvent(seg, 'arrive', seg.end, { location: seg.to?.location || null, targetActorId: seg.targetActorId || null });
       if (seg.to?.location === 'entrance' || LOCATIONS[seg.to?.location]?.offstage) stateEvent(seg, 'leave', seg.end, { location: seg.to.location });
     }
     if (seg.posture === 'sitting') stateEvent(seg, 'sitDown', seg.end);
@@ -218,23 +218,37 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
     const c = chain.get(actorId);
     const type = spec.type === 'walk' ? 'walk' : spec.type === 'gesture' || spec.gesture ? 'gesture' : 'playAnimation';
     if (type === 'walk') {
-      const dest = destination(spec.to, warnings, base.id, locationsOf(scene));
-      if (!dest) return null;
       const avoid = spec.avoidActorId ? avoidCells(spec.avoidActorId) : null;
       const from = hints.get(`walk:${base.id}`);
       const startPos = from ? from.position : c.position;
       const startFacing = from ? from.facing : c.facing;
-      const plan = planPath(startPos, dest.position, { avoid });
+      let dest;
+      let plan;
+      if (spec.targetActorId) {
+        if (!actors.has(spec.targetActorId)) { warnings.push(`${base.id}: unknown target actor ${spec.targetActorId}`); return null; }
+        if (spec.targetActorId === actorId) { warnings.push(`${base.id}: an actor cannot approach itself`); return null; }
+        const target = placementAt(spec.targetActorId, Number(base.startTime) || 0).position;
+        plan = planApproach(startPos, target, { distanceM: spec.distanceM, avoid });
+        if (!plan.position) { for (const w of plan.warnings) warnings.push(`${base.id}: ${w}`); return null; }
+        dest = { location: null, actorId: spec.targetActorId, position: [...plan.position], targetPosition: [...target], facing: null };
+      } else {
+        dest = destination(spec.to, warnings, base.id, locationsOf(scene));
+        if (!dest) return null;
+        plan = planPath(startPos, dest.position, { avoid });
+      }
       for (const w of plan.warnings) warnings.push(`${base.id}: ${w}`);
       const speed = Math.min(2.5, Math.max(0.4, Number(spec.speedMps) || WALK_SPEED));
       const duration = Math.max(0.3, plan.length / speed);
       const last = plan.points[plan.points.length - 1];
       const prev = plan.points[plan.points.length - 2] || startPos;
-      const facing = dest.facing ?? Math.atan2(last[0] - prev[0], last[2] - prev[2]);
+      const facing = dest.actorId && spec.faceTarget !== false
+        ? Math.atan2(dest.targetPosition[0] - last[0], dest.targetPosition[2] - last[2])
+        : dest.facing ?? Math.atan2(last[0] - prev[0], last[2] - prev[2]);
       const clip = spec.clip || 'Walk_Loop';
       const cd = clipDuration(clip) || 1;
       return { ...base, type, clip, clipDuration: cd, speed: speed / WALK_SPEED, duration, path: plan.points, pathLength: plan.length,
         walkSpeed: speed, to: dest, startFacing, endFacing: facing, markers: [], posture: c.posture === 'sitting' ? 'standing' : null,
+        ...(dest.actorId ? { targetActorId: dest.actorId, targetStartPosition: [...dest.targetPosition], approachDistanceM: Number(spec.distanceM) || 1, faceTarget: spec.faceTarget !== false } : {}),
         after: () => { c.position = [...last]; c.facing = facing; c.posture = 'standing'; } };
     }
     if (type === 'gesture') {
@@ -385,9 +399,11 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
     }
     const base = { id: action.id, kind: 'source', actorId: action.actorId, ruleId: null, cause: null,
       anchor: action.anchor || null, anchorEvent: cause, noteId: action.noteId || null, patchedBy: action.patchedBy || null,
-      semantic: action.semantic || null, label: action.label || null };
+      semantic: action.semantic || null, label: action.label || null,
+      startTime: anchorTime !== null ? anchorTime : Number(action.start) || 0 };
     const seg = BLOCKING_TYPES.includes(action.type) ? buildBlocking(action, base) : buildBody(action, action.actorId, base);
     if (!seg) return true;
+    delete seg.startTime;
     if (anchorTime !== null) seg.start = action.anchor.align === 'end' ? anchorTime - seg.duration : anchorTime;
     else seg.start = Number(action.start) || 0;
     if (seg.start < 0) { warnings.push(`Action ${action.id}: would start before the scene; clamped to 0 s`); seg.start = 0; }
@@ -471,7 +487,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
   const pendLines = dialogue.map((_, i) => i);
   const pendActions = [...(scene.actions || [])];
   const pendRules = [...(scene.rules || [])];
-  const deferredAction = (a) => isDeferred(a.anchor) || !!a.avoidActorId;
+  const deferredAction = (a) => isDeferred(a.anchor) || !!a.avoidActorId || !!a.targetActorId;
   const deferredRule = (r) => isDeferred(r.trigger) || !!r.onlyIf || !!r.reaction?.avoidActorId;
   let guard = 0;
   for (;;) {
@@ -517,6 +533,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
   applyConstraints();
   applyFreezes();
   const walkFrom = misplacedWalks();
+  annotateApproachTargets();
 
   segments.sort((a, b) => a.start - b.start || order(a) - order(b));
   events.sort((a, b) => a.time - b.time); // stable: causes stay before their effects
@@ -591,6 +608,15 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       position = pointAlong(s.path, tt * s.walkSpeed).position;
     }
     return { position };
+  }
+
+  function annotateApproachTargets() {
+    for (const s of segments) {
+      if (s.type !== 'walk' || !s.targetActorId || s.suppressed) continue;
+      const atEnd = placementAt(s.targetActorId, s.end).position;
+      s.targetEndPosition = [...atEnd];
+      s.targetMovedM = Math.hypot(atEnd[0] - s.targetStartPosition[0], (atEnd[1] || 0) - (s.targetStartPosition[1] || 0), atEnd[2] - s.targetStartPosition[2]);
+    }
   }
 
   // ---------------------------------------------------------------- freeze / interruption

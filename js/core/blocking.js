@@ -6,7 +6,7 @@ import { locationsOf, GESTURES } from './schedule.js';
 import { chairSeat, TABLE } from './set90.js';
 import { BUSINESS, PROP_KINDS, REACH_M, can } from './props.js';
 
-export const STEP_TYPES = ['standUp', 'moveTo', 'faceTo', 'lookAt', 'wait', 'sitDown', 'takeProp', 'pickUp', 'putDown', 'pointAt', 'business', 'speak'];
+export const STEP_TYPES = ['standUp', 'moveTo', 'approachActor', 'faceTo', 'lookAt', 'wait', 'sitDown', 'takeProp', 'pickUp', 'putDown', 'pointAt', 'business', 'speak'];
 
 /** Walking speeds per style. Only speed changes; there are no stylised walk cycles. */
 export const STYLES = {
@@ -25,6 +25,7 @@ export const CAPABILITIES = {
   standUp: { clip: 'Sitting_Exit', fidelity: 'clip' },
   sitDown: { clip: 'Sitting_Enter', fidelity: 'clip' },
   moveTo: { clip: 'Walk_Loop', fidelity: 'clip' },
+  approachActor: { clip: 'Walk_Loop', fidelity: 'clip', note: 'walks to a deterministic free point near the target actor; the target position is sampled when the walk starts' },
   stairs: { clip: 'Walk_Loop', fidelity: 'placeholder', note: 'no stair-climbing clip in the library; the walk cycle follows the step heights' },
   faceTo: { clip: null, fidelity: 'procedural', note: 'body yaw is interpolated; there is no turn-in-place clip' },
   lookAt: { clip: null, fidelity: 'procedural', note: 'neck/head bones are aimed on top of the body action' },
@@ -99,6 +100,15 @@ export function expandPlan(plan, scene) {
       here = tgt.point || locs[tgt.location]?.position || chairSeat(tgt.chair)?.seat || here;
       a = { type: 'walk', to: tgt.point || tgt.location || tgt.chair, speedMps: Number(step.speedMps) || st?.speedMps || 1.25,
         ...(step.avoidActorId ? { avoidActorId: step.avoidActorId } : {}), semantic: 'move_to' };
+    } else if (step.type === 'approachActor') {
+      if (!tgt?.actorId) { errors.push(`${at}: approachActor needs another actor.`); return; }
+      if (tgt.actorId === actor.id) { errors.push(`${at}: an actor cannot approach itself.`); return; }
+      const distanceM = step.distanceM === undefined ? 1 : Number(step.distanceM);
+      if (!(Number.isFinite(distanceM) && distanceM >= 0.6 && distanceM <= 3)) { errors.push(`${at}.distanceM must be between 0.6 and 3 metres.`); return; }
+      here = scene.actors.find((x) => x.id === tgt.actorId)?.position || here;
+      a = { type: 'walk', targetActorId: tgt.actorId, distanceM, faceTarget: step.faceTarget !== false,
+        speedMps: Number(step.speedMps) || st?.speedMps || 1.25,
+        ...(step.avoidActorId ? { avoidActorId: step.avoidActorId } : {}), semantic: 'approach_actor' };
     } else if (step.type === 'faceTo') {
       if (!tgt && !Number.isFinite(step.facingDeg)) { errors.push(`${at}: faceTo needs an actor, location or facingDeg.`); return; }
       a = { type: 'turn', ...(tgt?.actorId ? { faceActorId: tgt.actorId } : tgt?.location ? { location: tgt.location } : { facingDeg: step.facingDeg }), semantic: 'face_to' };

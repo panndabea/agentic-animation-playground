@@ -37,6 +37,7 @@ export const DIRECTION_SCHEMA = `{
                   "anchor": { "lineId": "<line id>", "edge": "start | end", "offsetMs": 0 } | { "actionId": "<action id>", "event": "complete" },
                   "steps": [ { "type": "standUp" } | { "type": "sitDown", "target": "<chair id>" }
                            | { "type": "moveTo", "target": "<location id | chair id | [x, 0, z]>", "style": "<style>", "avoidActorId": "<actor id>" }
+                           | { "type": "approachActor", "target": "<actor id>", "distanceM": 1.0, "faceTarget": true, "style": "<style>" }
                            | { "type": "faceTo", "target": "<actor id | location id>" }
                            | { "type": "lookAt", "target": "<actor id | location id>", "durationMs": 1500, "parallel": true }
                            | { "type": "wait", "durationMs": 1000 } | { "type": "wait", "until": { "lineId": "<line id>", "edge": "end" } }
@@ -79,6 +80,7 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     '- Retiming an existing performance (e.g. "hesitate before reaching") is a patch on its phases; lengthening a phase before the contact moves the contact, phases after it do not.',
     '- Props: pickUp/putDown/pointAt/business steps only for props whose capabilities allow it (see props[].capabilities). Ownership changes at the "secured" marker of a pick-up and the "released" marker of a put-down. A looping business needs an "until" cue. "Reach more slowly" means a longer reachMs (pre-contact phase). If an actor would need to walk, pickUp adds the approach itself; never invent prop ids.',
     '- Blocking (where actors go, turn, look, wait, sit or stand) is a "blocking" plan per actor: ordered steps, each starting when the previous one completes. The plan "anchor" says when the first step starts. "wait" with "until" holds until a dialogue line or event; "speak" makes one of the actor\'s lines begin when the previous step completes. "lookAt" with "parallel": true runs on the head while the previous body step continues (e.g. look at someone while walking).',
+    '- When one actor should go to, approach, join or move beside another actor, use approachActor with that actor id. distanceM is 0.6–3.0 m (default 1.0); faceTarget defaults to true. Never turn an actor destination into guessed coordinates.',
     '- Only use location ids, chair ids, actor ids and prop ids from the scene context. If the direction names no resolvable destination ("move over there"), do NOT guess: return no blocking and ask in "notes" which location is meant, listing a few candidates.',
     `- Movement styles are speeds only: ${Object.keys(STYLES).join(', ')}. Any other style is unavailable — say so in "notes" and offer the closest available one.`,
     '- "Stay out of X\'s path" is a keepClear constraint, not a blocking plan.',

@@ -53,6 +53,10 @@ export function sceneHealth(scene, schedule) {
     if (s.interruptedAt !== undefined && s.interruptedBy) {
       add({ kind: 'timing', severity: 'info', title: 'Movement interrupted', text: `${name(s.actorId)} stops ${s.id} at ${s.interruptedAt.toFixed(2)} s because of ${s.interruptedBy}.`, actorId: s.actorId, actionId: s.id });
     }
+    if (s.targetActorId && s.targetMovedM > 0.25) {
+      add({ kind: 'spatial', severity: 'warning', title: 'Target moves during approach', actorId: s.actorId, actionId: s.id,
+        text: `${name(s.targetActorId)} moves ${s.targetMovedM.toFixed(2)} m while ${name(s.actorId)} approaches. The route keeps the target position sampled at ${s.start.toFixed(2)} s.` });
+    }
   }
 
   // incompatible overlapping body actions of one actor (e.g. a walk that has not finished when the next step starts)
