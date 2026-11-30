@@ -138,7 +138,9 @@ Per-actor AnimationMixer, evaluated explicitly for time t   js/engine/actor.js
 
 **Blocking Board** in the top bar opens a 2D floor plan with draggable waypoints,
 named locations, final body direction and dialogue/fixed-time cues. Preview and
-apply routes to the same scene and active Take. **Connect devices** pairs up to
+apply routes to the same scene and active Take. Map and navigation follow the
+actual scene's rooms, furniture and object transforms, including an empty stage;
+moving furniture recomputes routes. **Connect devices** pairs up to
 four iPhone/iPad/other-browser boards over direct WebRTC: each device keeps its
 own view and drafts, reserves an actor while editing, and submits validated edits
 to the desktop. The desktop leads playback and Undo. Real iOS hardware remains

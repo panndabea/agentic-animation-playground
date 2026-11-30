@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { LENS_PRESETS, SENSORS, MAX_CAMERAS, fovFromFocal, makeCamera, nextCameraId } from '../core/camera.js';
 import { calibrate, applyCalibration } from '../core/tracking.js';
-import { LOCATIONS } from '../core/set90.js';
+import { locationsOf } from '../core/schedule.js';
 import { GyroTrackingProvider, MarkerTrackingProvider, printableMarkerHtml } from '../tracking/providers.js';
 import { loadAruco } from '../net/vendor.js';
 import { h, fill } from './dom.js';
@@ -79,7 +79,7 @@ export function initViewfinder(app, { stage, studio }) {
     paint();
   }
   function goTo(key) {
-    const l = LOCATIONS[key]; if (!l) return;
+    const l = locationsOf(app.scene)[key]; if (!l) return;
     cam.position.set(l.position[0], l.position[1] + 1.6, l.position[2]);
     yaw = l.facing + Math.PI; pitch = 0; yawOffset = null;
     cam.rotation.set(pitch, yaw, 0, 'YXZ');
@@ -198,7 +198,7 @@ export function initViewfinder(app, { stage, studio }) {
     if (panelOpen) paintPanel();
   }
   function paintPanel() {
-    const set = !!app.scene.meta?.set;
+    const set = Object.keys(locationsOf(app.scene)).length > 0;
     fill($('vf-panel'),
       h('fieldset', {}, h('legend', {}, 'Guides'),
         ...GUIDES.map(([k]) => chk(k, guides.has(k), (on) => { on ? guides.add(k) : guides.delete(k); })),
@@ -208,7 +208,7 @@ export function initViewfinder(app, { stage, studio }) {
         chk('Horizon', !guides.has('nohorizon'), (on) => { on ? guides.delete('nohorizon') : guides.add('nohorizon'); })),
       h('fieldset', {}, h('legend', {}, 'Position'),
         set ? h('label', {}, 'Go to ', h('select', { id: 'vf-loc', onchange: (e) => goTo(e.target.value) }, h('option', { value: '' }, 'named location…'),
-          Object.entries(LOCATIONS).filter(([, l]) => !l.offstage).map(([k, l]) => h('option', { value: k }, l.label)))) : null,
+          Object.entries(locationsOf(app.scene)).filter(([, l]) => !l.offstage).map(([k, l]) => h('option', { value: k }, l.label)))) : null,
         h('div', { class: 'btn-row' }, h('button', { type: 'button', onclick: recenter }, 'Recenter orientation'), h('button', { type: 'button', onclick: resetPosition }, 'Reset position'))),
       h('fieldset', {}, h('legend', {}, 'Marker tracking (approximate)'),
         h('p', { class: 'fineprint' }, 'Print the ArUco marker at 100 %, mount it upright, then point the rear camera at it and tap “Set origin” to map it to the current virtual camera.'),

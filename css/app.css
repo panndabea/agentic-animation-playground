@@ -417,7 +417,8 @@ body.mode-studio .blocking-panel, .vf-open .blocking-panel { display: none; }
 .board-map { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
 .board-map .board-room { fill: #18212b; stroke: #6a7b8f; stroke-width: .06; }
 .board-grid { stroke: #273442; stroke-width: .015; pointer-events: none; }
-.board-furniture rect, .board-furniture circle { fill: #344252; stroke: #596b7f; stroke-width: .035; }
+.board-furniture rect, .board-furniture circle, .board-furniture polygon { fill: #344252; stroke: #596b7f; stroke-width: .035; }
+.board-furniture .board-placeholder { fill: none; stroke: var(--warn); stroke-dasharray: .1 .1; }
 .board-furniture-label { fill: #adbac9; font-size: .2px; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
 .board-furniture .board-gallery { fill: #64769518; stroke: #647695; stroke-dasharray: .12 .12; }
 .board-map-tools { position: absolute; top: 12px; left: 12px; display: flex; gap: 5px; }

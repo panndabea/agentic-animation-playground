@@ -27,6 +27,27 @@ reported by Scene Health.
 
 ## Blocking Board and collaboration
 
+`spatialOf(scene)` in
+[`js/core/spatial.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/spatial.js)
+derives `{ bounds, bounded, floors, obstacles, display, chairs, gallery, stairs }`
+from the effective scene. `PIECE_PARTS`, `SCREEN_PARTS`, `PLANTER_LEAF` and
+`STAGE_GROUND` are shared asset geometry definitions used by the Three.js builders
+and floor projections. `floorTransform` applies canonical translation, Y-rotation
+and scale; `insideFootprint` tests rectangles, circles and rotated polygons with
+actor clearance. These derived data are never serialized scene fields.
+
+`createNavigation(scene)` in `js/core/nav.js` creates one isolated navigation
+instance: `{ geometry, chairSeat, planPath, planApproach, sweptCells, nearestFree,
+isFree, obstacleAt }`. The compiler reuses it across compilation passes, so
+avoidance masks and paths use the same grid. Different projects/Takes never share
+a grid. Convenience exports accept a scene (`planPath`/`planApproach` in their
+options; `sweptCells` as its third argument; `obstacleAt` as its third argument;
+`nearestFree`/`isFree` as their fourth) and default to an empty neutral stage.
+Application code uses `createNavigation(scene)` explicitly. Preset landmarks,
+chairs and gallery exist only with that set; screen landmarks follow its actual
+position/rotation and disappear if it is removed. `boardPointIssue(point, scene)`
+uses the same current-scene footprints.
+
 [`js/core/board.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/board.js)
 exports `prepareBoardEdit(command, { scene, clipDuration, clipMarkers })`, returning
 `{ ok, errors, warnings, health, nextScene?, schedule? }` without mutating its input.
@@ -38,7 +59,9 @@ the navigation floor/gallery, rejects blocked destinations and preserves externa
 cue references when replacing a route. Scene Health findings remain reviewable.
 `readBoardRoute` reconstructs the authoring form from actions; `boardPlans` lists
 board plan IDs. `boardSignature(scene, resource)` fingerprints an actor's authored
-inputs (or `locations`) so unrelated actor edits can commit concurrently.
+inputs (or `locations`) and spatial inputs, including furniture and screen
+transforms. Unrelated actors can commit concurrently; changing the set invalidates
+old previews. Object property order is ignored.
 
 [`js/net/board-session.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/net/board-session.js)
 exports `initBoardHost(app)` and `initBoardCompanion(app)`. Each uses
@@ -63,7 +86,8 @@ resetting its selection or clock. No API key or project storage is transferred.
 The Director's scene context includes `namedLocations: [{ id, label }]` alongside
 the existing `locations` ID list, including custom marks on scenes without a set.
 Tests: `tests/unit/board.test.js`, `tests/unit/link.test.js`,
-`tests/e2e/board.spec.js` and existing Blocking/Viewfinder regression specs.
+`tests/unit/spatial.test.js`, `tests/e2e/board.spec.js`,
+`tests/e2e/board-scene.spec.js` and existing Blocking/Viewfinder regression specs.
 
 ## AI provider contract
 

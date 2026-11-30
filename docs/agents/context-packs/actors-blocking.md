@@ -18,3 +18,11 @@ Tests: `tests/unit/board.test.js`, `tests/unit/link.test.js`, `tests/e2e/board.s
 Do not store board routes twice or put previews/reservations in the scene. Remote
 edits require the host's active Take, an owned reservation, an unchanged resource
 fingerprint and previewed findings. Fingerprints must ignore object key order.
+
+**Spatial source:** `js/core/spatial.js` derives geometry from the actual scene;
+its asset dimensions are shared with `js/engine/setpieces.js`, `stage.js` and
+screen meshes. Use `createNavigation(scene)` from `js/core/nav.js` in application
+code. Do not import Scene 90 obstacles/locations into generic views. Geometry
+changes must cover an empty stage, transformed library furniture, a preset switch
+and a companion snapshot, comparing against actual Three.js mesh bounds
+(`tests/unit/spatial.test.js`, `tests/e2e/board-scene.spec.js`).

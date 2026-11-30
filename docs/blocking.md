@@ -14,6 +14,10 @@ the timeline, the AI Director, Voice Director, Camera Studio and the iPhone View
 Open **Blocking Board** in the top bar for a floor plan with the current actor
 positions, body directions, furniture, named locations and scheduled paths. The
 board follows the same scene clock as the 3D view. **Back to 3D** returns to the stage.
+The floor plan is derived from the **currently open scene and Take**. An empty
+stage has no crisis-room furniture or landmarks. Library rooms and furniture use
+their actual positions, rotations and scales; moving or deleting them updates
+both the map and the compiled routes. Connected devices receive that same scene.
 
 ![Blocking Board with an editable actor route, final facing and scene clock](/screenshots/blocking-board.png)
 
@@ -72,8 +76,12 @@ If serving locally, the link must use an address reachable from the device;
 
 ### Current board limits
 
-- The floor plan shows the existing Scene 90 navigation geometry. Custom set-piece
-  collision geometry is not supported by the existing navigation engine.
+- Navigation uses floor footprints of the currently rendered library objects and
+  the active preset. Room walls, tables, chairs, planters and screen fixtures are
+  included. Unknown asset placeholders are shown as markers, not invented solid
+  furniture. Footprints approximate collision; this is not a 3D physics simulation.
+- Walks on arbitrary elevated custom platforms are not supported. The upper
+  gallery and stairs exist only when the actual Scene 90 preset is active.
 - Saved board routes are editable; existing non-board blocking plans remain
   visible and are edited with the existing Blocking tools.
 - Changing route structure cannot remove a step used by another authored cue.
@@ -83,6 +91,17 @@ If serving locally, the link must use an address reachable from the device;
 - Browser coverage uses real WebRTC between desktop Chromium contexts with iPad
   and iPhone viewport sizes. Real iOS Safari, touch hardware, sleep/reconnect and
   restrictive Wi-Fi still need hardware verification.
+
+Geometry regression tests compare top-view footprints with real Three.js mesh
+bounds after translation, rotation and nonuniform scaling. They also cover an
+empty stage, route recompilation after moving/deleting furniture, Take isolation
+and project/set changes on a connected companion.
+
+The same custom table on the neutral stage, translated, rotated and scaled:
+
+![Custom table in the actual 3D stage](/screenshots/blocking-custom-stage.png)
+
+![The same table and actor in the Blocking Board](/screenshots/blocking-custom-set.png)
 
 ## How to use it
 

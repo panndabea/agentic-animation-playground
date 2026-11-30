@@ -4,25 +4,25 @@ import { validateDirection, cloneScene } from './validate.js';
 import { compileSchedule, locationsOf } from './schedule.js';
 import { sceneHealth } from './health.js';
 import { STYLES } from './blocking.js';
-import { ROOM, GALLERY } from './set90.js';
-import { obstacleAt } from './nav.js';
+import { spatialOf, insideFootprint } from './spatial.js';
 import { newSessionId } from './link.js';
 
 const idOK = (s) => typeof s === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,55}$/.test(s);
 const stableJson = (value) => JSON.stringify(value, (_, v) => v && typeof v === 'object' && !Array.isArray(v)
   ? Object.fromEntries(Object.keys(v).sort().map((key) => [key, v[key]])) : v);
-const pointOK = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
+const pointOK = (p, { bounds: ROOM, gallery: GALLERY }) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
   && p[0] >= ROOM.minX && p[0] <= ROOM.maxX && p[2] >= ROOM.minZ && p[2] <= ROOM.maxZ
-  && (p[1] === 0 || p[1] === GALLERY.y);
+  && (p[1] === 0 || !!GALLERY && p[1] === GALLERY.y);
 export const newBoardId = () => `board_${newSessionId()}${newSessionId()}`.replaceAll('-', '_');
 export const boardContext = (app) => `${app.project?.id || ''}/${app.take()?.id || app.scene.meta?.take?.id || 'base'}`;
 export const boardPlans = (scene, actorId) => [...new Set(scene.actions.filter((a) => a.actorId === actorId && a.blockingPlanId?.startsWith('board_')).map((a) => a.blockingPlanId))];
 
 /** A resource fingerprint permits unrelated actors to commit concurrently. */
 export function boardSignature(scene, resource) {
-  if (resource === 'locations') return stableJson(scene.locations || []);
+  const spatial = { set: scene.meta?.set || null, pieces: scene.setPieces || [], fixtures: (scene.props || []).filter((p) => p.kind === 'screen') };
+  if (resource === 'locations') return stableJson({ locations: scene.locations || [], spatial });
   const actorId = resource.replace(/^actor:/, '');
-  return stableJson({ actor: scene.actors.find((a) => a.id === actorId),
+  return stableJson({ spatial, actor: scene.actors.find((a) => a.id === actorId),
     actions: scene.actions.filter((a) => a.actorId === actorId),
     rules: scene.rules.filter((r) => r.trigger?.actorId === actorId || r.targetActorId === actorId || r.targetActorIds?.includes(actorId) || r.targetGroup),
     groups: scene.groups || {}, notes: scene.notes || [], constraints: scene.constraints || [], locations: scene.locations || [], dialogue: scene.dialogue || [] });
@@ -45,13 +45,14 @@ export function boardTarget(scene, target) {
   return Array.isArray(target) ? target : locationsOf(scene)[target]?.position || null;
 }
 
-export function boardPointIssue(point) {
-  if (!pointOK(point)) return 'Choose a point on the floor or gallery inside the room.';
-  if (point[1] === GALLERY.y) {
+export function boardPointIssue(point, scene) {
+  const geometry = spatialOf(scene); const GALLERY = geometry.gallery;
+  if (!pointOK(point, geometry)) return 'Choose a point on a supported floor inside this scene’s working area.';
+  if (GALLERY && point[1] === GALLERY.y) {
     if (point[0] < GALLERY.minX || point[0] > GALLERY.maxX || point[2] < GALLERY.minZ || point[2] > GALLERY.maxZ) return 'This point is outside the gallery.';
     return null;
   }
-  const o = obstacleAt(point[0], point[2]);
+  const o = geometry.obstacles.find((o) => insideFootprint(o, point[0], point[2]));
   // Navigation's conservative grid may mark valid authored edge marks occupied;
   // let the existing planner handle clearance instead of rejecting those marks.
   return o ? `Destination inside ${o.label || o.id}.` : null;
@@ -64,7 +65,7 @@ export function prepareBoardEdit(command, { scene, clipDuration, clipMarkers = {
   if (command.kind === 'location') {
     const l = command.location;
     if (!l || !idOK(l.id) || !l.id.startsWith('loc_') || typeof l.label !== 'string' || !l.label.trim() || l.label.length > 40) return fail('A location needs an id and a name (1–40 characters).');
-    const issue = boardPointIssue(l.position);
+    const issue = boardPointIssue(l.position, scene);
     if (issue) return fail(issue);
     if (l.facing !== null && l.facing !== undefined && !(Number.isFinite(l.facing) && Math.abs(l.facing) <= Math.PI * 2)) return fail('Invalid location orientation.');
     const next = cloneScene(scene);
@@ -83,8 +84,8 @@ export function prepareBoardEdit(command, { scene, clipDuration, clipMarkers = {
   } else if (!(Number.isFinite(r.start) && r.start >= 0 && r.start <= 600)) return fail('Start must be between 0 and 600 seconds.');
   const locs = locationsOf(scene);
   for (const p of r.points) {
-    if (!p || !(pointOK(p.target) || (typeof p.target === 'string' && Object.hasOwn(locs, p.target) && !locs[p.target].offstage))) return fail('A waypoint references an unavailable location.');
-    const issue = boardPointIssue(boardTarget(scene, p.target));
+    if (!p || !(pointOK(p.target, spatialOf(scene)) || (typeof p.target === 'string' && Object.hasOwn(locs, p.target) && !locs[p.target].offstage))) return fail('A waypoint references an unavailable location.');
+    const issue = boardPointIssue(boardTarget(scene, p.target), scene);
     if (issue) return fail(issue);
   }
   const old = scene.actions.filter((a) => a.blockingPlanId === r.planId);

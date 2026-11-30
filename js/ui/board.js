@@ -4,8 +4,8 @@ import { h, options, fill, replaceKeepFocus } from './dom.js';
 import { boardPlans, readBoardRoute, boardSignature, boardTarget, boardPointIssue, prepareBoardEdit, newBoardId } from '../core/board.js';
 import { locationsOf } from '../core/schedule.js';
 import { evaluateSceneAt } from '../core/evaluate.js';
-import { planPath } from '../core/nav.js';
-import { ROOM, OBSTACLES, GALLERY } from '../core/set90.js';
+import { createNavigation } from '../core/nav.js';
+import { spatialOf, STAGE_GROUND } from '../core/spatial.js';
 import { STYLES } from '../core/blocking.js';
 import { initBoardHost, initBoardCompanion, boardReviewedHealth } from '../net/board-session.js';
 import { qrSvg } from './vflink.js';
@@ -30,6 +30,12 @@ export function initBoard(app) {
   let status = ''; let busy = false; let dialogOpen = !!app.boardRemote; let useStun = true; let paired = false;
   let zoom = { x: -13, z: -8, w: 26, h: 16 }; let gesture = null; let lastFrame = 0; let renderToken = 0;
   let lastSessionUI = '';
+  let spaceTag = app.scene.meta?.set || 'stage';
+  function fitRoom() {
+    const b = spatialOf(app.scene).bounds;
+    zoom = { x: b.minX - 1, z: b.minZ - 1, w: b.maxX - b.minX + 2, h: b.maxZ - b.minZ + 2 };
+  }
+  fitRoom();
   const pointers = new Map();
   const root = h('section', { id: 'blocking-board', class: 'board', hidden: true, 'aria-label': 'Blocking Board' });
   const map = s('svg', { id: 'board-map', class: 'board-map', role: 'group', 'aria-label': 'Top view: actors, locations and editable waypoints', tabindex: 0 });
@@ -49,7 +55,7 @@ export function initBoard(app) {
   document.querySelector('.top-actions').prepend(button);
   const toolbar = h('div', { class: 'board-map-tools', role: 'toolbar', 'aria-label': 'Map navigation' },
     h('button', { 'aria-label': 'Zoom in', onclick: () => zoomBy(.8) }, '+'), h('button', { 'aria-label': 'Zoom out', onclick: () => zoomBy(1.25) }, '−'),
-    h('button', { onclick: () => { zoom = { x: -13, z: -8, w: 26, h: 16 }; updateView(); } }, 'Fit room'));
+    h('button', { onclick: () => { fitRoom(); updateView(); } }, 'Fit scene'));
   fill(root,
     h('header', { class: 'board-head' }, h('div', {}, h('strong', {}, 'Blocking Board'), takeLabel), presence,
       h('div', { class: 'btn-row' }, h('button', { id: 'board-connect', onclick: () => { dialogOpen = !dialogOpen; renderSessions(); } }, app.boardRemote ? 'Connection' : 'Connect devices'),
@@ -135,6 +141,7 @@ export function initBoard(app) {
   }
   function renderControls() {
     if (!open) return;
+    const { bounds: ROOM, gallery: GALLERY } = spatialOf(app.scene);
     takeLabel.textContent = ` · Take ${app.scene.meta?.take?.label || app.take()?.label || 'A'}`;
     const other = lockFor(resource()); const d = draft(); const editable = !!d && owns(resource()) && session.connected && !busy;
     const route = d?.route; const locs = Object.entries(locationsOf(app.scene)).filter(([, l]) => !l.offstage);
@@ -149,7 +156,7 @@ export function initBoard(app) {
       !editable && h('button', { id: 'board-edit', class: 'accent', disabled: !actorId || !!other || busy || !session.connected, onclick: editRoute }, d ? 'Resume draft' : 'Edit route'),
       h('div', { class: 'board-tool-row', role: 'toolbar', 'aria-label': 'Board tools' }, ...[['route', 'Waypoints'], ['location', 'Locations'], ['pan', 'Pan']].map(([id, label]) =>
         h('button', { id: `board-tool-${id}`, 'aria-pressed': String(tool === id), onclick: () => { tool = id; renderControls(); } }, label))),
-      field('Level for new points', h('select', { id: 'board-level', onchange: (e) => { level = Number(e.target.value); } }, options([['0', 'Main floor'], [String(GALLERY.y), 'Upper gallery']], String(level)))),
+      field('Level for new points', h('select', { id: 'board-level', onchange: (e) => { level = Number(e.target.value); } }, options([['0', 'Main floor'], ...(GALLERY ? [[String(GALLERY.y), 'Upper gallery']] : [])], String(level)))),
       tool === 'location' && h('p', { class: 'note' }, 'Tap the map to name a location. Tap a blue location to edit it; drag its diamond to move it. Built-in locations stay fixed.'),
       route && [
         h('p', { class: 'note' }, 'Tap the map to add waypoints. Drag numbered handles to adjust. Select a point for precise coordinates.'),
@@ -215,19 +222,24 @@ export function initBoard(app) {
   }
   function renderMap() {
     if (!open) return;
+    const { geometry: space, planPath } = createNavigation(app.scene);
+    const { bounds: ROOM, gallery: GALLERY } = space;
     updateView();
-    const bg = s('g', { class: 'board-ground' }, s('rect', { x: ROOM.minX, y: ROOM.minZ, width: ROOM.maxX - ROOM.minX, height: ROOM.maxZ - ROOM.minZ, class: 'board-room' }));
-    for (let x = ROOM.minX; x <= ROOM.maxX; x++) bg.append(s('line', { x1: x, x2: x, y1: ROOM.minZ, y2: ROOM.maxZ, class: 'board-grid' }));
-    for (let z = ROOM.minZ; z <= ROOM.maxZ; z++) bg.append(s('line', { x1: ROOM.minX, x2: ROOM.maxX, y1: z, y2: z, class: 'board-grid' }));
-    // The navigation engine currently uses this same Scene 90 geometry for all walks.
+    const shape = (o, attrs = {}) => o.kind === 'rect' ? s('rect', { x: o.rect[0], y: o.rect[1], width: o.rect[2] - o.rect[0], height: o.rect[3] - o.rect[1], ...attrs })
+      : o.kind === 'circle' ? s('circle', { cx: o.x, cy: o.z, r: o.r, ...attrs }) : s('polygon', { points: o.points.map((p) => p.join(',')).join(' '), ...attrs });
+    const bg = s('g', { class: 'board-ground' }, ...space.floors.map((o) => shape(o, { class: 'board-room', 'data-floor': o.id })));
+    const grid = space.bounded ? ROOM : { minX: -STAGE_GROUND.gridSize / 2, maxX: STAGE_GROUND.gridSize / 2, minZ: -STAGE_GROUND.gridSize / 2, maxZ: STAGE_GROUND.gridSize / 2 };
+    for (let x = grid.minX; x <= grid.maxX; x++) bg.append(s('line', { x1: x, x2: x, y1: grid.minZ, y2: grid.maxZ, class: 'board-grid' }));
+    for (let z = grid.minZ; z <= grid.maxZ; z++) bg.append(s('line', { x1: grid.minX, x2: grid.maxX, y1: z, y2: z, class: 'board-grid' }));
     const geometry = s('g', { class: 'board-furniture' });
-    for (const o of OBSTACLES) {
-      const node = o.kind === 'rect' ? s('rect', { x: o.rect[0], y: o.rect[1], width: o.rect[2] - o.rect[0], height: o.rect[3] - o.rect[1], rx: .06 }) : s('circle', { cx: o.x, cy: o.z, r: o.r });
+    for (const o of space.display) {
+      const node = shape(o, { 'data-obstacle': o.id, 'data-piece': o.pieceId, 'data-prop': o.propId, class: o.placeholder ? 'board-placeholder' : null });
       node.append(s('title', {}, o.label)); geometry.append(node);
-      if (!o.chairId) geometry.append(s('text', { x: o.kind === 'rect' ? (o.rect[0] + o.rect[2]) / 2 : o.x, y: o.kind === 'rect' ? (o.rect[1] + o.rect[3]) / 2 : o.z, class: 'board-furniture-label' },
+      const center = o.kind === 'polygon' ? o.points.reduce((a, p) => [a[0] + p[0] / o.points.length, a[1] + p[1] / o.points.length], [0, 0]) : o.kind === 'rect' ? [(o.rect[0] + o.rect[2]) / 2, (o.rect[1] + o.rect[3]) / 2] : [o.x, o.z];
+      if (!o.chairId) geometry.append(s('text', { x: center[0], y: center[1], class: 'board-furniture-label' },
         ({ table: 'CONFERENCE TABLE', stair_wall: 'STAIRS', side_table: 'SIDE TABLE', planter_front: 'PLANTER', planter_right: 'PLANTER' })[o.id] || o.label));
     }
-    geometry.append(s('rect', { x: GALLERY.minX, y: GALLERY.minZ, width: GALLERY.maxX - GALLERY.minX, height: GALLERY.maxZ - GALLERY.minZ, class: 'board-gallery' }),
+    if (GALLERY) geometry.append(s('rect', { x: GALLERY.minX, y: GALLERY.minZ, width: GALLERY.maxX - GALLERY.minX, height: GALLERY.maxZ - GALLERY.minZ, class: 'board-gallery' }),
       s('text', { x: -10, y: -5.6, class: 'board-furniture-label' }, 'GALLERY +3.6 m'));
     const paths = s('g', { class: 'board-saved-paths' });
     for (const segment of app.schedule.segments.filter((x) => x.type === 'walk' && !x.suppressed)) paths.append(s('polyline', { points: poly(segment.path), stroke: app.actorColor(segment.actorId), opacity: segment.actorId === actorId ? .65 : .16, class: 'board-saved-path' }));
@@ -248,7 +260,7 @@ export function initBoard(app) {
       let length = 0;
       route.points.forEach((p, i) => {
         const pt = boardTarget(app.scene, p.target); if (!pt) return;
-        const issue = boardPointIssue(pt);
+        const issue = boardPointIssue(pt, app.scene);
         if (pos) { const path = planPath(pos, pt); length += path.length; routeLayer.append(s('polyline', { points: poly(path.points), class: issue || path.warnings.length ? 'board-draft-path invalid' : 'board-draft-path' })); }
         const g = s('g', { transform: `translate(${pt[0]} ${pt[2]})`, 'data-waypoint': i, class: `board-waypoint${i === selectedPoint ? ' selected' : ''}${issue ? ' invalid' : ''}`, role: 'button', tabindex: 0, 'aria-label': `Waypoint ${i + 1}${issue ? `: ${issue}` : ''}` },
           s('circle', { r: .48, class: 'board-hit' }), s('circle', { r: .25 }), s('text', { y: .01 }, String(i + 1)), s('title', {}, issue || `Waypoint ${i + 1}: ${coord(pt)}`));
@@ -430,6 +442,8 @@ export function initBoard(app) {
   }
   window.addEventListener('resize', () => { if (open) updateView(); });
   app.on('scene', () => {
+    const tag = app.scene.meta?.set || 'stage';
+    if (tag !== spaceTag) { spaceTag = tag; level = 0; fitRoom(); }
     if (!app.actor(actorId)) actorId = app.scene.actors[0]?.id;
     if (chosenPlan && !boardPlans(app.scene, actorId).includes(chosenPlan)) chosenPlan = '';
     if (locationDraft && locationDraft.context !== session.context) locationDraft = null;

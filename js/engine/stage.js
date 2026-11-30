@@ -1,6 +1,7 @@
 // Renderer, camera, controls, ground and picking for the 3D viewport.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STAGE_GROUND } from '../core/spatial.js';
 
 const CAM_POS = new THREE.Vector3(0, 2.2, 6.2);
 const CAM_TARGET = new THREE.Vector3(0, 0.95, 0);
@@ -38,11 +39,11 @@ export class Stage {
     rim.position.set(-4, 3, -5);
     this.scene.add(rim);
 
-    this.ground = new THREE.Mesh(new THREE.CircleGeometry(12, 64), new THREE.MeshStandardMaterial({ color: 0x1a1f27, roughness: 1 }));
+    this.ground = new THREE.Mesh(new THREE.CircleGeometry(STAGE_GROUND.radius, 64), new THREE.MeshStandardMaterial({ color: 0x1a1f27, roughness: 1 }));
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
-    this.grid = new THREE.GridHelper(20, 40, 0x3a4554, 0x252c36);
+    this.grid = new THREE.GridHelper(STAGE_GROUND.gridSize, 40, 0x3a4554, 0x252c36);
     this.grid.position.y = 0.002;
     this.scene.add(this.grid);
 

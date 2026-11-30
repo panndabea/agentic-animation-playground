@@ -60,6 +60,14 @@ custom scene locations only. Moving a custom mark changes all routes referencing
 it in that Take. Derived paths, walking durations, previews, reservations, owner
 IDs and device connections are never stored in the canonical scene.
 
+Spatial footprints are also derived. `spatialOf(scene)` reads `meta.set`,
+`setPieces` and screen fixtures from the effective active-Take scene. Library
+object dimensions are shared with their Three.js builders; transforms come from
+existing `position`, `rotationY` and `scale` fields. Empty stages contain no
+preset furniture, chairs, stairs or preset landmarks. Changing furniture
+recompiles paths and invalidates affected previews; no computed footprint or
+navigation grid is written back into the scene or Take overlay.
+
 Board edits commit through the host's `app.commit` with Take scope, preserving
 existing overlay, persistence and Undo behavior. Companions mirror only the
 effective active-Take scene in memory. Project/Take identity and resource

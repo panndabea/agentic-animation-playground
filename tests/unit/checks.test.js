@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scene90 } from '../../js/core/scene90.js';
 import { compileSchedule } from '../../js/core/schedule.js';
-import { obstacleAt } from '../../js/core/nav.js';
+import { createNavigation } from '../../js/core/nav.js';
 import { runChecks, compareHealth, projectToCamera, STATUS, CHECKS, sceneHash } from '../../js/core/checks.js';
 
 const cd = (n) => (n ? 1.5 : undefined);
@@ -19,6 +19,7 @@ test('baseline Scene 90: technical checks pass, occlusion stays unverified, so i
 
 test('A: a walk into the table is an error linked to the actor; the scene is not changed', () => {
   const s = scene90(); let inside = null;
+  const { obstacleAt } = createNavigation(s);
   for (let x = -6; x <= 6 && !inside; x += 0.25) for (let z = -6; z <= 6 && !inside; z += 0.25) if (obstacleAt(x, z)?.id === 'table') inside = [x, 0, z];
   assert.ok(inside, 'found a point inside the table');
   s.actions.find((a) => a.id === 'lackner_enter').to = inside;

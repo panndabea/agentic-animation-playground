@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openApp } from './helpers.js';
+import { mapPoint, clickPoint, pairBoard as pair } from './board-helpers.js';
 
 const ready = (p) => expect(p.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
 const routeActions = (p, actor = 'falk') => p.evaluate((id) => window.__app.scene.actions.filter((a) => a.actorId === id && a.blockingPlanId?.startsWith('board_')), actor);
@@ -13,12 +14,6 @@ async function sceneBoard(page) {
   await page.selectOption('#board-actor', 'falk');
   return errors;
 }
-async function mapPoint(page, x, z) {
-  return page.locator('#board-map').evaluate((el, { x, z }) => {
-    const p = el.createSVGPoint(); p.x = x; p.y = z; const q = p.matrixTransform(el.getScreenCTM()); return { x: q.x, y: q.y };
-  }, { x, z });
-}
-async function clickPoint(page, x, z) { const p = await mapPoint(page, x, z); await page.mouse.click(p.x, p.y); }
 async function draft(page, actor = 'falk') {
   await page.selectOption('#board-actor', actor);
   await page.click('#board-edit');
@@ -27,28 +22,6 @@ async function draft(page, actor = 'falk') {
   await clickPoint(page, 5, 0);
   await expect(page.locator('#board-points li')).toHaveCount(2);
 }
-async function pair(host, browser, { width = 1024, height = 768 } = {}) {
-  await host.click('#board-connect');
-  const stun = host.locator('#board-stun'); if (await stun.isChecked()) await stun.uncheck();
-  await host.click('#board-add-device');
-  const peer = host.locator('.board-peer').last();
-  const url = await peer.locator('.board-offer').inputValue({ timeout: 15000 });
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: true });
-  const page = await context.newPage();
-  page.setDefaultTimeout(20000);
-  page.setDefaultNavigationTimeout(60000);
-  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(url, { waitUntil: 'domcontentloaded' }); await ready(page);
-  await expect(page.locator('#landing')).toBeHidden();
-  const answer = await page.locator('#board-answer').inputValue({ timeout: 15000 });
-  await peer.locator('.board-answer-input').fill(answer); await peer.locator('.board-answer-input').dispatchEvent('change');
-  await expect(peer.locator('.board-peer-state')).toHaveText('connected', { timeout: 20000 });
-  await expect(page.locator('#board-presence')).toContainText('Connected', { timeout: 20000 });
-  await expect.poll(() => page.evaluate(() => window.__app.scene.meta.demo)).toBe('scene90');
-  await host.click('#board-devices-close');
-  return { page, context, errors };
-}
-
 test('board: drag and insert waypoints, preview, apply, edit, Undo and reload', async ({ page }) => {
   const errors = await sceneBoard(page);
   await draft(page);
