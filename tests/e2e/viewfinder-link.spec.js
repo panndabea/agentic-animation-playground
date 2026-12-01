@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 
 const ready = (page) => page.waitForSelector('body[data-ready="true"]', { timeout: 60_000 });
 
-test('desktop ↔ phone pairing, scene sync, drop camera with ack, disconnect', async ({ browser }) => {
+test('desktop ↔ phone pairing, scene sync, drop camera with ack, disconnect', async ({ browser }, testInfo) => {
   test.setTimeout(180_000); // two full Scene 90 renderers under CI software GL already take 1.2–1.4 min on main
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const desk = await ctx.newPage();
@@ -15,12 +15,30 @@ test('desktop ↔ phone pairing, scene sync, drop camera with ack, disconnect', 
 
   await desk.click('#btn-vf-link');
   await expect(desk.locator('#vf-link-state')).toContainText('Not connected');
+  await expect(desk.locator('#vf-install')).toHaveJSProperty('open', true);
+  const appLink = await desk.locator('#vf-install-url').inputValue();
+  expect(new URL(appLink).search).toBe('?viewfinder=phone'); expect(new URL(appLink).hash).toBe('');
+  expect(new URL(appLink).pathname).toBe(new URL(desk.url()).pathname);
+  await expect(desk.locator('#vf-install-qr svg')).toBeVisible();
+  await expect(desk.locator('#vf-install')).toContainText('Share → Add to Home Screen');
+  expect(await desk.evaluate(() => window.__app.vfLink.pc)).toBeNull();
+  await desk.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value) => { window.__copiedAppLink = value; } } }));
+  await desk.click('#vf-copy-app-link');
+  expect(await desk.evaluate(() => window.__copiedAppLink)).toBe(appLink);
+  await desk.screenshot({ path: testInfo.outputPath('viewfinder-desktop-setup.png') });
   await desk.uncheck('#vf-link-stun');
   await desk.click('#vf-link-new');
+  await expect(desk.locator('#vf-install')).toHaveJSProperty('open', false);
   const url = await desk.locator('#vf-link-offer').inputValue({ timeout: 15_000 });
   expect(url).toMatch(/\?viewfinder=phone#O1\./);
   await expect(desk.locator('#vf-link-qr svg')).toBeVisible();
   await expect(desk.locator('#vf-link-state')).toContainText('Pairing');
+  // Installation remains available without replacing the active session URL.
+  await desk.locator('#vf-install summary').click();
+  await expect(desk.locator('#vf-install-qr svg')).toBeVisible();
+  expect(await desk.locator('#vf-install-url').inputValue()).toBe(appLink);
+  expect(await desk.locator('#vf-link-offer').inputValue()).toBe(url);
+  await desk.locator('#vf-install summary').click();
 
   const phoneCtx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   const phone = await phoneCtx.newPage();

@@ -23,13 +23,16 @@ blocker on iOS 15: upstream r187 contains class static initialization blocks,
 which Safari supports only from 16.4. This is syntax compatibility, not a claim
 that the complete viewfinder has been verified on an iPhone 7.
 
-1. Desktop: **Connect Viewfinder** → *Create pairing code*. A QR code holds a
+1. Desktop: open **Connect Viewfinder**. On a first connection, its **First time
+   on this iPhone?** section shows the permanent app link/QR and Home Screen
+   instructions. Then choose **Create pairing code** under **Connect to this
+   desktop**. A separate connection QR holds a
    link `…?viewfinder=phone#O1.<session>.<offer>`; the code sits in the URL
    fragment, so it never reaches the web server.
-2. iPhone: scan it with the Camera app (or open the link via AirDrop /
-   Universal Clipboard). Alternatively, open the installed Viewfinder and use
-   **Scan desktop QR**, or paste the link into **Desktop link or offer code** →
-   **Use desktop link**. The page answers with an `A1.…` code (QR + copy).
+2. iPhone: open the installed Viewfinder and use **Scan desktop QR**, or paste
+   the connection link into **Desktop link or offer code** → **Use desktop link**.
+   For a browser-only connection, open the connection QR/link directly in Safari.
+   The page answers with an `A1.…` code (QR + copy).
 3. Desktop: hold the phone up to the webcam (*Scan answer with webcam*) or
    paste the answer. With a Mac, *Copy answer* on the iPhone + paste on the
    Mac works through Universal Clipboard.
@@ -44,8 +47,13 @@ from the URL, so reloading that page requires scanning a fresh desktop offer.
 
 ## Add the Viewfinder to the Home Screen
 
-Open the app's `?viewfinder=phone` page in Safari, then choose **Share → Add to
-Home Screen**. Launch the new **Viewfinder** icon. The installed app requests
+Start from **Connect Viewfinder** on the desktop. Expand **First time on this
+iPhone?**, scan its **App setup link** QR with the iPhone Camera app and open
+the page in Safari. The permanent link is also visible with **Copy app link**.
+Choose **Share → Add to Home Screen**, then launch the new **Viewfinder** icon.
+Back on the desktop, create a pairing code in step 2 and scan that connection
+QR inside the installed app. Starting pairing collapses the one-time setup
+section so the two QR codes are not shown together by default. The installed app requests
 standalone display, removing Safari's address and bottom toolbars; the system
 status bar may remain. The iOS-specific metadata supports Safari 15, with
 safe-area padding for the controls. See [Apple's web-app configuration guide](https://developer.apple.com/library/archive/documentation/AppleApplications/Reference/SafariWebContent/ConfiguringWebApplications/ConfiguringWebApplications.html).

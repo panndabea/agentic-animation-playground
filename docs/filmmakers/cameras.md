@@ -21,16 +21,16 @@ On the stage, **+ Camera from view**, **Move** and **Rotate** place cameras dire
 
 Walk around the virtual set with your phone as the camera.
 
-1. On the desktop click **Connect Viewfinder → Create pairing code**. A QR code appears.
-2. Scan it with the iPhone (Safari). The phone shows a second QR code; hold it up to the desktop webcam, or copy the text over.
+1. On the desktop click **Connect Viewfinder**. For the first setup, follow **First time on this iPhone?**: scan its app QR in the iPhone Camera app, open in Safari and choose **Share → Add to Home Screen**. Launch the new icon.
+2. In step 2 of the desktop dialog, choose **Create pairing code**. Scan this connection QR from **Scan desktop QR** inside the installed Viewfinder, or paste its link there.
+   The phone shows an answer QR/code; hold it up to the desktop webcam, or copy the text over.
 3. Once connected, the phone shows the scene through its own camera. Tap **Move** to reveal the movement pad. Open **⚙** to choose gyro or marker tracking, guides and calibration.
 4. **Drop Camera** on the phone saves that view as a new camera on the desktop; the desktop confirms it.
 
 There is no server in between: the two devices talk directly. Both must be on a network that allows that.
 
-For more screen space, open `?viewfinder=phone` in Safari and choose **Share →
-Add to Home Screen**. Launch the **Viewfinder** icon, then use **Scan desktop QR**
-inside the app, or paste a fresh desktop link. The permanent app entry does not
+The permanent installation link and instructions stay available in the desktop's
+**Connect Viewfinder** panel. The permanent app entry does not
 save old pairing codes. Safari's toolbars disappear in the installed app; the
 system status bar may remain. An internet connection is needed to load the app.
 
