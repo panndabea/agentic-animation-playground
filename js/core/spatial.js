@@ -1,6 +1,6 @@
 // Derived floor geometry, never a second scene model. Renderer, navigation and
 // editor footprints read the same local shapes and canonical object transforms.
-import { ROOM, OBSTACLES, GALLERY, STAIRS, CHAIRS, chairSeat, SCREEN_DEFAULT, LOCATIONS } from './set90.js';
+import { ROOM, TABLE, OBSTACLES, GALLERY, STAIRS, CHAIRS, chairSeat, SCREEN_DEFAULT, LOCATIONS } from './set90.js';
 
 export const STAGE_GROUND = { radius: 12, gridSize: 20, bounds: { minX: -13, maxX: 13, minZ: -13, maxZ: 13 } };
 const b = (size, position, material = 'body') => ({ size, position, material });
@@ -33,11 +33,32 @@ function footprint(parts, object, id, label) {
   return projectedBox(b([x1 - x0, 0, z1 - z0], [(x0 + x1) / 2, 0, (z0 + z1) / 2]), object, id, label);
 }
 export function hasCrisisRoom(scene) { return scene?.meta?.set === 'eibsee_crisis_room'; }
+export const PRESET_FURNITURE_IDS = OBSTACLES.filter((o) => o.id !== 'stair_wall').map((o) => o.id);
+
+/** Preset furniture keeps its original meshes; canonical setPieces hold placements. */
+export function presetFurniture(scene, id) {
+  if (!hasCrisisRoom(scene)) return null;
+  const o = OBSTACLES.find((o) => o.id === id && o.id !== 'stair_wall');
+  if (!o) return null;
+  const chair = CHAIRS.find((c) => c.id === id);
+  const origin = chair?.position || (o.kind === 'circle' ? [o.x, 0, o.z] : [(o.rect[0] + o.rect[2]) / 2, 0, (o.rect[1] + o.rect[3]) / 2]);
+  const saved = scene.setPieces?.find((p) => p.kind === 'preset_placement' && p.presetId === id);
+  const position = saved?.position || origin;
+  return { id, label: o.label, position, origin, offset: [position[0] - origin[0], 0, position[2] - origin[2]] };
+}
+export function tableOf(scene) {
+  const [x, , z] = presetFurniture(scene, 'table')?.offset || [0, 0, 0];
+  return { ...TABLE, minX: TABLE.minX + x, maxX: TABLE.maxX + x, minZ: TABLE.minZ + z, maxZ: TABLE.maxZ + z, centerZ: TABLE.centerZ + z };
+}
 
 /** Preset landmarks exist only with that set; screen marks follow its actual pose. */
 export function builtInLocations(scene) {
   if (!hasCrisisRoom(scene)) return {};
   const out = { ...LOCATIONS }; const screen = scene.props?.find((p) => p.kind === 'screen');
+  for (const [locationId, furnitureId] of [['head_of_table', 'table'], ['side_table', 'side_table']]) {
+    const [dx, , dz] = presetFurniture(scene, furnitureId).offset; const l = out[locationId];
+    out[locationId] = { ...l, position: [l.position[0] + dx, l.position[1], l.position[2] + dz] };
+  }
   for (const id of ['in_front_of_screen', 'screen_pace_north', 'screen_pace_south']) {
     if (!screen) { delete out[id]; continue; }
     const original = LOCATIONS[id]; const dx = original.position[0] - SCREEN_DEFAULT.position[0]; const dz = original.position[2] - SCREEN_DEFAULT.position[2];
@@ -51,12 +72,20 @@ export function builtInLocations(scene) {
 export function spatialOf(scene) {
   const crisis = hasCrisisRoom(scene);
   const bounds = { ...(crisis ? ROOM : STAGE_GROUND.bounds) };
-  const obstacles = crisis ? OBSTACLES.map((o) => ({ ...o })) : [];
+  const obstacles = crisis ? OBSTACLES.map((o) => {
+    const furniture = presetFurniture(scene, o.id); const [x, , z] = furniture?.offset || [0, 0, 0];
+    return { ...o, ...(furniture ? { presetId: o.id } : {}), ...(o.kind === 'rect' ? { rect: [o.rect[0] + x, o.rect[1] + z, o.rect[2] + x, o.rect[3] + z] } : { x: o.x + x, z: o.z + z }) };
+  }) : [];
   const floors = crisis ? [{ id: 'set-floor', kind: 'rect', rect: [ROOM.minX, ROOM.minZ, ROOM.maxX, ROOM.maxZ] }]
     : [{ id: 'stage-floor', kind: 'circle', x: 0, z: 0, r: STAGE_GROUND.radius }];
-  const chairs = crisis ? CHAIRS.map((c) => ({ ...c, ...chairSeat(c.id) })) : [];
+  const chairs = crisis ? CHAIRS.map((c) => {
+    const [x, , z] = presetFurniture(scene, c.id).offset; const seat = chairSeat(c.id);
+    const move = (p) => [p[0] + x, p[1], p[2] + z];
+    return { ...c, ...seat, position: move(c.position), seat: move(seat.seat), exits: seat.exits.map(move) };
+  }) : [];
   const display = [...obstacles];
   for (const p of scene?.setPieces || []) {
+    if (p.kind === 'preset_placement') continue;
     const parts = PIECE_PARTS[p.kind]; const label = p.name || p.label || p.kind;
     if (!parts) {
       display.push({ ...projectedBox(b([PLACEHOLDER_SIZE, 0, PLACEHOLDER_SIZE], [0, 0, 0]), p, p.id, label), placeholder: true }); continue;

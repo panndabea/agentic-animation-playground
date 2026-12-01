@@ -1,7 +1,7 @@
 // A touch-friendly top view onto the canonical scene. Authoring drafts stay local;
 // Apply sends a narrow, reviewed command through the same host on every device.
 import { h, options, fill, replaceKeepFocus } from './dom.js';
-import { boardPlans, readBoardRoute, boardSignature, boardTarget, boardPointIssue, prepareBoardEdit, newBoardId } from '../core/board.js';
+import { boardPlans, readBoardRoute, boardSignature, boardTarget, boardPointIssue, boardObject, prepareBoardEdit, newBoardId } from '../core/board.js';
 import { locationsOf } from '../core/schedule.js';
 import { evaluateSceneAt } from '../core/evaluate.js';
 import { createNavigation } from '../core/nav.js';
@@ -30,6 +30,7 @@ export function initBoard(app) {
   let status = ''; let busy = false; let dialogOpen = !!app.boardRemote; let useStun = true; let paired = false;
   let zoom = { x: -13, z: -8, w: 26, h: 16 }; let gesture = null; let lastFrame = 0; let renderToken = 0;
   let lastSessionUI = '';
+  let moveDrag = null;
   let spaceTag = app.scene.meta?.set || 'stage';
   function fitRoom() {
     const b = spatialOf(app.scene).bounds;
@@ -61,7 +62,7 @@ export function initBoard(app) {
       h('div', { class: 'btn-row' }, h('button', { id: 'board-connect', onclick: () => { dialogOpen = !dialogOpen; renderSessions(); } }, app.boardRemote ? 'Connection' : 'Connect devices'),
         !app.boardRemote && h('button', { id: 'board-close', onclick: () => setOpen(false) }, 'Back to 3D'))),
     h('div', { class: 'board-workspace' }, h('div', { class: 'board-map-wrap' }, map, toolbar,
-      h('div', { class: 'board-map-legend' }, '● Actor  ·  ◇ Named location  ·  ① Waypoint  ·  Drag to adjust')), controls),
+      h('div', { class: 'board-map-legend' }, 'Drag actors and furniture to place them · Drag numbered waypoints to change a walk')), controls),
     h('footer', { class: 'board-transport' }, play, clock, clockLabel, h('span', { class: 'muted' }, app.boardRemote ? 'Playback follows the desktop' : 'Shared scene clock'),
       !app.boardRemote && h('button', { id: 'board-undo', onclick: () => app.undo() }, 'Undo')), dialog);
   document.body.append(root);
@@ -70,6 +71,54 @@ export function initBoard(app) {
   const owns = (r) => session.locks.some((l) => l.resource === r && l.owner === session.owner);
   const lockFor = (r) => session.locks.find((l) => l.resource === r && l.owner !== session.owner);
   const error = (e) => { status = e; if (dialogOpen) sessionError.textContent = e; renderControls(); };
+  function startMove(g) {
+    g.resource = g.actorId ? `actor:${g.actorId}` : 'set';
+    if (busy || !session.connected || lockFor(g.resource)) {
+      g.cancelled = true;
+      return error(!session.connected ? 'Connect to the desktop before moving objects.' : 'This actor or furniture is being edited.');
+    }
+    moveDrag = g; busy = true;
+    g.context = session.context; g.signature = boardSignature(app.scene, g.resource);
+    g.hadReservation = owns(g.resource);
+    g.ready = session.request('reserve', g.resource, { context: g.context });
+    status = 'Moving scene layout. Releasing returns playback to 0 s; Undo is available on the desktop.';
+    renderControls();
+  }
+  function cancelMove() {
+    const g = moveDrag;
+    if (!g || g.committing) return;
+    g.cancelled = true; moveDrag = null;
+    g.ready.then(async (res) => { if (res.ok && !g.hadReservation) await session.request('release', g.resource, { context: g.context }); })
+      .finally(() => { if (!moveDrag) { busy = false; renderControls(); } });
+    status = 'Move cancelled.'; renderControls(); renderMap();
+  }
+  async function finishMove(g) {
+    if (g.cancelled || moveDrag !== g) return;
+    const r = g.resource;
+    let saved = false;
+    try {
+      const reserved = await g.ready;
+      if (g.cancelled || moveDrag !== g) return;
+      if (!reserved.ok) return error(reserved.error);
+      if (g.context !== session.context || g.signature !== boardSignature(app.scene, r)) return error('The scene changed during the move. Try dragging again.');
+      if (Math.hypot(g.position[0] - g.display[0], g.position[2] - g.display[2]) < .001) { status = ''; return; }
+      const command = g.actorId ? { kind: 'actorPosition', actorId: g.actorId, position: g.position }
+        : { kind: 'objectPosition', collection: g.collection, id: g.objectId, position: g.position };
+      const prepared = prepareBoardEdit(command, app);
+      if (!prepared.ok) return error(prepared.errors.join(' '));
+      g.committing = true;
+      const res = await session.request('edit', r, { context: g.context, signature: g.signature, command, reviewedHealth: boardReviewedHealth(prepared) });
+      saved = res.ok;
+      status = res.ok ? `${g.actorId ? 'Starting position' : 'Furniture position'} saved. Undo is available on the desktop.${prepared.health.length ? ` ${prepared.health.length} new Blocking findings; review them in Health.` : ''}` : res.error;
+    } catch (e) { error(e.message); }
+    finally {
+      if (!g.cancelled && !saved && !g.hadReservation) await session.request('release', r, { context: g.context });
+      if (moveDrag === g) {
+        moveDrag = null; busy = false; renderControls(); renderMap();
+        if (g.keyboard) map.querySelector(g.actorId ? `[data-actor="${g.actorId}"]` : `[data-move-collection="${g.collection}"][data-move-id="${g.objectId}"]`)?.focus();
+      }
+    }
+  }
   function changed() { const d = draft(); if (d) { d.preview = null; d.dirty = true; } status = ''; renderMap(); renderControls(); }
   function blankRoute() {
     return { actorId, planId: newBoardId(), points: [], start: round(app.time), anchor: null,
@@ -151,11 +200,13 @@ export function initBoard(app) {
     const controlsNodes = [
       field('Actor', h('select', { id: 'board-actor', disabled: busy, onchange: (e) => selectActor(e.target.value) }, options(app.scene.actors.map((a) => [a.id, a.name]), actorId))),
       h('p', { id: 'board-reservation', class: other ? 'warn' : 'note', role: 'status' }, other ? `${other.name} is editing this actor.` : editable ? 'You are editing this actor. Your draft is local until Apply.' : d ? 'Draft kept. Reserve this actor again to continue.' : 'Choose an actor, then edit a route.'),
+      h('p', { class: 'note' }, 'Drag actors and furniture to place them (playback returns to 0 s). Drag numbered waypoints to change a walk. Escape cancels a move. Use Pan to move the map.'),
       field('Route', h('select', { id: 'board-route', disabled: !!d || busy, onchange: (e) => { chosenPlan = e.target.value; renderMap(); } },
         options([['', 'New route'], ...boardPlans(app.scene, actorId).map((id, i) => [id, `Route ${i + 1}`])], chosenPlan))),
       !editable && h('button', { id: 'board-edit', class: 'accent', disabled: !actorId || !!other || busy || !session.connected, onclick: editRoute }, d ? 'Resume draft' : 'Edit route'),
-      h('div', { class: 'board-tool-row', role: 'toolbar', 'aria-label': 'Board tools' }, ...[['route', 'Waypoints'], ['location', 'Locations'], ['pan', 'Pan']].map(([id, label]) =>
-        h('button', { id: `board-tool-${id}`, 'aria-pressed': String(tool === id), onclick: () => { tool = id; renderControls(); } }, label))),
+      h('div', { class: 'board-tool-row', role: 'toolbar', 'aria-label': 'Board tools' }, ...[['route', 'Waypoints'], ['location', 'Locations'], ['set', 'Furniture'], ['pan', 'Pan']].map(([id, label]) =>
+        h('button', { id: `board-tool-${id}`, disabled: busy, 'aria-pressed': String(tool === id), onclick: () => { tool = id; renderControls(); renderMap(); } }, label))),
+      tool === 'set' && h('p', { class: 'note' }, 'Drag furniture to move it. Actors and route handles let touches pass through, so chairs beneath actors can be grabbed.'),
       field('Level for new points', h('select', { id: 'board-level', onchange: (e) => { level = Number(e.target.value); } }, options([['0', 'Main floor'], ...(GALLERY ? [[String(GALLERY.y), 'Upper gallery']] : [])], String(level)))),
       tool === 'location' && h('p', { class: 'note' }, 'Tap the map to name a location. Tap a blue location to edit it; drag its diamond to move it. Built-in locations stay fixed.'),
       route && [
@@ -222,6 +273,7 @@ export function initBoard(app) {
   }
   function renderMap() {
     if (!open) return;
+    map.dataset.tool = tool;
     const { geometry: space, planPath } = createNavigation(app.scene);
     const { bounds: ROOM, gallery: GALLERY } = space;
     updateView();
@@ -233,10 +285,19 @@ export function initBoard(app) {
     for (let z = grid.minZ; z <= grid.maxZ; z++) bg.append(s('line', { x1: grid.minX, x2: grid.maxX, y1: z, y2: z, class: 'board-grid' }));
     const geometry = s('g', { class: 'board-furniture' });
     for (const o of space.display) {
+      const collection = o.pieceId ? 'setPieces' : o.propId ? 'props' : o.presetId ? 'preset' : null;
+      const id = o.pieceId || o.propId || o.presetId;
+      const object = collection && boardObject(app.scene, collection, id);
+      const moving = object && moveDrag?.collection === collection && moveDrag.objectId === id;
+      const parent = object ? s('g', { 'data-move-collection': collection, 'data-move-id': id, class: `board-object${moving ? ' dragging' : ''}`,
+        transform: moving ? `translate(${moveDrag.position[0] - object.position[0]} ${moveDrag.position[2] - object.position[2]})` : null,
+        tabindex: 0, role: 'button', 'aria-label': `Move ${o.label || id}` }) : geometry;
+      if (object) geometry.append(parent);
       const node = shape(o, { 'data-obstacle': o.id, 'data-piece': o.pieceId, 'data-prop': o.propId, class: o.placeholder ? 'board-placeholder' : null });
-      node.append(s('title', {}, o.label)); geometry.append(node);
+      node.append(s('title', {}, o.label)); parent.append(node);
       const center = o.kind === 'polygon' ? o.points.reduce((a, p) => [a[0] + p[0] / o.points.length, a[1] + p[1] / o.points.length], [0, 0]) : o.kind === 'rect' ? [(o.rect[0] + o.rect[2]) / 2, (o.rect[1] + o.rect[3]) / 2] : [o.x, o.z];
-      if (!o.chairId) geometry.append(s('text', { x: center[0], y: center[1], class: 'board-furniture-label' },
+      if (object) parent.append(s('circle', { cx: center[0], cy: center[1], r: hitRadius(), class: 'board-hit' }));
+      if (!o.chairId) parent.append(s('text', { x: center[0], y: center[1], class: 'board-furniture-label' },
         ({ table: 'CONFERENCE TABLE', stair_wall: 'STAIRS', side_table: 'SIDE TABLE', planter_front: 'PLANTER', planter_right: 'PLANTER' })[o.id] || o.label));
     }
     if (GALLERY) geometry.append(s('rect', { x: GALLERY.minX, y: GALLERY.minZ, width: GALLERY.maxX - GALLERY.minX, height: GALLERY.maxZ - GALLERY.minZ, class: 'board-gallery' }),
@@ -277,12 +338,14 @@ export function initBoard(app) {
   }
   function drawActors() {
     const layer = map.querySelector('#board-actors'); if (!layer) return;
+    const focused = layer.contains(document.activeElement) ? document.activeElement.closest('[data-actor]')?.dataset.actor : null;
     const state = evaluateSceneAt(app.schedule, app.scene, app.time);
     const actors = app.scene.actors.map((a) => {
       const st = state.actors[a.id]; if (!st) return null;
-      const [x, y, z] = st.position; const f = st.facing || 0;
+      const moving = moveDrag?.actorId === a.id && !moveDrag.cancelled;
+      const [x, y, z] = moving ? moveDrag.position : st.position; const f = st.facing || 0;
       const rowIndex = Object.values(state.actors).filter((b) => Math.abs(b.position[2] - z) < .4 && b.position[0] < x).length;
-      return s('g', { transform: `translate(${x} ${z})`, 'data-actor': a.id, class: `board-actor${a.id === actorId ? ' selected' : ''}`, style: `--actor-color:${app.actorColor(a.id)}`, tabindex: 0, role: 'button', 'aria-label': `Select ${a.name}` },
+      return s('g', { transform: `translate(${x} ${z})`, 'data-actor': a.id, class: `board-actor${a.id === actorId ? ' selected' : ''}${moving ? ' dragging' : ''}`, style: `--actor-color:${app.actorColor(a.id)}`, tabindex: 0, role: 'button', 'aria-label': `Select or move ${a.name}` },
         s('circle', { r: hitRadius(), class: 'board-hit' }), s('circle', { r: .27 }), s('line', { x1: 0, y1: 0, x2: Math.sin(f) * .55, y2: Math.cos(f) * .55 }),
         s('text', { x: 0, y: z < -3 ? -.55 - (rowIndex % 2) * .5 : .65 + (rowIndex % 2) * .5, 'text-anchor': 'middle' }, `${a.name}${y > 1 ? ' ↑' : ''}`));
     }).filter(Boolean);
@@ -292,6 +355,7 @@ export function initBoard(app) {
       if (ghost) actors.push(s('circle', { cx: ghost.position[0], cy: ghost.position[2], r: .32, class: 'board-ghost' }, s('title', {}, 'Draft preview at the scene clock')));
     }
     layer.replaceChildren(...actors);
+    if (focused) layer.querySelector(`[data-actor="${focused}"]`)?.focus({ preventScroll: true });
   }
   function pointAt(ev) {
     const pt = map.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
@@ -300,11 +364,30 @@ export function initBoard(app) {
   map.addEventListener('pointerdown', (ev) => {
     if (ev.button !== 0) return;
     ev.preventDefault(); pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    map.focus({ preventScroll: true });
     map.setPointerCapture(ev.pointerId);
-    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; gesture = { type: 'pinch', distance: Math.hypot(a.x - b.x, a.y - b.y) }; return; }
+    if (pointers.size === 2) { cancelMove(); const [a, b] = [...pointers.values()]; gesture = { type: 'pinch', distance: Math.hypot(a.x - b.x, a.y - b.y) }; return; }
     const actor = ev.target.closest('[data-actor]');
-    if (actor && tool !== 'pan') { selectActor(actor.dataset.actor); gesture = null; return; }
+    if (actor && tool !== 'pan') {
+      if (busy) return;
+      selectActor(actor.dataset.actor);
+      const display = evaluateSceneAt(app.schedule, app.scene, app.time).actors[actor.dataset.actor]?.position;
+      const initial = app.actor(actor.dataset.actor)?.position;
+      if (!display || !initial) return;
+      gesture = { type: 'actor', actorId: actor.dataset.actor, display: [...display], position: [...display], y: initial[1],
+        start: { x: ev.clientX, y: ev.clientY }, origin: pointAt(ev), moved: false };
+      return;
+    }
     const waypoint = ev.target.closest('[data-waypoint]'); const facing = ev.target.closest('[data-facing]'); const loc = ev.target.closest('[data-location]');
+    const furniture = ev.target.closest('[data-move-id]');
+    if (furniture && !waypoint && !loc && tool !== 'pan') {
+      if (busy) return;
+      const collection = furniture.dataset.moveCollection; const id = furniture.dataset.moveId;
+      const object = boardObject(app.scene, collection, id); if (!object) return;
+      gesture = { type: 'object', collection, objectId: id, display: [...object.position], position: [...object.position], y: object.position[1],
+        start: { x: ev.clientX, y: ev.clientY }, origin: pointAt(ev), moved: false };
+      status = `${object.name || object.label || id}: drag to move.`; renderControls(); return;
+    }
     if (waypoint && draft()) { selectedPoint = Number(waypoint.dataset.waypoint); renderControls(); }
     gesture = { type: tool === 'pan' ? 'pan' : waypoint ? 'waypoint' : facing ? 'facing' : loc ? 'location' : 'tap',
       index: waypoint ? Number(waypoint.dataset.waypoint) : null, locationId: loc?.dataset.location, start: { x: ev.clientX, y: ev.clientY }, last: pointAt(ev), moved: false };
@@ -321,6 +404,13 @@ export function initBoard(app) {
     }
     if (Math.hypot(ev.clientX - gesture.start.x, ev.clientY - gesture.start.y) < 4 && !gesture.moved) return;
     gesture.moved = true; const pt = pointAt(ev); const d = draft();
+    if (gesture.type === 'actor' || gesture.type === 'object') {
+      if (gesture.cancelled) return;
+      if (!gesture.ready) startMove(gesture);
+      if (gesture.cancelled) return;
+      gesture.position = [round(gesture.display[0] + pt.x - gesture.origin.x), gesture.y, round(gesture.display[2] + pt.z - gesture.origin.z)];
+      if (gesture.type === 'object') renderMap(); else drawActors(); return;
+    }
     if (gesture.type === 'pan') { zoom.x += gesture.last.x - pt.x; zoom.z += gesture.last.z - pt.z; updateView(); return; }
     if (gesture.type === 'waypoint' && d && owns(resource()) && !busy) {
       const old = boardTarget(app.scene, d.route.points[gesture.index].target);
@@ -338,6 +428,11 @@ export function initBoard(app) {
     pointers.delete(ev.pointerId); const g = gesture; gesture = null;
     if (!g || pointers.size || g.type === 'pinch') return;
     const pt = pointAt(ev);
+    if (g.type === 'actor' || g.type === 'object') {
+      if (g.moved) finishMove(g);
+      else if (g.type === 'object' && tool === 'route' && draft() && owns(resource())) addPoint([round(pt.x), level, round(pt.z)]);
+      return;
+    }
     if (!g.moved && g.type === 'location') {
       const loc = locationsOf(app.scene)[g.locationId];
       if (tool === 'location' && loc.custom) editLocation(g.locationId);
@@ -348,11 +443,33 @@ export function initBoard(app) {
     }
     renderControls(); renderMap();
   });
-  map.addEventListener('pointercancel', (ev) => { pointers.delete(ev.pointerId); gesture = null; });
+  map.addEventListener('pointercancel', (ev) => { pointers.delete(ev.pointerId); cancelMove(); gesture = null; });
+  map.addEventListener('lostpointercapture', (ev) => { if (pointers.has(ev.pointerId)) { pointers.delete(ev.pointerId); cancelMove(); gesture = null; } });
   map.addEventListener('wheel', (ev) => { ev.preventDefault(); zoomBy(ev.deltaY > 0 ? 1.12 : .88, pointAt(ev)); }, { passive: false });
   map.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && moveDrag && !moveDrag.committing) { ev.preventDefault(); ev.stopPropagation(); cancelMove(); gesture = null; return; }
     const actor = ev.target.closest('[data-actor]'); const wp = ev.target.closest('[data-waypoint]');
+    const furniture = ev.target.closest('[data-move-id]');
     if (actor && ['Enter', ' '].includes(ev.key)) { ev.preventDefault(); ev.stopPropagation(); selectActor(actor.dataset.actor); }
+    const delta = { ArrowLeft: [-.1, 0], ArrowRight: [.1, 0], ArrowUp: [0, -.1], ArrowDown: [0, .1] }[ev.key];
+    if (furniture && delta && tool !== 'pan' && !busy) {
+      ev.preventDefault(); ev.stopPropagation();
+      const collection = furniture.dataset.moveCollection; const id = furniture.dataset.moveId;
+      const object = boardObject(app.scene, collection, id);
+      if (object) {
+        const display = object.position;
+        const g = { collection, objectId: id, display, position: [round(display[0] + delta[0]), display[1], round(display[2] + delta[1])], keyboard: true };
+        startMove(g); if (!g.cancelled) finishMove(g);
+      }
+    }
+    if (actor && delta && tool !== 'pan' && !busy) {
+      ev.preventDefault(); ev.stopPropagation(); selectActor(actor.dataset.actor);
+      const display = evaluateSceneAt(app.schedule, app.scene, app.time).actors[actor.dataset.actor]?.position;
+      if (display) {
+        const g = { actorId: actor.dataset.actor, display, position: [round(display[0] + delta[0]), app.actor(actor.dataset.actor).position[1], round(display[2] + delta[1])], keyboard: true };
+        startMove(g); if (!g.cancelled) finishMove(g);
+      }
+    }
     if (wp && draft() && owns(resource()) && !busy) {
       const index = Number(wp.dataset.waypoint); const d = draft(); const pt = boardTarget(app.scene, d.route.points[index].target);
       const delta = { ArrowLeft: [-.1, 0], ArrowRight: [.1, 0], ArrowUp: [0, -.1], ArrowDown: [0, .1] }[ev.key];
@@ -438,7 +555,7 @@ export function initBoard(app) {
     open = on; root.hidden = !on; button.setAttribute('aria-pressed', String(on));
     document.body.classList.toggle('board-open', on);
     if (on) { if (app.viewfinder.open) app.viewfinder.setOpen(false); app.blocking.setOn(false); renderControls(); renderMap(); renderSessions(); }
-    else { gesture = null; pointers.clear(); scanStop?.(); for (const l of session.locks.filter((l) => l.owner === session.owner)) session.request('release', l.resource); }
+    else { cancelMove(); gesture = null; pointers.clear(); scanStop?.(); for (const l of session.locks.filter((l) => l.owner === session.owner)) session.request('release', l.resource); }
   }
   window.addEventListener('resize', () => { if (open) updateView(); });
   app.on('scene', () => {

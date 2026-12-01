@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-30
+verified: 2026-12-01
 ---
 
 # Canonical scene model
@@ -59,6 +59,19 @@ marks use IDs beginning `loc_`. The set owns built-in locations; the board edits
 custom scene locations only. Moving a custom mark changes all routes referencing
 it in that Take. Derived paths, walking durations, previews, reservations, owner
 IDs and device connections are never stored in the canonical scene.
+
+Direct board placement updates `actors[].position`, library `setPieces[].position`,
+or screen `props[].position`. Movable Scene 90 furniture uses an entry in the same
+canonical `setPieces` array: `{ id, kind: 'preset_placement', presetId, name?,
+position: [x,0,z] }`. Its position is the furniture's world-space origin, not a
+second copy of its mesh. `presetId` is a movable obstacle ID from Scene 90
+(table, chairs, side table, planters or boulders); duplicate targets, nonzero Y,
+rotation/scale overrides and unknown targets are dropped on import with warnings.
+`presetFurniture` resolves its default or authored placement. The original set
+mesh groups and derived footprints use the same translation. Generic library
+meshes skip these records. `tableOf(scene)` and preset landmarks follow moved
+furniture; resting props on the table receive the same translation in the edit.
+Prop ownership continues to change only through scheduled semantic events.
 
 Spatial footprints are also derived. `spatialOf(scene)` reads `meta.set`,
 `setPieces` and screen fixtures from the effective active-Take scene. Library

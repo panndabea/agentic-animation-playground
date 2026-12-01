@@ -44,6 +44,7 @@ export class SetPiecesView {
   constructor(scene3d) { this.root = new THREE.Group(); this.root.name = 'set-pieces'; scene3d.add(this.root); this.objs = new Map(); }
 
   sync(pieces = []) {
+    pieces = pieces.filter((p) => p.kind !== 'preset_placement');
     const want = new Map(pieces.map((p) => [p.id, p]));
     for (const [id, o] of this.objs) if (!want.has(id) || o.userData.kind !== want.get(id).kind || o.userData.label !== (want.get(id).label || want.get(id).name)) { this.root.remove(o); dispose(o); this.objs.delete(id); }
     for (const p of pieces) {
