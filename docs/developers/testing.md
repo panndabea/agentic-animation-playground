@@ -64,6 +64,9 @@ Full walk-through: [timeline → table slam](./timeline#the-scene-90-table-slam)
 
 - No real iPhone, no real webcam, no live OpenAI/OpenRouter/OpenAI Speech in automation.
 - TIMELINE-DET-002 (no computed times in the scene) has no dedicated test.
-- Safari is not covered.
+- Safari itself is not covered. The viewfinder pairing test forces the vendored
+  import-map shim on the simulated phone, and `tests/unit/vendor-compat.test.js`
+  guards against the known Safari 15 class-static-block syntax blocker and
+  checks the lowered Three.js type flags. Neither is an iOS hardware test.
 - Generated-voice timing assertions are loose on CI (software rendering is slow).
 - The cost-optimized `main` deployment relies on pull requests and branch protection; a direct push receives unit/docs verification but no automatic Playwright run.

@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-24
+verified: 2026-12-01
 ---
 
 # Developer quickstart
@@ -10,6 +10,12 @@ You can run, test and change the app without help from the original author. Ever
 ## Project overview
 
 A static web app: `index.html` loads ES modules from `js/` and Three.js r187 from `vendor/` through an import map. There is **no build step for the app** and **no backend**. GitHub Pages serves the repository files as they are. Node is only needed for the dev server, tests and the docs.
+
+After updating Three.js, run `npm run vendor` and commit the generated files.
+The vendoring script uses esbuild to lower syntax unsupported by Safari 15
+(including class static initialization blocks in r187), while preserving module
+paths and names. Files that need no lowering are copied unchanged. This runs
+only during dependency maintenance; users still open the static app directly.
 
 ## Repository organization
 
