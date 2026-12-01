@@ -13,7 +13,7 @@ Each step says whether it is fully implemented. Where it is not, the step says s
 
 Open the app and choose **Szene 90 öffnen** on the start screen. The **Szene** overview shows the original screenplay excerpt beside the live crisis room, with ten figures and cameras 90A–90D. Choose **Bühne öffnen** to continue. The four top tabs—**Szene**, **Bühne**, **Inszenierung**, **Kamera**—can be revisited freely. Imports and empty stages are under **Eigenes Drehbuch oder leere Bühne**; existing projects appear below the example. **Load Scene 90** is also available in the **•••** project menu.
 
-![Scene 90 on the stage](/screenshots/stage-scene90.png)
+![Scene 90 preparation: screenplay and live stage](/screenshots/workflow-scene90-preparation.png)
 
 ## 2. Identify Lackner, Falk and Rothier (implemented)
 
@@ -41,9 +41,9 @@ Select Falk. His reach for the laser pointer has a *contact* and a *secured* mar
 
 ## 7. Rehearse the table slam (implemented)
 
-Choose **Tischschlag** in the moment strip. The inspector selects Lackner and shows its reference to Rothier’s line 17, the authored offset, and linked reactions. **Moment abspielen** rehearses a short range around the action. **Versatz (s)** retimes the anchored action and dependent reactions with normal Take-scoped undoable edits. About 0.9 s after his line ends, Lackner's palm hits the table: that moment is the event `lackner.table_slam.impact`. At impact the technician and the paper sorter freeze, the officials who were reaching freeze mid-reach, and everyone turns to look at Lackner. His "STOP!" line starts 80 ms after impact.
+Choose **Tischschlag** in the moment strip. The inspector selects Lackner and shows its reference to Rothier’s line 17, the authored offset, and linked reactions. **Moment abspielen** rehearses a short range around the action. **Versatz (s)** retimes the anchored action and dependent reactions with normal Take-scoped undoable edits. The action starts 0.9 s after Rothier’s line ends; its compiled impact is the event `lackner.table_slam.impact`. At impact the technician and the paper sorter freeze, the officials who were reaching freeze mid-reach, and everyone turns to look at Lackner. His "STOP!" line starts 80 ms after impact.
 
-![The room frozen at the table slam](/screenshots/table-slam.png)
+![Inszenierung: retimed table-slam action and linked reactions](/screenshots/workflow-scene90-directing.png)
 
 ## 8. Watch synchronized reactions (implemented)
 

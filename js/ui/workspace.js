@@ -24,7 +24,7 @@ export function initWorkspace(app) {
   };
   const startBlank = () => { app.newProject({ title: 'Empty stage', kind: 'blank' }, blankScene(), 'Empty stage — add a room, actors and props from the Library.'); closeLanding(); app.workflow?.setStep('stage'); app.library.show('library'); };
   const startExample = () => { app.openExample({ assembled: false }); closeLanding(); show('script'); };
-  const rehearseExample = () => { app.openExample(); closeLanding(); app.workflow?.setStep('scene'); };
+  const rehearseExample = () => { app.openExample(); closeLanding(); app.workflow?.setStep('scene'); $('overview-open-stage')?.focus(); };
   const startImport = (text, name) => {
     const p = createProject({ title: name || 'Imported screenplay', kind: 'import', text, scene: blankScene() });
     app.openProject(p, blankScene(), `Imported ${name || 'screenplay'} (${parseScreenplay(text).scenes.length} scene(s)).`);
@@ -71,7 +71,7 @@ export function initWorkspace(app) {
           h('button', { type: 'button', class: 'ghost danger', 'aria-label': `Delete ${r.title}`, onclick: () => { if (confirm(`Delete “${r.title}” from this browser?`)) { deleteProject(r.id); renderLanding(); } } }, '✕'))))) : null,
       h('p', { class: 'fineprint' }, 'Projects are stored in this browser. Export them as JSON from the top bar. An API key is only requested when you start an AI analysis.')));
   }
-  function openLanding() { renderLanding(); landing.hidden = false; document.body.classList.add('landing-open'); (landing.querySelector('.recent-open') || $('start-example')).focus(); }
+  function openLanding() { renderLanding(); landing.hidden = false; document.body.classList.add('landing-open'); (landing.querySelector('.recent-open') || $('start-scene90')).focus(); }
   function closeLanding() { landing.hidden = true; document.body.classList.remove('landing-open'); }
   $('btn-projects').onclick = openLanding;
   landing.addEventListener('keydown', (e) => { if (e.key === 'Escape' && listProjects().length) closeLanding(); });

@@ -17,7 +17,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .tools-menu-body button, .tools-menu-body .btn { padding: 8px 11px; }
 .menu-heading { margin: 0 0 12px; font-size: 12px; color: var(--muted); }
 .workflow-ui { font-size: 13px; }
-.workflow-ui .topbar { height: 68px; padding: 0 24px; gap: 24px; background: #202123; }
+.workflow-ui .topbar { height: 68px; padding: 0 24px; gap: 24px; background: #202123; position: relative; z-index: 24; }
+.workflow-ui .board { top: 68px; }
 .workflow-ui .brand { display: flex; align-items: center; gap: 20px; min-width: 0; }
 .workflow-ui #btn-projects { border-left: 1px solid var(--line-2); border-radius: 0; padding-left: 20px; min-width: 0; max-width: 240px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .workflow-ui .take-indicator { border: 0; font-size: 0; color: var(--text); background: transparent; white-space: nowrap; }
@@ -141,6 +142,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 }
 @media (max-width: 900px) {
   .workflow-ui .topbar { height: 104px; flex-wrap: wrap; gap: 0; align-content: space-between; padding-top: 10px; }
+  .workflow-ui .board { top: 104px; }
   .workflow-ui .brand { flex: 1; }
   .workflow-nav { order: 3; width: 100%; height: 48px; justify-content: center; }
   .workflow-ui .layout { height: calc(100dvh - 164px); grid-template-columns: minmax(0, 1fr) 280px; }

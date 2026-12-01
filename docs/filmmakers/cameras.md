@@ -15,7 +15,7 @@ Switch to **Kamera** in the top bar. A large monitor shows the selected setup, w
 
 On the stage, open **Ansicht** to reveal **+ Camera from view**, **Move** and **Rotate**. Enable **Cameras** to reveal the camera icons before using transform tools. They start hidden and never appear in captured images.
 
-![Camera Studio with four monitors](/screenshots/studio.png)
+![Camera 90B in the focused workspace with four thumbnails](/screenshots/workflow-scene90-camera.png)
 
 ## 12. Use the iPhone viewfinder
 

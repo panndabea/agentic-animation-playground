@@ -120,14 +120,21 @@ export function initInspector(app) {
         .map((id) => app.scene.rules.find((r) => r.id === id)).filter(Boolean);
       return h('section', { class: 'moment-details', id: 'selected-moment' },
         h('h3', {}, title),
-        h('p', { class: 'muted' }, line ? `Nach ${app.actorName(line.speaker)} · ${line.id} (${act.anchor.edge === 'start' ? 'Beginn' : 'Ende'})`
+        h('p', { class: 'muted' }, line ? `Nach ${app.actorName(line.speaker)} · ${line.id} (${act.anchor.edge === 'end' ? 'Ende' : 'Beginn'})`
           : source ? `Nach ${app.actorName(source.actorId)} · ${act.anchor.event || 'complete'}` : `Beginn bei ${fmt(s.start)} s`),
         line ? h('blockquote', { class: 'moment-quote' }, line.text) : null,
         act.anchor ? h('div', { class: 'form' }, h('label', { for: 'act-offset' }, 'Versatz (s)'),
           numIn('act-offset', (act.anchor.offsetMs || 0) / 1000, -20, 20, 0.05, (v) => setAct((x) => { x.anchor.offsetMs = Math.round(v * 1000); }), 'Versatz in Sekunden')) : null,
         linked.length ? h('div', {}, h('h3', {}, 'Reaktionen'), h('ul', { class: 'moment-reactions' }, linked.map((r) => h('li', {}, r.label ||
           `${r.targetGroup ? 'Gruppe' : app.actorName(r.targetActorId)} · ${{ freeze: 'Bewegung stoppen', lookAt: 'Blick ausrichten', gesture: 'Geste' }[r.reaction.type] || r.reaction.type}`)))) : null,
-        h('button', { type: 'button', id: 'moment-play', class: 'accent', onclick: () => app.workflow?.preview(s.start - 1.5, Math.max(s.end + 1, s.start + 4)) }, '▶ Moment abspielen'));
+        h('button', { type: 'button', id: 'moment-play', class: 'accent', onclick: () => app.workflow?.preview(s.start - 1.5, Math.max(s.end + 1, s.start + 4)) }, '▶ Moment abspielen'),
+        h('details', { id: 'moment-properties' }, h('summary', {}, 'Aktion im Detail'),
+          act.script ? h('p', { class: 'note' }, act.script) : null,
+          h('p', { class: 'note' }, `${fmt(s.start)}–${fmt(s.end)} s · ${deps} verknüpfte Reaktionen`),
+          h('button', { type: 'button', class: 'danger', onclick: () => {
+            app.edit((sc) => { sc.actions = sc.actions.filter((x) => x.id !== s.id); });
+            app.toast('Aktion entfernt. Abhängige Verweise in der Szenenprüfung kontrollieren; Undo stellt die Aktion wieder her.');
+          } }, 'Aktion entfernen')));
     }
     return h('div', {},
       h('h3', {}, `Selected action · ${s.id}`),

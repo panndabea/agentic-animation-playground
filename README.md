@@ -191,7 +191,7 @@ timeline, playback clock and set of rules. Camera Studio offers a focused main
 monitor with four thumbnails, plus an optional four-monitor wall. Opening the
 shot list keeps the camera workspace active.
 
-![Camera Studio — Demo B at t = 1.45 s seen by four synchronized cameras](docs/camera-studio.png)
+![Scene 90 camera workspace: selected 90B monitor and four synchronized thumbnails](docs/public/screenshots/workflow-scene90-camera.png)
 
 - **Cameras (max. 16 saved setups, four monitored)** live in `scene.cameras` and are exported, imported,
   autosaved and validated (bad values are clamped or dropped). Demo B starts with Master Wide, Medium (Lena), Reaction (Tom)
