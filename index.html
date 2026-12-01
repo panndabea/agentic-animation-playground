@@ -2,14 +2,22 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0e12">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Viewfinder">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Agentic Animation Playground</title>
   <meta name="description" content="Browse real Quaternius animations on a 3D mannequin and direct up to twelve actors with semantic cues, reaction rules and an optional Nebius AI Director.">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="data:,">
+  <link rel="manifest" href="assets/viewfinder.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/viewfinder-180.png">
   <link rel="stylesheet" href="css/app.css">
   <!-- import-map polyfill for older Safari (iOS < 16.4); inert where import maps are native -->
   <script>
+    // Hide the desktop shell before the phone's modules/assets finish loading.
+    if (new URLSearchParams(location.search).get('viewfinder') === 'phone' && new URLSearchParams(location.search).get('board') !== 'companion') document.documentElement.classList.add('viewfinder-entry');
     // iOS < 15.4 (e.g. older iPhone 7 updates): the app only clones JSON data and uses .at() on arrays/strings
     if (!window.structuredClone) window.structuredClone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
     if (!Array.prototype.at) { const at = function (i) { i = Math.trunc(i) || 0; if (i < 0) i += this.length; return this[i]; }; Object.defineProperty(Array.prototype, 'at', { value: at, configurable: true, writable: true }); Object.defineProperty(String.prototype, 'at', { value: at, configurable: true, writable: true }); }

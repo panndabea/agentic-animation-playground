@@ -126,6 +126,19 @@ Adding a provider: add a preset in [`js/core/ai.js`](https://github.com/panndabe
 
 ## Tracking provider contract
 
+The phone entry is `?viewfinder=phone`, also the permanent manifest start URL.
+`viewfinderOfferCode(input)` in `js/core/viewfinder-entry.js` returns a syntactically
+valid offer code or null; WebRTC validates its SDP when it is used. It accepts a raw `O1.…` offer or an HTTP(S) phone Viewfinder
+link; rejects answers, board URLs, malformed input and strings over 64,000
+characters; and never navigates, persists data or changes the link protocol.
+`initPhoneLink(app)` in `js/ui/vfphone.js` returns `{ link, drop, useOffer,
+openPairing }`. Offer/answer state and scanner frames are memory-only. Scanning
+requires an explicit tap, releases its media tracks on completion/cancellation
+or page hiding, and leaves manual paste available on failure. The camera-drop
+button is enabled only with a connected link and a validated desktop revision.
+Tests: `tests/unit/viewfinder-entry.test.js`, `tests/e2e/viewfinder-phone.spec.js`
+and `tests/e2e/viewfinder-link.spec.js`.
+
 Classes in [`js/tracking/providers.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/tracking/providers.js): `GyroTrackingProvider` (device orientation) and `MarkerTrackingProvider` (ArUco marker pose from the phone camera, in a worker). Each supplies camera poses to the phone viewfinder, which sends them to the desktop as validated link messages (`makeMessage` / `parseMessage` in [`js/core/link.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/link.js), `MESSAGE_TYPES`). Lost tracking is reported, never extrapolated. Tests: `tests/unit/tracking.test.js`, `tests/e2e/viewfinder-marker.spec.js`.
 
 ## Voice engine contract

@@ -1,0 +1,15 @@
+{
+  "id": "../?viewfinder=phone",
+  "name": "Agentic Viewfinder",
+  "short_name": "Viewfinder",
+  "description": "Frame and save cameras in your connected Agentic Previs scene.",
+  "start_url": "../?viewfinder=phone",
+  "scope": "../",
+  "display": "standalone",
+  "background_color": "#0b0e12",
+  "theme_color": "#0b0e12",
+  "icons": [
+    { "src": "icons/viewfinder-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/viewfinder-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

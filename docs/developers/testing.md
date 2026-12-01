@@ -68,5 +68,9 @@ Full walk-through: [timeline → table slam](./timeline#the-scene-90-table-slam)
   import-map shim on the simulated phone, and `tests/unit/vendor-compat.test.js`
   guards against the known Safari 15 class-static-block syntax blocker and
   checks the lowered Three.js type flags. Neither is an iOS hardware test.
+- `tests/e2e/viewfinder-phone.spec.js` checks manifest/icon paths under the Pages
+  subdirectory, small portrait/landscape layouts, in-app pairing and real QR
+  decoding from a synthetic camera stream, including camera release. It does
+  not install an iOS Home Screen app or verify real device permissions.
 - Generated-voice timing assertions are loose on CI (software rendering is slow).
 - The cost-optimized `main` deployment relies on pull requests and branch protection; a direct push receives unit/docs verification but no automatic Playwright run.

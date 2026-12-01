@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-12-01
 ---
 
 # Cameras and the iPhone viewfinder
@@ -21,15 +21,25 @@ On the stage, **+ Camera from view**, **Move** and **Rotate** place cameras dire
 
 Walk around the virtual set with your phone as the camera.
 
-1. On the desktop click **Connect Viewfinder**. A QR code appears.
+1. On the desktop click **Connect Viewfinder → Create pairing code**. A QR code appears.
 2. Scan it with the iPhone (Safari). The phone shows a second QR code; hold it up to the desktop webcam, or copy the text over.
-3. Once connected, the phone shows the scene through its own camera. Move with the on-screen joystick, turn by moving the phone (gyro) or use a printed marker for position tracking.
+3. Once connected, the phone shows the scene through its own camera. Tap **Move** to reveal the movement pad. Open **⚙** to choose gyro or marker tracking, guides and calibration.
 4. **Drop Camera** on the phone saves that view as a new camera on the desktop; the desktop confirms it.
 
 There is no server in between: the two devices talk directly. Both must be on a network that allows that.
 
+For more screen space, open `?viewfinder=phone` in Safari and choose **Share →
+Add to Home Screen**. Launch the **Viewfinder** icon, then use **Scan desktop QR**
+inside the app, or paste a fresh desktop link. The permanent app entry does not
+save old pairing codes. Safari's toolbars disappear in the installed app; the
+system status bar may remain. An internet connection is needed to load the app.
+
+During framing, the connection status, focal length, **Move**, **Drop Camera**
+and settings stay visible. The pairing dialog closes after connecting. Tap the
+connection status to pair again or disconnect; the other controls are in settings.
+
 ::: warning Tested how?
-The pairing and camera drop are tested automatically with two desktop browser windows. Real iPhone testing is manual: please report problems. See [Known limitations](/known-limitations).
+Pairing, camera drop and the mobile layout are tested automatically with desktop browser windows and simulated camera frames. Home Screen installation and actual iPhone camera/sensor permissions still need a device test. See [Known limitations](/known-limitations).
 :::
 
 Details: [iPhone Viewfinder](/viewfinder).

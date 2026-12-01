@@ -767,6 +767,10 @@ function applyMocapOverride() {
 }
 
 async function main() {
+  app.boardRemote = new URLSearchParams(location.search).get('board') === 'companion';
+  app.phoneMode = app.boardRemote || new URLSearchParams(location.search).get('viewfinder') === 'phone';
+  document.body.classList.toggle('phone-mode', app.phoneMode);
+  document.body.classList.toggle('viewfinder-phone', app.phoneMode && !app.boardRemote);
   stage = new Stage($('viewport'));
   app.stage = stage;
   try {
@@ -783,9 +787,6 @@ async function main() {
     throw err;
   }
   $('loading').hidden = true;
-  app.boardRemote = new URLSearchParams(location.search).get('board') === 'companion';
-  app.phoneMode = app.boardRemote || new URLSearchParams(location.search).get('viewfinder') === 'phone';
-  document.body.classList.toggle('phone-mode', app.phoneMode);
   app.pieces = new SetPiecesView(stage.scene);
   let project = loadProject(activeProjectId());
   let scene = null;
@@ -830,7 +831,7 @@ async function main() {
   app.seek(0);
   app.emit('scene');
   document.body.dataset.ready = 'true';
-  if (!saved && !app.workspace.landingOpen) app.toast('Demo B loaded — press ▶ (Space) to play the scene, or pick any clip on the left.');
+  if (!app.phoneMode && !saved && !app.workspace.landingOpen) app.toast('Demo B loaded — press ▶ (Space) to play the scene, or pick any clip on the left.');
   requestAnimationFrame(frame);
 }
 

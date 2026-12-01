@@ -27,7 +27,9 @@ that the complete viewfinder has been verified on an iPhone 7.
    link `…?viewfinder=phone#O1.<session>.<offer>`; the code sits in the URL
    fragment, so it never reaches the web server.
 2. iPhone: scan it with the Camera app (or open the link via AirDrop /
-   Universal Clipboard). The page answers with an `A1.…` code (QR + copy).
+   Universal Clipboard). Alternatively, open the installed Viewfinder and use
+   **Scan desktop QR**, or paste the link into **Desktop link or offer code** →
+   **Use desktop link**. The page answers with an `A1.…` code (QR + copy).
 3. Desktop: hold the phone up to the webcam (*Scan answer with webcam*) or
    paste the answer. With a Mac, *Copy answer* on the iPhone + paste on the
    Mac works through Universal Clipboard.
@@ -39,6 +41,48 @@ The phone generates its answer after the app's 3D assets finish loading. If it
 stays on the desktop layout with “Animations loading…”, startup has not finished;
 there is no answer code yet. After an answer is generated the offer is removed
 from the URL, so reloading that page requires scanning a fresh desktop offer.
+
+## Add the Viewfinder to the Home Screen
+
+Open the app's `?viewfinder=phone` page in Safari, then choose **Share → Add to
+Home Screen**. Launch the new **Viewfinder** icon. The installed app requests
+standalone display, removing Safari's address and bottom toolbars; the system
+status bar may remain. The iOS-specific metadata supports Safari 15, with
+safe-area padding for the controls. See [Apple's web-app configuration guide](https://developer.apple.com/library/archive/documentation/AppleApplications/Reference/SafariWebContent/ConfiguringWebApplications/ConfiguringWebApplications.html).
+
+The manifest in `assets/viewfinder.webmanifest` has a permanent phone start URL
+with no offer, answer or session. Its start, scope and icons resolve relative to
+the deployed project path, including GitHub Pages subdirectories. On older iOS,
+do not expect a QR opened by the system Camera app to switch into the installed
+app. Instead, open the Home Screen icon first and scan the desktop QR inside it,
+or paste the desktop's link. Return the resulting answer to the desktop as usual.
+Reloading or reopening the app starts a fresh pairing flow; sessions and codes
+are kept in memory only. This is an online Home Screen app: no service worker or
+offline asset cache is installed.
+
+## A clear camera view on the phone
+
+After connecting, the pairing dialog closes. The camera view keeps only a small
+connection button, focal-length selector, settings button, **Move** and
+**Drop Camera** visible. **Move** toggles the movement pad and speed controls;
+hiding it releases held movement. The settings sheet contains custom focal
+length, sensor, tracking mode, playback, stills, JSON export, guides, position
+and calibration. Tracking warnings remain visible over the frame.
+
+Tap the connection status to reopen the pairing panel or disconnect. A lost or
+failed connection opens that panel, pauses the local clock, and disables camera
+drops. **Drop Camera** also stays disabled until the desktop scene arrives and
+while waiting for the save acknowledgement. The desktop Viewfinder retains its
+existing layout.
+
+![Compact phone camera view after connecting, simulated in Chromium](/screenshots/viewfinder-phone-landscape.png)
+
+The in-app scanner requests the rear camera only after **Scan desktop QR** is
+tapped. A valid scan returns to the answer flow and releases its camera stream.
+Closing the panel, stopping the scan, hiding/leaving the page or a camera error
+also releases the scanner. Permission denial leaves paste available. Frames
+are analyzed locally, never stored or uploaded. Scanned links are parsed as
+pairing data; the app never navigates to them.
 
 Signalling is non-trickle (the code is created once ICE gathering finished),
 so one code per direction. SDP is reduced to the data-channel lines.
@@ -121,6 +165,7 @@ sensor, aspect, horizontal FOV, height, framing target, tracking state, time.
 | What | How |
 | --- | --- |
 | Pairing, Connected only after a round trip, Scene 90 mirrored, seek sync, Drop Camera → 90E with ack, duplicate drop, disconnect | `tests/e2e/viewfinder-link.spec.js`: two Chromium contexts, real WebRTC, STUN off |
+| Permanent Home Screen entry and icons, portrait/landscape controls, denied scanner permission, real QR decoding from synthetic camera frames, camera release, fresh pairing after reload | `tests/e2e/viewfinder-phone.spec.js`: Chromium phone simulation, not iOS installation |
 | Marker detection, calibration without jump, translation from marker size, marker lost holds position | `tests/e2e/viewfinder-marker.spec.js`: canvas stream with the printed marker as camera |
 | Pose maths, calibration, reprojection error, protocol validation, clock offset, pairing codes | `tests/unit/tracking.test.js`, `tests/unit/link.test.js` |
 
