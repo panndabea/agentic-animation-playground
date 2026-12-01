@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-30
+verified: 2026-12-01
 ---
 
 # Module contracts
@@ -35,6 +35,11 @@ from the effective scene. `PIECE_PARTS`, `SCREEN_PARTS`, `PLANTER_LEAF` and
 and floor projections. `floorTransform` applies canonical translation, Y-rotation
 and scale; `insideFootprint` tests rectangles, circles and rotated polygons with
 actor clearance. These derived data are never serialized scene fields.
+`presetFurniture(scene, id)` resolves movable preset furniture as
+`{ id, label, position, origin, offset }` or null. `tableOf(scene)` returns its
+current table bounds and height. `syncCrisisRoom(set, scene)` in the renderer
+applies placements to original mesh groups. Application calls to
+`surfaceAt(point, scene)` use these current preset surfaces for prop placement.
 
 `createNavigation(scene)` in `js/core/nav.js` creates one isolated navigation
 instance: `{ geometry, chairSeat, planPath, planApproach, sweptCells, nearestFree,
@@ -51,7 +56,16 @@ uses the same current-scene footprints.
 [`js/core/board.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/board.js)
 exports `prepareBoardEdit(command, { scene, clipDuration, clipMarkers })`, returning
 `{ ok, errors, warnings, health, nextScene?, schedule? }` without mutating its input.
-A command is either `{ kind: 'route', route }` or `{ kind: 'location', location }`.
+Commands are `{ kind: 'route', route }`, `{ kind: 'location', location }`,
+`{ kind: 'actorPosition', actorId, position }`, or
+`{ kind: 'objectPosition', collection, id, position }`. Object collections are
+`setPieces` (library objects), `props` (screen fixtures), or `preset` (movable
+Scene 90 furniture). Positions are finite `[x,y,z]` within the working area;
+layout edits preserve the existing level. Actor destinations reject solid
+obstacles; an actor with a sitting posture or rest clip can be placed at a real chair seat.
+Object translation preserves rotation/scale. `boardObject` resolves
+editable furniture; `boardEditResource` maps actor edits to `actor:<id>`, location
+edits to `locations`, and furniture edits to `set`.
 Routes have `actorId`, `planId` (`board_` prefix), 1–32 `points: [{ target }]`
 (named location ID or `[x,y,z]`), `style`, `standUp`, `facingDeg` (number or null),
 `waitMs`, and `start` or a dialogue `anchor`. The board restricts coordinates to
@@ -61,12 +75,13 @@ cue references when replacing a route. Scene Health findings remain reviewable.
 board plan IDs. `boardSignature(scene, resource)` fingerprints an actor's authored
 inputs (or `locations`) and spatial inputs, including furniture and screen
 transforms. Unrelated actors can commit concurrently; changing the set invalidates
-old previews. Object property order is ignored.
+old previews. `set` fingerprints include spatial inputs and props carried by a
+moved table. Object property order is ignored.
 
 [`js/net/board-session.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/net/board-session.js)
 exports `initBoardHost(app)` and `initBoardCompanion(app)`. Each uses
 `request(action, resource, extra)` → Promise of `{ requestId, ok, error? }`, with
-`reserve | release | edit`, resource `actor:<id> | locations`, context
+`reserve | release | edit`, resource `actor:<id> | locations | set`, context
 `<projectId>/<takeId>`, and, for edits, a resource `signature`, narrow `command`
 and `reviewedHealth` finding strings. Host validation requires the matching
 reservation, context, unchanged resource and review of current findings; commits
@@ -74,11 +89,16 @@ use `app.commit(..., { scope: 'take' })`. Request IDs make retried delivery
 idempotent (bounded in-memory cache). Reservations expire after 30 s, renew every
 10 s and are cleared on Take/project changes or disconnect. Four board peers are
 supported alongside the existing Viewfinder.
+Direct drags reserve automatically and keep their live feedback local until release.
+The host revalidates the narrow command and commits once. Setup moves pause and
+seek the shared clock to zero; cancelling a drag creates no scene or history edit.
+Route and location authoring retain their existing preview/save flow.
 
 Additive link-v1 messages in `js/core/link.js` are `boardRequest`, `boardReply`
 and `boardState` (serialized effective scene, Take context, reservations and
 recipient owner ID). Existing version/session/schema checks apply. The host also
-sends existing `time` messages; companion boards cannot control the shared clock.
+sends existing `time` messages; companion boards follow the shared clock, including
+the host's pause/return to zero after an acknowledged layout edit.
 `?board=companion#O1.…` starts a memory-only companion, clears the pairing fragment
 after answering and mirrors validated snapshots through `app.mirrorScene` without
 resetting its selection or clock. No API key or project storage is transferred.
@@ -87,7 +107,8 @@ The Director's scene context includes `namedLocations: [{ id, label }]` alongsid
 the existing `locations` ID list, including custom marks on scenes without a set.
 Tests: `tests/unit/board.test.js`, `tests/unit/link.test.js`,
 `tests/unit/spatial.test.js`, `tests/e2e/board.spec.js`,
-`tests/e2e/board-scene.spec.js` and existing Blocking/Viewfinder regression specs.
+`tests/e2e/board-scene.spec.js`, `tests/e2e/board-drag.spec.js` and existing
+Blocking/Viewfinder regression specs.
 
 ## AI provider contract
 

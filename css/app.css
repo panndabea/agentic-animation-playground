@@ -429,7 +429,7 @@ body.mode-studio .blocking-panel, .vf-open .blocking-panel { display: none; }
 .board-field { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
 .board-field input, .board-field select { width: 100%; color: var(--text); min-height: 36px; }
 .board-controls button { min-height: 36px; }
-.board-tool-row { display: flex; gap: 4px; }
+.board-tool-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .board-tool-row button { padding: 5px 8px; flex: 1; }
 .board-coordinates { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .board-coordinates > button { grid-column: 1 / -1; }
@@ -451,6 +451,12 @@ body.mode-studio .blocking-panel, .vf-open .blocking-panel { display: none; }
 .board-hit { fill: transparent !important; stroke: none !important; }
 .board-actor > circle:not(.board-hit) { fill: var(--actor-color); stroke: #0c1016; stroke-width: .04; }
 .board-actor.selected > circle:not(.board-hit) { stroke: #fff; stroke-width: .07; }
+.board-actor { cursor: grab; }
+.board-actor.dragging { cursor: grabbing; opacity: .8; }
+.board-object { cursor: grab; }
+.board-object.dragging { cursor: grabbing; opacity: .7; }
+.board-map[data-tool="set"] .board-actor, .board-map[data-tool="set"] .board-location, .board-map[data-tool="set"] .board-waypoint, .board-map[data-tool="set"] .board-facing { pointer-events: none; }
+.board-map[data-tool="set"] .board-actor { opacity: .45; }
 .board-actor line { stroke: #fff; stroke-width: .05; pointer-events: none; }
 .board-actor text { fill: #eaf0f8; font-size: var(--board-label-size, .23px); paint-order: stroke; stroke: #10151c; stroke-width: .07; pointer-events: none; }
 .board-map.compact-labels .board-actor:not(.selected) text { display: none; }

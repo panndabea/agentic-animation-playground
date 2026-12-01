@@ -6,8 +6,7 @@
 // Computed times are never written back into the scene.
 import { wordTime } from './voice.js';
 import { createNavigation, pointAlong } from './nav.js';
-import { TABLE } from './set90.js';
-import { builtInLocations } from './spatial.js';
+import { builtInLocations, tableOf } from './spatial.js';
 import { BUSINESS, REACH_M, can, surfaceAt, pointTargetOf } from './props.js';
 
 export const EVENT_START = 'start';
@@ -146,6 +145,7 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
 function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
   const { planPath, planApproach, sweptCells, nearestFree, isFree, chairSeat } = navigation;
   const scene = effectiveScene(sceneIn);
+  const TABLE = tableOf(scene);
   const locations = locationsOf(scene);
   const actors = new Map(scene.actors.map((a) => [a.id, a]));
   const segments = [];
@@ -278,7 +278,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
       if (gesture === 'reach' && prop) {
         if (prop.kind && !can(prop, 'pickUp') && !can(prop, 'reach')) { warnings.push(`${base.id}: ${prop.id} (${prop.kind}) cannot be picked up`); return null; }
       }
-      if (gesture === 'putDown' && !surfaceAt(target)) { warnings.push(`${base.id}: [${target.join(', ')}] is not on a surface; ${spec.propId || 'the prop'} would float or intersect`); return null; }
+      if (gesture === 'putDown' && !surfaceAt(target, scene)) { warnings.push(`${base.id}: [${target.join(', ')}] is not on a surface; ${spec.propId || 'the prop'} would float or intersect`); return null; }
       if (gesture === 'business' && !BUSINESS[spec.business]) { warnings.push(`${base.id}: unknown business "${spec.business}" (available: ${Object.keys(BUSINESS).join(', ')})`); return null; }
       if (gesture === 'reach' && spec.propId && secured) secured.prop = { op: 'attach', propId: spec.propId, actorId, hand };
       if (gesture === 'putDown' && spec.propId && released) released.prop = { op: 'place', propId: spec.propId, position: target };
@@ -745,7 +745,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
     }
     if (spec.gesture === 'putDown') {
       const p = [round3(c.position[0] + Math.sin(c.facing) * 0.5), TABLE.topY, round3(c.position[2] + Math.cos(c.facing) * 0.5)];
-      if (spec.surface === 'floor' || !surfaceAt(p)) p[1] = 0; // in front of the actor: on the table when there is one, else the floor
+      if (spec.surface === 'floor' || !surfaceAt(p, scene)) p[1] = 0; // in front of the actor: on the table when there is one, else the floor
       return p;
     }
     warn.push(`${id}: gesture ${spec.gesture} needs a target`);

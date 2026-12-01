@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { loadLibrary } from './engine/library.js';
 import { ActorView } from './engine/actor.js';
 import { Stage } from './engine/stage.js';
-import { buildCrisisRoom, PropsView, applyGesture, propsKey } from './engine/crisisroom.js';
+import { buildCrisisRoom, syncCrisisRoom, PropsView, applyGesture, propsKey } from './engine/crisisroom.js';
 import { evaluateSceneAt } from './core/evaluate.js';
 import { compileSchedule, actorStateAt, eventsBetween, FADE_S, MAX_ACTORS } from './core/schedule.js';
 import { cloneScene, validateScene } from './core/validate.js';
@@ -455,6 +455,7 @@ const isSet90 = () => app.scene?.meta?.set === 'eibsee_crisis_room';
 function syncSet() {
   const want = isSet90();
   if (want && !app.setView) { app.setView = buildCrisisRoom(); stage.scene.add(app.setView); }
+  if (want) syncCrisisRoom(app.setView, app.scene);
   if (!want && app.setView) { stage.scene.remove(app.setView); app.setView.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); app.setView = null; }
   stage.setEnvironment(want ? 'set' : 'studio');
   const props = app.scene.props || [];

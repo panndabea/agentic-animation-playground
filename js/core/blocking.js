@@ -3,7 +3,7 @@
 // form: expandPlan turns it into ordinary scene actions chained by anchors (and line
 // patches), so the canonical scene stays the single source of truth.
 import { locationsOf, GESTURES } from './schedule.js';
-import { TABLE } from './set90.js';
+import { tableOf } from './spatial.js';
 import { sceneChair } from './spatial.js';
 import { BUSINESS, PROP_KINDS, REACH_M, can } from './props.js';
 
@@ -57,6 +57,7 @@ function targetOf(step, scene, locs) {
  * { actions, patches, errors, warnings, steps } where steps describe what each step resolved to.
  */
 export function expandPlan(plan, scene) {
+  const TABLE = tableOf(scene);
   const chairSeat = (id) => sceneChair(scene, id);
   const errors = []; const warnings = []; const actions = []; const patches = []; const steps = [];
   const locs = locationsOf(scene);

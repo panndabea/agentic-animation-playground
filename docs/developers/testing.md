@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-24
+verified: 2026-12-01
 ---
 
 # Testing
@@ -30,6 +30,13 @@ Pull requests always run unit tests, documentation checks and the documentation 
 - known feature modules run their mapped Playwright specs;
 - shared core, assets, Playwright configuration and any unmapped runtime file fall back to the complete suite;
 - the `full-e2e` pull-request label forces the complete suite.
+
+For an explicitly requested live/manual browser test, a maintainer can add the
+`manual-browser-test` PR label. This skips automatic Playwright coverage only;
+the required PR job still runs unit tests, documentation checks and the docs build.
+Record completed local checks and remaining manual coverage in the PR.
+`full-e2e` takes precedence if both labels are present. Branch protection and the
+normal `main` deployment remain enabled.
 
 The full suite is also available through **Actions → Test and deploy to GitHub Pages → Run workflow**. A push to `main` repeats unit and documentation verification, builds the site and deploys it, but does not repeat the full browser suite already selected for the pull request. This avoids paying for the same approximately 25-minute software-WebGL run both before and after a merge. Direct pushes to `main` should remain disabled in repository branch protection.
 

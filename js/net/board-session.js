@@ -1,6 +1,6 @@
 // Host-authoritative blocking collaboration over one existing WebRTC link per device.
 import { ViewfinderLink } from './peer.js';
-import { boardContext, boardSignature, createBoardLocks, prepareBoardEdit } from '../core/board.js';
+import { boardContext, boardEditResource, boardSignature, createBoardLocks, prepareBoardEdit } from '../core/board.js';
 import { serialize } from '../core/scene.js';
 import { validateScene } from '../core/validate.js';
 import { sceneTimeAt, newSessionId } from '../core/link.js';
@@ -27,21 +27,27 @@ export function initBoardHost(app) {
     if (replies.has(key)) return replies.get(key);
     let result;
     if (m.context !== context) result = { ok: false, error: 'The host changed project or Take. Start a new draft in the current Take.' };
-    else if (m.resource !== 'locations' && !app.actor(m.resource.slice(6))) result = { ok: false, error: 'This actor is no longer available.' };
+    else if (m.resource !== 'locations' && m.resource !== 'set' && !app.actor(m.resource.slice(6))) result = { ok: false, error: 'This actor is no longer available.' };
     else if (m.action === 'release') { locks.release(m.resource, owner); result = { ok: true }; }
     else if (m.action === 'reserve') {
       result = locks.acquire(m.resource, owner, name) ? { ok: true } : { ok: false, error: 'Another person is editing this actor or the locations.' };
     } else if (m.action === 'edit') {
       if (!locks.owns(m.resource, owner)) result = { ok: false, error: 'Your reservation ended. Reserve again; your draft is kept.' };
       else if (m.signature !== boardSignature(app.scene, m.resource)) result = { ok: false, error: 'This actor or its cues changed. Review the draft again before applying.' };
-      else if ((m.command?.kind === 'route' ? `actor:${m.command.route?.actorId}` : m.command?.kind === 'location' ? 'locations' : '') !== m.resource) result = { ok: false, error: 'The edit does not match the reserved actor or locations.' };
+      else if (boardEditResource(m.command) !== m.resource) result = { ok: false, error: 'The edit does not match the reserved actor or locations.' };
       else {
         const prepared = prepareBoardEdit(m.command, app);
         const extra = prepared.ok && findings(prepared).some((f) => !m.reviewedHealth?.includes(f));
         if (!prepared.ok) result = { ok: false, error: prepared.errors.join(' ') };
         else if (extra) result = { ok: false, error: 'The current scene has new Blocking findings. Preview the draft again before applying.' };
         else {
-          app.commit(prepared.nextScene, { scope: 'take', label: `${name}: ${m.command.kind === 'route' ? `blocking of ${app.actorName(m.command.route.actorId)}` : 'named location'}` });
+          const label = m.command.kind === 'route' ? `blocking of ${app.actorName(m.command.route.actorId)}`
+            : m.command.kind === 'actorPosition' ? `starting position of ${app.actorName(m.command.actorId)}`
+              : m.command.kind === 'objectPosition' ? `position of ${m.command.id}` : 'named location';
+          app.commit(prepared.nextScene, { scope: 'take', label: `${name}: ${label}` });
+          // A start-position edit must be visible even when the shared clock was
+          // inside a later walk. This authoring gesture returns everyone to setup.
+          if (['actorPosition', 'objectPosition'].includes(m.command.kind)) { app.pause(); app.seek(0); }
           locks.release(m.resource, owner);
           result = { ok: true };
         }

@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-30
+verified: 2026-12-01
 ---
 
 # Context pack: Actors & blocking
@@ -15,6 +15,11 @@ resource fingerprints, reservation leases), `js/ui/board.js` (SVG and local draf
 `js/net/board-session.js` (host authority and companion snapshots), `js/core/link.js`
 (additive board messages). Read [contracts → board](/developers/contracts#blocking-board-and-collaboration).
 Tests: `tests/unit/board.test.js`, `tests/unit/link.test.js`, `tests/e2e/board.spec.js`.
+Direct actor and furniture placement also uses `tests/e2e/board-drag.spec.js`.
+Layout drags save once on release through reservations and host validation, pause
+the shared clock and return to setup at zero. Preset furniture placements are
+canonical `setPieces` records; original meshes, seats, landmarks, smart-prop
+surfaces and navigation must follow the same position. Do not duplicate the meshes.
 Do not store board routes twice or put previews/reservations in the scene. Remote
 edits require the host's active Take, an owned reservation, an unchanged resource
 fingerprint and previewed findings. Fingerprints must ignore object key order.

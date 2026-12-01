@@ -5,6 +5,7 @@ import { expandDirection } from './blocking.js';
 import { sceneHealth } from './health.js';
 import { EMOTION_IDS } from './catalog.js';
 import { MAX_CAMERAS, SHOT_PRESETS, FOCAL_RANGE, makeCamera, nextCameraId, presetCamera, validateCameras } from './camera.js';
+import { PRESET_FURNITURE_IDS } from './spatial.js';
 
 const ID_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
 const DIRECTION_KEYS = new Set(['summary', 'actions', 'rules', 'emotions', 'removeRules', 'cameras', 'notes', 'note', 'patches', 'constraints', 'baseRevision', 'blocking', 'scope', 'newTake']);
@@ -460,12 +461,15 @@ export function validateScene(data, clipDuration) {
   for (const k of ['dialogue', 'props', 'notes', 'constraints', 'changes', 'setPieces', 'locations']) {
     if (data[k] === undefined) continue;
     if (!Array.isArray(data[k])) { warnings.push(`"${k}" must be an array; ignored.`); continue; }
-    const seen = new Set();
+    const seen = new Set(); const placements = new Set();
     scene[k] = data[k].filter((x, i) => {
+      const placement = k === 'setPieces' && x?.kind === 'preset_placement';
       const ok = isObj(x) && validId(x.id) && !seen.has(x.id) && (k !== 'dialogue' || typeof x.text === 'string')
+        && (!placement || PRESET_FURNITURE_IDS.includes(x.presetId) && !placements.has(x.presetId) && x.position?.[1] === 0
+          && (x.rotationY === undefined || x.rotationY === 0) && (x.scale === undefined || Array.isArray(x.scale) && x.scale.length === 3 && x.scale.every((n) => n === 1)))
         && ((k !== 'props' && k !== 'setPieces' && k !== 'locations') || (Array.isArray(x.position) && x.position.length === 3 && x.position.every((v) => Number.isFinite(v))));
       if (!ok) warnings.push(`${k}[${i}]: invalid or duplicate entry, dropped.`);
-      else seen.add(x.id);
+      else { seen.add(x.id); if (placement) placements.add(x.presetId); }
       return ok;
     }).map((x) => sanitizeJson(x));
   }

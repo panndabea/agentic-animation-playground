@@ -1,6 +1,7 @@
 // Smart props: what each kind of prop can do, how it is held and where it may rest.
 // Capabilities list only interactions the scheduler and renderer actually implement.
 import { TABLE, OBSTACLES, SCREEN_DEFAULT } from './set90.js';
+import { tableOf, spatialOf } from './spatial.js';
 
 /** Interactions per prop kind. Every capability maps to a gesture or business below. */
 export const PROP_KINDS = {
@@ -40,10 +41,11 @@ export const can = (prop, cap) => capabilitiesOf(prop).includes(cap);
 export const gripOf = (prop) => ({ ...(GRIPS[prop?.kind] || { offset: [0, 0, 0], rotation: [0, 0, 0] }), ...(prop?.grip || {}) });
 
 /** The surface a point rests on: table top, side table, floor, or null when it would float or intersect. */
-export function surfaceAt(p) {
+export function surfaceAt(p, scene) {
+  const table = scene ? tableOf(scene) : TABLE;
   const [x, y, z] = p;
-  if (x >= TABLE.minX && x <= TABLE.maxX && z >= TABLE.minZ && z <= TABLE.maxZ) return Math.abs(y - TABLE.topY) < 0.06 ? { id: 'table', y: TABLE.topY } : null;
-  const side = OBSTACLES.find((o) => o.id === 'side_table');
+  if ((!scene || scene.meta?.set === 'eibsee_crisis_room') && x >= table.minX && x <= table.maxX && z >= table.minZ && z <= table.maxZ) return Math.abs(y - table.topY) < 0.06 ? { id: 'table', y: table.topY } : null;
+  const side = (scene ? spatialOf(scene).obstacles : OBSTACLES).find((o) => o.id === 'side_table' && o.kind === 'rect');
   if (side) {
     const [x0, z0, x1, z1] = side.rect;
     if (x >= Math.min(x0, x1) && x <= Math.max(x0, x1) && z >= Math.min(z0, z1) && z <= Math.max(z0, z1)) return Math.abs(y - side.h) < 0.06 ? { id: 'side_table', y: side.h } : null;

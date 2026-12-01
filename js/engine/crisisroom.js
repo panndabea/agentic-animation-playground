@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { ROOM, TABLE, GALLERY, STAIRS, DOOR, CHAIRS, OBSTACLES, SCREEN_DEFAULT } from '../core/set90.js';
 import { gripOf } from '../core/props.js';
-import { SCREEN_PARTS } from '../core/spatial.js';
+import { SCREEN_PARTS, presetFurniture } from '../core/spatial.js';
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
 function box(w, h, d, m, x = 0, y = 0, z = 0) {
@@ -88,10 +88,12 @@ export function buildCrisisRoom() {
   // wall jacks
   const jacks = box(0.04, 0.4, 0.9, mat(0xe8e8e8), ROOM.maxX - 0.03, 0.45, -1.6); set.add(jacks);
   // table, chairs
+  const tableStart = set.children.length;
   const wood = mat(0x4a3424, { roughness: 0.55 });
   const tw = TABLE.maxX - TABLE.minX; const td = TABLE.maxZ - TABLE.minZ; const tcx = (TABLE.minX + TABLE.maxX) / 2;
   const top = box(tw, 0.05, td, wood, tcx, TABLE.topY - 0.025, TABLE.centerZ); top.name = 'table-top'; set.add(top);
   for (const x of [TABLE.minX + 0.2, TABLE.maxX - 0.2, tcx]) for (const z of [TABLE.minZ + 0.2, TABLE.maxZ - 0.2]) set.add(box(0.07, TABLE.topY - 0.05, 0.07, steel, x, (TABLE.topY - 0.05) / 2, z));
+  groupFurniture('table', set.children.slice(tableStart));
   const fabric = mat(0x23272d);
   for (const c of CHAIRS) {
     const g = new THREE.Group(); g.position.fromArray(c.position); g.rotation.y = c.rotationY; g.name = c.id;
@@ -100,7 +102,7 @@ export function buildCrisisRoom() {
     g.add(box(0.5, 0.55, 0.07, fabric, 0, 0.75, -0.33));
     g.add(box(0.06, 0.44, 0.06, steel, 0, 0.22, -0.08));
     g.add(box(0.5, 0.03, 0.5, steel, 0, 0.02, -0.08));
-    set.add(g);
+    set.add(g); groupFurniture(c.id, [g]);
   }
   // stairs to the gallery along the rock wall, gallery slab with glass rail
   const [bx, , bz] = STAIRS.bottom; const [, ty, tz] = STAIRS.top; const run = (bz - tz) / STAIRS.steps; const rise = ty / STAIRS.steps;
@@ -113,6 +115,7 @@ export function buildCrisisRoom() {
   const r2 = new THREE.Mesh(new THREE.PlaneGeometry(gw - STAIRS.width, 1.0), rail); r2.position.set((GALLERY.minX + STAIRS.width + GALLERY.maxX) / 2, GALLERY.y + 0.5, GALLERY.maxZ); set.add(r2);
   // boulders, planters, side table
   for (const o of OBSTACLES) {
+    const start = set.children.length;
     if (o.id.startsWith('boulder')) {
       const b = new THREE.Mesh(new THREE.DodecahedronGeometry(o.r, 1), rock); b.scale.set(1, o.h / (2 * o.r) * 1.2, 0.9); b.position.set(o.x, o.h / 2 - 0.2, o.z); b.castShadow = true; set.add(b);
     } else if (o.id.startsWith('planter')) {
@@ -123,9 +126,22 @@ export function buildCrisisRoom() {
       set.add(box(0.1, o.h - 0.05, 0.1, steel, (x0 + x1) / 2, (o.h - 0.05) / 2, (z0 + z1) / 2));
       for (let i = 0; i < 4; i++) set.add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.09, 12), mat(0xf2f2f2)).translateX(x0 + 0.25 + i * 0.25).translateY(o.h + 0.045).translateZ((z0 + z1) / 2));
     }
+    if (set.children.length > start) groupFurniture(o.id, set.children.slice(start));
   }
   set.traverse((o) => { if (o.isMesh) o.userData.set = true; });
   return set;
+
+  function groupFurniture(id, objects) {
+    const group = new THREE.Group(); group.name = `furniture:${id}`; group.userData.presetId = id;
+    for (const object of objects) group.add(object);
+    set.add(group);
+  }
+}
+
+export function syncCrisisRoom(set, scene) {
+  for (const group of set.children) if (group.userData.presetId) {
+    group.position.fromArray(presetFurniture(scene, group.userData.presetId)?.offset || [0, 0, 0]);
+  }
 }
 
 function propMesh(p) {

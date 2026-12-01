@@ -21,7 +21,7 @@ const SCHEMA = {
   ack: (m) => typeof m.dropId === 'string' && typeof m.ok === 'boolean',
   boardRequest: (m) => typeof m.requestId === 'string' && ID.test(m.requestId)
     && ['reserve', 'release', 'edit'].includes(m.action) && typeof m.context === 'string' && m.context.length <= 200
-    && typeof m.resource === 'string' && /^(actor:[A-Za-z0-9_-]{1,64}|locations)$/.test(m.resource)
+    && typeof m.resource === 'string' && /^(actor:[A-Za-z0-9_-]{1,64}|locations|set)$/.test(m.resource)
     && (m.action !== 'edit' || (typeof m.signature === 'string' && m.signature.length <= MAX_SCENE_BYTES
       && m.command && typeof m.command === 'object' && JSON.stringify(m.command).length <= 16000
       && Array.isArray(m.reviewedHealth) && m.reviewedHealth.length <= 200 && m.reviewedHealth.every((f) => typeof f === 'string' && f.length <= 4000))),

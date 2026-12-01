@@ -25,6 +25,7 @@ test('board requests require a Take context, bounded command and reviewed findin
   const edit = { requestId: 'req_abcd', action: 'edit', context: 'project/take_a', resource: 'actor:falk', signature: '{}', command: { kind: 'route' }, reviewedHealth: [] };
   const valid = (payload) => parseMessage(makeMessage(S, 'boardRequest', payload), S).ok;
   assert.equal(valid(edit), true);
+  assert.equal(valid({ ...edit, resource: 'set', command: { kind: 'objectPosition', collection: 'preset', id: 'table', position: [1, 0, 0] } }), true);
   assert.equal(valid({ ...edit, reviewedHealth: {} }), false);
   assert.equal(valid({ ...edit, command: { text: 'x'.repeat(16001) } }), false);
   assert.equal(valid({ ...edit, resource: 'cameras' }), false);

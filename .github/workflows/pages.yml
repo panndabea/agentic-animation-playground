@@ -38,7 +38,14 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           FORCE_FULL_E2E: ${{ contains(github.event.pull_request.labels.*.name, 'full-e2e') }}
+          MANUAL_BROWSER_TEST: ${{ contains(github.event.pull_request.labels.*.name, 'manual-browser-test') && !contains(github.event.pull_request.labels.*.name, 'full-e2e') }}
         run: |
+          if [ "$MANUAL_BROWSER_TEST" = "true" ]; then
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "specs=" >> "$GITHUB_OUTPUT"
+            echo "reason=manual-browser-test requested; unit and documentation checks remain required" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
           node scripts/plan-e2e.mjs "$RUNNER_TEMP/changed-files.txt" >> "$GITHUB_OUTPUT"
       - name: Show browser plan

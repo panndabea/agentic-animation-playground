@@ -4,7 +4,7 @@ import { validateDirection, cloneScene } from './validate.js';
 import { compileSchedule, locationsOf } from './schedule.js';
 import { sceneHealth } from './health.js';
 import { STYLES } from './blocking.js';
-import { spatialOf, insideFootprint } from './spatial.js';
+import { spatialOf, insideFootprint, presetFurniture, tableOf } from './spatial.js';
 import { newSessionId } from './link.js';
 
 const idOK = (s) => typeof s === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,55}$/.test(s);
@@ -17,9 +17,26 @@ export const newBoardId = () => `board_${newSessionId()}${newSessionId()}`.repla
 export const boardContext = (app) => `${app.project?.id || ''}/${app.take()?.id || app.scene.meta?.take?.id || 'base'}`;
 export const boardPlans = (scene, actorId) => [...new Set(scene.actions.filter((a) => a.actorId === actorId && a.blockingPlanId?.startsWith('board_')).map((a) => a.blockingPlanId))];
 
+/** Every narrow edit has exactly one reservation, on desktop and companion. */
+export function boardEditResource(command) {
+  if (command?.kind === 'location') return 'locations';
+  if (command?.kind === 'objectPosition') return 'set';
+  const id = command?.kind === 'route' ? command.route?.actorId : command?.kind === 'actorPosition' ? command.actorId : null;
+  return typeof id === 'string' ? `actor:${id}` : null;
+}
+
+export function boardObject(scene, collection, id) {
+  if (collection === 'preset') return presetFurniture(scene, id);
+  if (!['setPieces', 'props'].includes(collection)) return null;
+  const object = scene[collection]?.find((p) => p.id === id);
+  if (!object || object.kind === 'preset_placement' || collection === 'props' && object.kind !== 'screen') return null;
+  return object;
+}
+
 /** A resource fingerprint permits unrelated actors to commit concurrently. */
 export function boardSignature(scene, resource) {
   const spatial = { set: scene.meta?.set || null, pieces: scene.setPieces || [], fixtures: (scene.props || []).filter((p) => p.kind === 'screen') };
+  if (resource === 'set') return stableJson({ spatial, props: scene.props || [] });
   if (resource === 'locations') return stableJson({ locations: scene.locations || [], spatial });
   const actorId = resource.replace(/^actor:/, '');
   return stableJson({ spatial, actor: scene.actors.find((a) => a.id === actorId),
@@ -62,6 +79,44 @@ export function boardPointIssue(point, scene) {
 export function prepareBoardEdit(command, { scene, clipDuration, clipMarkers = {} }) {
   const fail = (error) => ({ ok: false, errors: [error], warnings: [], health: [] });
   if (!command || typeof command !== 'object') return fail('Invalid board edit.');
+  if (command.kind === 'objectPosition') {
+    const object = boardObject(scene, command.collection, command.id);
+    if (!object) return fail('This furniture or fixture is no longer available.');
+    if (!Array.isArray(command.position) || command.position.length !== 3 || !command.position.every(Number.isFinite)
+      || !pointOK([command.position[0], 0, command.position[2]], spatialOf(scene)) || command.position[1] !== object.position[1]) return fail('Move furniture within the working area on its existing level.');
+    const next = cloneScene(scene);
+    if (command.collection === 'preset') {
+      next.setPieces ||= [];
+      let placement = next.setPieces.find((p) => p.kind === 'preset_placement' && p.presetId === command.id);
+      if (!placement) {
+        placement = { id: `placement_${command.id}`, kind: 'preset_placement', presetId: command.id, name: object.label, position: [...object.position] };
+        if (next.setPieces.some((p) => p.id === placement.id)) return fail('The furniture placement ID is already in use.');
+        next.setPieces.push(placement);
+      }
+      // Resting props on a moved table follow its surface; ownership remains semantic.
+      const table = command.id === 'table' ? tableOf(scene) : null;
+      if (table) for (const prop of next.props || []) {
+        const [x, y, z] = prop.position;
+        if (Math.abs(y - table.topY) < .1 && x >= table.minX && x <= table.maxX && z >= table.minZ && z <= table.maxZ && !prop.owner) {
+          prop.position = [x + command.position[0] - object.position[0], y, z + command.position[2] - object.position[2]];
+        }
+      }
+      placement.position = [...command.position];
+    } else next[command.collection].find((p) => p.id === command.id).position = [...command.position];
+    return finish(next);
+  }
+  if (command.kind === 'actorPosition') {
+    const actor = scene.actors.find((a) => a.id === command.actorId);
+    if (!actor) return fail('This actor is no longer available.');
+    if (command.position?.[1] !== actor.position[1]) return fail('Moving an actor preserves its starting level.');
+    const issue = boardPointIssue(command.position, scene);
+    const seatedMark = issue && pointOK(command.position, spatialOf(scene)) && (actor.posture === 'sitting' || actor.currentAnimation?.startsWith('Sitting_'))
+      && spatialOf(scene).chairs.some((c) => Math.hypot(command.position[0] - c.seat[0], command.position[2] - c.seat[2]) < .2);
+    if (issue && !seatedMark) return fail(issue);
+    const next = cloneScene(scene);
+    next.actors.find((a) => a.id === actor.id).position = [...command.position];
+    return finish(next);
+  }
   if (command.kind === 'location') {
     const l = command.location;
     if (!l || !idOK(l.id) || !l.id.startsWith('loc_') || typeof l.label !== 'string' || !l.label.trim() || l.label.length > 40) return fail('A location needs an id and a name (1–40 characters).');

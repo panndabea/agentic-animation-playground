@@ -87,7 +87,7 @@ export function initLibrary(app) {
       group('Location', [item(s.meta?.set === 'eibsee_crisis_room' ? 'Eibsee crisis room' : 'Neutral studio', false, () => show('library'))]),
       group('Characters', s.actors.map((a) => item(a.name, a.id === app.selectedId, () => app.select(a.id), h('span', { class: 'dot', style: { background: app.actorColor(a.id) } })))),
       group('Props', (s.props || []).map((p) => item(p.label || p.id, p.id === app.selectedPiece, () => app.selectPiece(p.id)))),
-      group('Set pieces', (s.setPieces || []).map((p) => item(p.kind === 'placeholder' ? `⚠ ${p.label || p.name}` : p.name, p.id === app.selectedPiece, () => app.selectPiece(p.id)))),
+      group('Set pieces', (s.setPieces || []).filter((p) => p.kind !== 'preset_placement').map((p) => item(p.kind === 'placeholder' ? `⚠ ${p.label || p.name}` : p.name, p.id === app.selectedPiece, () => app.selectPiece(p.id)))),
       group('Cameras', (s.cameras || []).map((c) => item(c.name, c.id === app.selectedCameraId, () => { app.studio.selectCamera(c.id); app.studio.showPanel('cameras'); }))),
       group('Actions', s.actions.slice(0, 40).map((x) => item(`${app.actorName(x.actorId)} · ${x.semantic || x.gesture || x.clip || x.type || x.id}`, x.id === app.selectedSeg, () => app.selectSeg(x.id))))));
   }

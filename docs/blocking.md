@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-30
+verified: 2026-12-01
 ---
 
 # Blocking & Actor Direction (v6)
@@ -18,6 +18,23 @@ The floor plan is derived from the **currently open scene and Take**. An empty
 stage has no crisis-room furniture or landmarks. Library rooms and furniture use
 their actual positions, rotations and scales; moving or deleting them updates
 both the map and the compiled routes. Connected devices receive that same scene.
+
+**Drag actors and furniture directly** to change the scene layout. A click selects;
+a drag saves on release as one undoable edit, including on connected devices.
+Actors get a new starting position. Furniture keeps its rotation, scale and level.
+Playback pauses and returns to **0 s** on all devices so the new setup is visible.
+Use the numbered waypoints to edit a walk over time. **Escape**, a cancelled touch,
+or starting a two-finger pinch cancels the unsaved move. Focus an actor or furniture
+with the keyboard and use arrow keys to nudge it by 0.1 m.
+
+Choose **Furniture** to grab chairs beneath actors; actor and route handles let
+touches pass through in that mode. Both library objects and the original Scene 90
+table, chairs, side table, planters and boulders can move. The screen moves too.
+Place chairs and actors separately. Resting props on the Scene 90 table follow
+its surface when it moves. The room shell, gallery and staircase remain fixed.
+All moves affect the active Take and update navigation and connected boards.
+
+![Scene 90 furniture moved directly in the board; paths recompiled for its new position](/screenshots/blocking-furniture-moved.png)
 
 ![Blocking Board with an editable actor route, final facing and scene clock](/screenshots/blocking-board.png)
 
@@ -60,6 +77,8 @@ Changes to an actor or its cues require another preview; the draft is kept.
 Changing Take releases reservations and keeps older drafts separate by Take.
 Other Stage/Director tools can still edit a reserved actor; such edits invalidate
 the board preview instead of being overwritten by it.
+Furniture moves reserve the set layout while dragging. Moving furniture invalidates
+existing route previews, whose waypoint drafts are kept for another preview.
 
 Reservations renew while the board is open, expire after 30 seconds without
 renewal and are released on disconnect. A lost connection keeps the local draft;
