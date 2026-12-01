@@ -37,6 +37,8 @@ export function initTakes(app, { stage }) {
     el.hidden = !t;
     if (!t) return;
     el.textContent = `${sceneLabel(app.scene)} / ${takeTitle(t)}`;
+    el.setAttribute('aria-label', el.textContent);
+    el.dataset.short = `Take ${t.label}`;
     el.title = `Active take: ${takeTitle(t)}${app.takes().length > 1 ? ` · ${app.takes().length} takes` : ''} — open the Takes drawer`;
   }
 

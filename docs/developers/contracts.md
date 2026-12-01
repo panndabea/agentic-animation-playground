@@ -7,6 +7,39 @@ verified: 2026-12-01
 
 The interfaces other code relies on. Names are the real exports; signatures are checked against the source.
 
+## Workspace and disclosure
+
+`initWorkflow(app)` in `js/ui/workflow.js` returns the desktop UI controller
+`{ setStep, library, preview, step }`, or null for phone/companion entry.
+`setStep('scene' | 'stage' | 'direct' | 'camera')` selects the preparation
+overview, stage setup, directing workspace or camera workspace. It does not
+replace, assemble or edit the canonical scene. Preparation pauses playback;
+the other transitions retain the shared clock. `library(on, pane)` reveals the
+existing Scene/Library/Animations panel. `preview(start, end)` bounds a playback
+preview; evaluated poses, reactions and ownership still come from the schedule.
+
+The moment strip derives existing Scene 90 event/action IDs and dialogue starts
+from the current compiled schedule, falling back to generic dialogue/action
+moments for other scenes. It rebuilds after scene/Take changes. The offset editor
+changes an authored anchor through `app.edit`; computed event times are never
+written into scene data. Missing source events produce no fabricated moments.
+
+`initWorkspace(app)` additionally exposes `closeDrawers()` and emits `drawer`
+with the current drawer name or null. `workspace` events carry the selected
+workflow step. Native details elements disclose project tools, actor properties,
+camera management and advanced fields; `replaceKeepFocus` retains their open
+state across form re-renders. Main workspace tabs support arrow keys, Home and End.
+
+Camera Studio defaults to one selected-camera monitor plus four thumbnails.
+The selected camera can therefore have two view rectangles in `studio.views()`;
+each actor is still evaluated only once per frame. **Vier Kameras** restores
+the four-monitor wall. **Einzelbild** restores the focused layout. The UI can
+show five rectangles backed by at most four monitored camera setups.
+No new scene schema, export fields or persistent UI model are introduced.
+
+Browser coverage: `tests/e2e/workflow.spec.js`, `tests/e2e/scene90.spec.js`,
+`tests/e2e/cameras.spec.js` and `tests/e2e/script-to-stage.spec.js`.
+
 ## Schedule and evaluation
 
 | | |

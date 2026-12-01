@@ -156,6 +156,10 @@ export function initLibrary(app) {
   }
 
   function show(name) {
+    if (app.workflow) {
+      document.body.classList.add('library-open');
+      $('workflow-library').setAttribute('aria-expanded', 'true');
+    }
     pane = name;
     for (const k of ['scene', 'library', 'animations']) { $(`left-${k}`).hidden = k !== name; $(`ltab-${k}`).setAttribute('aria-selected', String(k === name)); }
     if (name === 'library') renderLibrary();

@@ -14,13 +14,13 @@ language into the same structured rules you can also build by hand.
 
 - Three.js r187, vanilla ES modules, no build step, no backend.
 - Animations are the free CC0 [Quaternius Universal Animation Library](https://quaternius.itch.io/universal-animation-library) 1 + [2](https://quaternius.itch.io/universal-animation-library-2) (Standard editions): **84 real clips** + T-pose, read from the GLBs at runtime.
-- Design direction "Stage & Cue Sheet": 3D rehearsal stage in the middle, an editable cue sheet (timeline) below, visible cause → effect links from markers to reactions.
+- Scene-first workspace: **Szene → Bühne → Inszenierung → Kamera**, a large 3D stage, contextual properties and schedule-derived moments. Library, individual timeline tracks and advanced tools open when needed.
 
 ## Script-to-Stage (v4)
 
-On first launch the app asks how to start: **Explore Example Scene** (KREUZZUG Scene 90 screenplay), **Import
-Screenplay** (`.txt` / `.fountain` / paste) or **Start with Empty Stage**. Returning users see their recent projects
-(◆ in the top bar reopens this screen).
+On first launch choose **Szene 90 öffnen** to explore the prepared KREUZZUG crisis room with ten figures and cameras 90A–90D. The scene overview pairs a screenplay excerpt with the live stage; **Bühne öffnen** continues into setup. Imports (`.txt` / `.fountain` / paste), empty stages and the screenplay-first example are under **Eigenes Drehbuch oder leere Bühne**. Returning users see recent projects; the project title reopens this screen.
+
+In **Inszenierung**, select a moment such as **Tischschlag** to jump to its actual compiled event. The inspector shows the selected action, its dialogue cue, editable offset and linked reactions. **Moment abspielen** rehearses a short range. In **Kamera**, select a thumbnail to fill the main monitor, adjust **Brennweite**, or choose **Shot anlegen**. **Vier Kameras** restores the four-monitor wall. All views share the same scene and clock.
 
 - **Script** drawer: the screenplay as a page, scene and revision pickers, Edit → *Save new revision* (the original
   `r1` never changes), import. Click a dialogue line to jump the playhead to it.
@@ -30,7 +30,7 @@ Screenplay** (`.txt` / `.fountain` / paste) or **Start with Empty Stage**. Retur
   library). Findings can be marked reviewed, kept unresolved or annotated; they never block assembly.
   *Assemble from Breakdown* builds the stage (Scene 90 from its predefined template); missing assets become labelled
   placeholders. After a script edit the breakdown is marked outdated; re-analysis shows the differences to pick from.
-- **Left panel**: Scene hierarchy, asset Library (click or drag into the viewport), Animations.
+- **Besetzung & Objekte** opens the left panel: Scene hierarchy, asset Library (click or drag into the viewport), Animations.
 - Selected set pieces and props get a floating inspector with move/rotate/scale gizmo, duplicate and delete.
 - The Director prompt includes the actor selected on stage (checkbox to switch off).
 
@@ -42,13 +42,13 @@ Details, verification and limitations: [docs/script-to-stage.md](docs/script-to-
 
 | Area | What you can do |
 |---|---|
-| **Animations** (left) | Search, filter by category, ★ favourite. Click a clip to play it on the selected actor; `+` adds it as a timed action at the playhead. Play/pause, restart, loop, speed 0.25–2×, progress scrubbing in the bar under the viewport. |
+| **Animations** (**Besetzung & Objekte**) | Search, filter by category, ★ favourite. Click a clip to play it on the selected actor; `+` adds it as a timed action at the playhead. Clip controls appear with the library. |
 | **Viewport** | Orbit (drag), zoom (wheel), pan (right-drag). Click an actor to select it, drag it to move it. Camera reset, skeleton and grid toggles. |
 | **Inspector** (right) | Name, model (male/female mannequin), base animation, emotion tag, personality, position/facing; live semantic state; reactions of / triggered by the actor (with provenance badge: demo, manual, AI, pasted JSON); add/enable/disable/delete rules; edit the selected action (clip, start, speed, repeats, markers). |
-| **Timeline** (bottom) | One track per actor. Solid = timed actions, hatched = **derived** reactions, ◆ = semantic markers. Drag an action or a marker — every dependent reaction follows. Click the ruler to seek. The cue log lists events in order. |
-| **AI Director** (top right) | See below. |
-| **Camera Studio** (tab, top) | Up to four virtual cameras watching the same scene; see [Camera Studio](#camera-studio). |
-| **Top bar** | Projects (◆), Script, Breakdown, Stage / Camera Studio, demos A/B/C, Scene 90, Viewfinder, add actor (max 12), undo (Ctrl+Z) / redo (Ctrl+Shift+Z), export/import project JSON, reset. Space = play/pause. Demos and Scene 90 always open as a new project. |
+| **Timeline** (bottom) | A scene-time slider and key moments; **Spuren aufklappen** reveals actor tracks, derived reactions, markers, voice controls and the cue log. Dragging actions or markers retimes dependent reactions. |
+| **AI Director** (**Regie mit AI …** or **•••**) | See below. |
+| **Kamera** (top) | Selected main monitor and four camera thumbnails; optional four-monitor wall. See [Camera Studio](#camera-studio). |
+| **Top bar / •••** | Four workspace tabs and the Take indicator. The project menu holds Script, Breakdown, Takes, Shots, Health, Voices, AI settings, demos, Viewfinder, add actor, undo/redo, export/import and reset. Space = play/pause. Demos open as new projects. |
 
 ### Demos
 
@@ -186,15 +186,15 @@ consequences listed by category. Details and limits: [docs/takes.md](docs/takes.
 
 ## Camera Studio
 
-Two workspace tabs, **Stage** and **Camera Studio**, share one scene, one
-timeline, one playback clock and one set of rules — switching tabs never resets
-anything.
+The **Bühne**, **Inszenierung** and **Kamera** workspaces share one scene,
+timeline, playback clock and set of rules. Camera Studio offers a focused main
+monitor with four thumbnails, plus an optional four-monitor wall. Opening the
+shot list keeps the camera workspace active.
 
 ![Camera Studio — Demo B at t = 1.45 s seen by four synchronized cameras](docs/camera-studio.png)
 
-- **Cameras (max. 4)** live in `scene.cameras` and are exported, imported,
-  autosaved and validated (bad values are clamped or dropped, extras beyond four
-  are ignored). Demo B starts with Master Wide, Medium (Lena), Reaction (Tom)
+- **Cameras (max. 16 saved setups, four monitored)** live in `scene.cameras` and are exported, imported,
+  autosaved and validated (bad values are clamped or dropped). Demo B starts with Master Wide, Medium (Lena), Reaction (Tom)
   and Close-up (Mara).
 - **Create:** *Create Camera from Current View* copies the Stage orbit camera
   (position, orientation, lens). Presets *Master Wide*, *Medium Shot*,

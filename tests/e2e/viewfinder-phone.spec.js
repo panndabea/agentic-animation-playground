@@ -1,3 +1,4 @@
+import { clickControl } from './helpers.js';
 import { test, expect } from '@playwright/test';
 
 const ready = (page) => page.waitForSelector('body[data-ready="true"]', { timeout: 60_000 });
@@ -33,14 +34,14 @@ test('small phone UI keeps the frame clear, reveals controls on demand and handl
   await expect(page.locator('.topbar')).toBeHidden();
   await expect(page.locator('#vfp-drop')).toBeDisabled();
   await page.locator('#vfp-offer').fill('https://example.test/?board=companion#O1.not_a_viewfinder');
-  await page.click('#vfp-use-offer'); await expect(page.locator('#vfp-detail')).toContainText('Use the Viewfinder link');
+  await clickControl(page, '#vfp-use-offer'); await expect(page.locator('#vfp-detail')).toContainText('Use the Viewfinder link');
   await page.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Permission denied', 'NotAllowedError'); }; });
-  await page.click('#vfp-scan'); await expect(page.locator('#vfp-detail')).toContainText('Paste the desktop link');
+  await clickControl(page, '#vfp-scan'); await expect(page.locator('#vfp-detail')).toContainText('Paste the desktop link');
   // Closing while iOS's permission prompt is pending must stop a late stream.
   await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => new Promise((resolve) => { window.__cameraResolve = resolve; }); });
-  await page.click('#vfp-scan');
+  await clickControl(page, '#vfp-scan');
   await expect.poll(() => page.evaluate(() => typeof window.__cameraResolve)).toBe('function');
-  await page.click('#vfp-pair-close');
+  await clickControl(page, '#vfp-pair-close');
   await page.evaluate(() => {
     const canvas = Object.assign(document.createElement('canvas'), { width: 16, height: 16 }); canvas.getContext('2d').fillRect(0, 0, 16, 16);
     const stream = canvas.captureStream(1); window.__cancelTrack = stream.getVideoTracks()[0]; window.__cameraResolve(stream);
@@ -50,9 +51,9 @@ test('small phone UI keeps the frame clear, reveals controls on demand and handl
   await expect(page.locator('#vf-mode')).toBeHidden();
   await page.selectOption('#vf-phone-lens', '85');
   expect(await page.evaluate(() => window.__app.viewfinder.pose().focalLengthMm)).toBe(85);
-  await page.click('#vf-movement'); await expect(page.locator('#vf-pad')).toBeVisible();
-  await page.click('#vf-movement'); await expect(page.locator('#vf-pad')).toBeHidden();
-  await page.click('#vf-settings'); await expect(page.locator('#vf-mode')).toBeVisible();
+  await clickControl(page, '#vf-movement'); await expect(page.locator('#vf-pad')).toBeVisible();
+  await clickControl(page, '#vf-movement'); await expect(page.locator('#vf-pad')).toBeHidden();
+  await clickControl(page, '#vf-settings'); await expect(page.locator('#vf-mode')).toBeVisible();
   await page.getByLabel('Custom focal length (mm)').fill('73');
   await page.getByLabel('Custom focal length (mm)').dispatchEvent('change');
   await page.getByRole('button', { name: 'Close camera settings', exact: true }).click();
@@ -82,8 +83,8 @@ test('small phone UI keeps the frame clear, reveals controls on demand and handl
 test('installed phone entry scans a QR with the real decoder, releases the camera and can pair again after reload', async ({ browser }, testInfo) => {
   test.setTimeout(180_000);
   const deskContext = await browser.newContext(); const desk = await deskContext.newPage();
-  await desk.goto('./?landing=0'); await ready(desk); await desk.click('#btn-vf-link');
-  await desk.uncheck('#vf-link-stun'); await desk.click('#vf-link-new');
+  await desk.goto('./?landing=0'); await ready(desk); await clickControl(desk, '#btn-vf-link');
+  await desk.uncheck('#vf-link-stun'); await clickControl(desk, '#vf-link-new');
   await expect(desk.locator('#vf-link-qr svg')).toBeVisible();
   const svg = await desk.locator('#vf-link-qr svg').evaluate((el) => new XMLSerializer().serializeToString(el));
   const context = await browser.newContext({ viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true });
@@ -114,7 +115,7 @@ test('installed phone entry scans a QR with the real decoder, releases the camer
   await phone.reload(); await ready(phone);
   await expect(phone.locator('#vfp-pairing')).toBeVisible(); await expect(phone.locator('#vfp-answer')).toHaveCount(0);
   expect(new URL(phone.url()).hash).toBe('');
-  await desk.click('#vf-link-new');
+  await clickControl(desk, '#vf-link-new');
   const freshLink = await desk.locator('#vf-link-offer').inputValue({ timeout: 15_000 });
   await phone.fill('#vfp-offer', freshLink); await phone.click('#vfp-use-offer');
   const freshAnswer = await phone.locator('#vfp-answer').inputValue({ timeout: 15_000 });

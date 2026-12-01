@@ -1,18 +1,18 @@
 import { test, expect } from '@playwright/test';
-import { openApp } from './helpers.js';
+import { openApp, clickControl } from './helpers.js';
 import { mapPoint, pairBoard } from './board-helpers.js';
 
 async function setup(page) {
   page.setDefaultTimeout(20000);
   const errors = await openApp(page);
-  await page.click('#btn-projects'); await page.click('#start-blank');
-  await page.click('[data-asset="actor_mannequin_m"]');
+  await clickControl(page, '#btn-projects'); await clickControl(page, '#start-blank');
+  await clickControl(page, '[data-asset="actor_mannequin_m"]');
   const id = await page.evaluate(() => {
     const app = window.__app; app.pause(); app.seek(0);
     app.edit((s) => { s.actors[0].position = [-3, 0, 0]; });
     return app.scene.actors[0].id;
   });
-  await page.click('#btn-board');
+  await clickControl(page, '#btn-board');
   return { errors, id };
 }
 const position = (page, id) => page.evaluate((id) => window.__app.actor(id).position, id);
@@ -37,10 +37,10 @@ test('drag actors directly: live local feedback, one Undo, Take isolation, 3D co
   await expect.poll(() => position(page, id)).toEqual([2, 0, 1]);
   await expect(page.locator('#board-status')).toContainText('Starting position saved');
   expect(await page.evaluate(() => window.__app.history.length)).toBe(before + 1);
-  await page.click('#board-close');
+  await clickControl(page, '#board-close');
   const world = await page.evaluate((id) => { const v = window.__app.views.get(id); return v.model.getWorldPosition(v.group.position.clone()).toArray(); }, id);
   expect(world[0]).toBeCloseTo(2, 5); expect(world[2]).toBeCloseTo(1, 5);
-  await page.click('#btn-board'); await page.click('#board-undo');
+  await clickControl(page, '#btn-board'); await clickControl(page, '#board-undo');
   await expect.poll(() => position(page, id)).toEqual([-3, 0, 0]);
   await page.evaluate(() => window.__app.redo());
   await page.evaluate(() => window.__app.setActiveTake(window.__app.takes()[0].id));
@@ -68,9 +68,9 @@ test('actor click, Pan, Escape and blocked drops do not move the saved actor; ke
   await expect(page.locator('#board-status')).toContainText('Destination inside');
   expect(await position(page, id)).toEqual([-3, 0, 0]);
   expect(await page.evaluate(() => window.__app.history.length)).toBe(afterTable);
-  await page.click('#board-tool-pan'); await drag(page, [-3, 0], [-2, 1]);
+  await clickControl(page, '#board-tool-pan'); await drag(page, [-3, 0], [-2, 1]);
   expect(await position(page, id)).toEqual([-3, 0, 0]);
-  await page.click('#board-tool-route'); await actor.focus(); await page.keyboard.press('ArrowRight');
+  await clickControl(page, '#board-tool-route'); await actor.focus(); await page.keyboard.press('ArrowRight');
   await expect.poll(() => position(page, id)).toEqual([-2.9, 0, 0]);
   expect(afterTable).toBe(baseline + 1);
   expect(errors).toEqual([]);
@@ -97,12 +97,12 @@ test('touch companion can place actors with host acknowledgement, reservations, 
   await expect.poll(() => position(tablet.page, id)).toEqual([2, 0, 1]);
   await expect.poll(() => page.evaluate(() => [window.__app.time, window.__app.playing])).toEqual([0, false]);
   await expect(tablet.page.locator('#board-status')).toContainText('Starting position saved');
-  await page.click('#board-undo');
+  await clickControl(page, '#board-undo');
   await expect.poll(() => position(tablet.page, id)).toEqual([-3, 0, 0]);
   await page.evaluate(() => window.__app.addAsset('set_table', { x: 0, z: 4 }));
   const tableId = await page.evaluate(() => window.__app.scene.setPieces[0].id);
   await expect(tablet.page.locator(`[data-piece="${tableId}"]`)).toBeVisible();
-  await tablet.page.click('#board-tool-set');
+  await clickControl(tablet.page, '#board-tool-set');
   await page.evaluate(() => window.__app.board.session.request('reserve', 'set'));
   await drag(tablet.page, [0, 4], [2, 4]);
   await expect(tablet.page.locator('#board-status')).toContainText('being edited');
@@ -112,7 +112,7 @@ test('touch companion can place actors with host acknowledgement, reservations, 
   await drag(tablet.page, [0, 4], [2, 4]);
   await expect.poll(() => page.evaluate(() => window.__app.scene.setPieces[0].position)).toEqual([2, 0, 4]);
   await expect(tablet.page.locator('#board-status')).toContainText('Furniture position saved');
-  await page.click('#board-undo');
+  await clickControl(page, '#board-undo');
   await expect.poll(() => tablet.page.evaluate(() => window.__app.scene.setPieces[0].position)).toEqual([0, 0, 4]);
   const wrongResource = await tablet.page.evaluate(async ({ id, tableId }) => {
     const { boardSignature } = await import('./js/core/board.js'); const app = window.__app;
@@ -145,13 +145,13 @@ test('drag library furniture: transformed 3D mesh, collision routes, Undo and re
   const length = () => page.evaluate(() => window.__app.schedule.segments.find((s) => s.id === 'walk').pathLength);
   expect(await length()).toBeGreaterThan(6);
   const before = await meshBounds(page, false, tableId);
-  await page.click('#board-tool-set'); await drag(page, [0, 0], [0, 4]);
+  await clickControl(page, '#board-tool-set'); await drag(page, [0, 0], [0, 4]);
   await expect(page.locator('#board-status')).toContainText('Furniture position saved');
   expect(await page.evaluate(() => window.__app.scene.setPieces[0].position)).toEqual([0, 0, 4]);
   const after = await meshBounds(page, false, tableId);
   after.forEach((v, i) => expect(v).toBeCloseTo(before[i] + (i % 2 ? 4 : 0), 5));
   expect(await length()).toBe(6);
-  await page.click('#board-undo'); expect(await length()).toBeGreaterThan(6);
+  await clickControl(page, '#board-undo'); expect(await length()).toBeGreaterThan(6);
   await page.evaluate(() => window.__app.redo()); await page.reload();
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   expect(await page.evaluate(() => window.__app.scene.setPieces[0].position)).toEqual([0, 0, 4]);
@@ -159,11 +159,11 @@ test('drag library furniture: transformed 3D mesh, collision routes, Undo and re
 });
 
 test('drag Scene 90 table and occupied chair: original meshes, footprints, props and seat coordinates move together', async ({ page }) => {
-  const errors = await openApp(page); await page.click('#btn-scene90');
+  const errors = await openApp(page); await clickControl(page, '#btn-scene90');
   await page.evaluate(() => { window.__app.pause(); window.__app.seek(0); });
   const before = await meshBounds(page, true);
   const geometry = await page.evaluate(() => window.__app.setView.getObjectByName('table-top').geometry.uuid);
-  await page.click('#btn-board'); await page.click('#board-tool-set');
+  await clickControl(page, '#btn-board'); await clickControl(page, '#board-tool-set');
   await drag(page, [.4, -3.2], [.4, 0]);
   await expect(page.locator('#board-status')).toContainText('Furniture position saved');
   const after = await meshBounds(page, true);
@@ -176,7 +176,7 @@ test('drag Scene 90 table and occupied chair: original meshes, footprints, props
   await expect.poll(() => page.evaluate(() => window.__app.scene.setPieces.find((p) => p.presetId === 'chair_w1')?.position)).toEqual([-5, 0, -4.45]);
   const chairWorld = await page.evaluate(() => { const m = window.__app.setView.getObjectByName('chair_w1'); return m.getWorldPosition(m.position.clone()).toArray(); });
   expect(chairWorld[0]).toBeCloseTo(-5, 5);
-  await page.click('#board-undo');
-  await page.click('#board-undo'); expect(await meshBounds(page, true)).toEqual(before);
+  await clickControl(page, '#board-undo');
+  await clickControl(page, '#board-undo'); expect(await meshBounds(page, true)).toEqual(before);
   expect(errors).toEqual([]);
 });

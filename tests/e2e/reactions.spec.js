@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openApp, snapshot } from './helpers.js';
+import { openApp, snapshot, clickControl, revealControl } from './helpers.js';
 
 test('Demo B: one marker, two different reactions that follow the source', async ({ page }) => {
   const errors = await openApp(page, { demo: 'group' });
@@ -53,6 +53,7 @@ test('seeking directly reconstructs the same state as playing through', async ({
 
   // the ruler is a real scrubber
   const ruler = page.locator('#tl-ruler');
+  await revealControl(page, '#tl-ruler');
   const box = await ruler.boundingBox();
   await page.mouse.click(box.x + box.width * 0.6, box.y + box.height / 2);
   expect(await page.evaluate(() => window.__app.time)).toBeGreaterThan(0);
@@ -62,7 +63,8 @@ test('seeking directly reconstructs the same state as playing through', async ({
 test('manual rule via inspector creates a derived reaction', async ({ page }) => {
   const errors = await openApp(page, { demo: 'director' });
   expect(await page.evaluate(() => window.__app.scene.rules.length)).toBe(0);
-  await page.locator('.actor-tab', { hasText: 'Tom' }).click();
+  await page.selectOption('#actor-select', 'tom');
+  await revealControl(page, 'details.add summary');
   await page.locator('details.add summary').click();
   await page.selectOption('#nr-src', 'lena_strike');
   await page.selectOption('#nr-ev', 'impact');
@@ -72,7 +74,7 @@ test('manual rule via inspector creates a derived reaction', async ({ page }) =>
   await expect(page.locator('.seg.reaction')).toHaveCount(1);
   const rule = await page.evaluate(() => window.__app.scene.rules[0]);
   expect(rule).toMatchObject({ targetActorId: 'tom', source: 'manual', reaction: { type: 'playAnimation', animation: 'Hit_Knockback' } });
-  await page.click('#btn-undo');
+  await clickControl(page, '#btn-undo');
   expect(await page.evaluate(() => window.__app.scene.rules.length)).toBe(0);
   expect(errors).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openApp } from './helpers.js';
+import { openApp, clickControl, revealControl } from './helpers.js';
 
 test('gallery lists the real clips from the loaded GLBs and plays them', async ({ page }) => {
   const errors = await openApp(page, { demo: 'gallery' });
@@ -10,7 +10,7 @@ test('gallery lists the real clips from the loaded GLBs and plays them', async (
   await expect(page.locator('#clip-count')).toContainText('84');
   await expect(page.locator('#clip-list .clip-item')).toHaveCount(85);
 
-  await page.fill('#clip-search', 'sword');
+  await revealControl(page, '#clip-search'); await page.fill('#clip-search', 'sword');
   const shown = await page.locator('#clip-list .clip-item').evaluateAll((els) => els.map((e) => e.dataset.clip));
   expect(shown.length).toBeGreaterThan(0);
   for (const n of shown) expect(n.toLowerCase()).toContain('sword');
@@ -25,9 +25,9 @@ test('gallery lists the real clips from the loaded GLBs and plays them', async (
   await page.locator('#cp-loop').setChecked(false);
   expect(await page.evaluate((id) => window.__app.actor(id).loop, actorId)).toBe(false);
 
-  await page.click('#btn-skeleton');
+  await clickControl(page, '#btn-skeleton');
   await expect(page.locator('#btn-skeleton')).toHaveAttribute('aria-pressed', 'true');
-  await page.click('#btn-camera');
+  await clickControl(page, '#btn-camera');
   expect(errors).toEqual([]);
 });
 

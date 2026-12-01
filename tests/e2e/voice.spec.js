@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openApp } from './helpers.js';
+import { openApp, clickControl } from './helpers.js';
 
 // Voice Director with deterministic stand-ins for the two engines: a fake Whisper
 // worker (same message protocol as js/voice/whisper-worker.js) and a fake
@@ -56,10 +56,10 @@ async function mockVoice(page, cfg = {}) {
 const micReleased = (page) => page.evaluate(() => window.__streams.length > 0 && window.__streams.every((s) => s.getTracks().every((t) => t.readyState === 'ended')));
 
 async function record(page, ms = 1200) {
-  await page.click('#voice-mic');
+  await clickControl(page, '#voice-mic');
   await expect(page.locator('#voice-mic')).toHaveText(/Stop/);
   await page.waitForTimeout(ms);
-  await page.click('#voice-mic');
+  await clickControl(page, '#voice-mic');
 }
 
 test('Whisper transcript lands in the editable direction box; nothing is applied or uploaded', async ({ page }) => {
@@ -67,17 +67,17 @@ test('Whisper transcript lands in the editable direction box; nothing is applied
   const errors = await openApp(page, { demo: 'scene90' });
   const hosts = new Set();
   page.on('request', (r) => { const u = new URL(r.url()); if (u.protocol.startsWith('http')) hosts.add(u.host); });
-  await page.click('#btn-director');
+  await clickControl(page, '#btn-director');
   await expect(page.locator('#voice-engine')).toHaveValue('whisper-local');
   await expect(page.locator('#voice-lang')).toHaveValue('de-DE');
   const before = await page.evaluate(() => JSON.stringify(window.__app.scene));
 
-  await page.click('#voice-mic');
+  await clickControl(page, '#voice-mic');
   await expect(page.locator('#voice-mic')).toHaveText(/Stop/);
   await expect(page.locator('#voice-engine')).toBeDisabled(); // no switching mid-recording
   await expect(page.locator('#voice-time')).toContainText('/ 30 s');
   await page.waitForTimeout(1200);
-  await page.click('#voice-mic');
+  await clickControl(page, '#voice-mic');
   await expect(page.locator('#ai-instruction')).toHaveValue(TEXT.german);
   await expect(page.locator('#voice-status')).toContainText('nothing has been applied');
   await expect(page.locator('#voice-audio')).toBeVisible();
@@ -88,7 +88,7 @@ test('Whisper transcript lands in the editable direction box; nothing is applied
   // editable, survives engine switch and panel re-render
   await page.fill('#ai-instruction', 'Lackner, slam your hand on the table.');
   await page.selectOption('#voice-engine', 'native-local');
-  await page.click('#ai-mode-ask'); await page.click('#ai-mode-direct');
+  await clickControl(page, '#ai-mode-ask'); await clickControl(page, '#ai-mode-direct');
   await expect(page.locator('#ai-instruction')).toHaveValue('Lackner, slam your hand on the table.');
   await expect(page.locator('#ai-generate')).toHaveText('Apply direction');
   await expect(page.locator('#ai-generate')).toBeDisabled(); // no key: cannot be sent anywhere
@@ -100,34 +100,34 @@ test('Whisper transcript lands in the editable direction box; nothing is applied
 test('Cancel discards the take and releases the microphone; Clear empties the transcript', async ({ page }) => {
   await mockVoice(page);
   await openApp(page, { demo: 'scene90' });
-  await page.click('#btn-director');
+  await clickControl(page, '#btn-director');
   await page.fill('#ai-instruction', 'keep me');
-  await page.click('#voice-mic');
+  await clickControl(page, '#voice-mic');
   await expect(page.locator('#voice-cancel')).toBeEnabled();
-  await page.click('#voice-cancel');
+  await clickControl(page, '#voice-cancel');
   await expect(page.locator('#voice-status')).toContainText('cancelled');
   await expect(page.locator('#ai-instruction')).toHaveValue('keep me');
   await expect(page.locator('#voice-engine')).toBeEnabled();
   expect(await micReleased(page)).toBe(true);
-  await page.click('#voice-clear');
+  await clickControl(page, '#voice-clear');
   await expect(page.locator('#ai-instruction')).toHaveValue('');
 });
 
 test('Browser Native Local forces on-device recognition and handles language packs', async ({ page }) => {
   await mockVoice(page, { packs: { 'en-US': 'downloadable' } });
   await openApp(page, { demo: 'scene90' });
-  await page.click('#btn-director');
+  await clickControl(page, '#btn-director');
   await page.selectOption('#voice-engine', 'native-local');
   await page.selectOption('#voice-lang', 'en-US');
   await expect(page.locator('#voice-status')).toContainText('download required');
   await expect(page.locator('#voice-mic')).toBeDisabled();
-  await page.click('#voice-settings summary');
-  await page.click('#voice-install');
+  await clickControl(page, '#voice-settings summary');
+  await clickControl(page, '#voice-install');
   await expect(page.locator('#voice-pack')).toContainText('Installed');
   await expect(page.locator('#voice-mic')).toBeEnabled();
-  await page.click('#voice-mic');
+  await clickControl(page, '#voice-mic');
   await expect(page.locator('#voice-interim')).toContainText('Falk, when');
-  await page.click('#voice-mic');
+  await clickControl(page, '#voice-mic');
   await expect(page.locator('#ai-instruction')).toHaveValue(/turn your head toward him but stay seated/);
   expect(await page.evaluate(() => window.__srStarts)).toEqual([{ processLocally: true, lang: 'en-US', track: 'audio' }]);
   expect(await micReleased(page)).toBe(true);
@@ -136,13 +136,13 @@ test('Browser Native Local forces on-device recognition and handles language pac
 test('Comparison records one take with both engines and labels it', async ({ page }) => {
   await mockVoice(page, { nativeText: 'Rothier should react a half second later' });
   await openApp(page, { demo: 'scene90' });
-  await page.click('#btn-director');
+  await clickControl(page, '#btn-director');
   await page.selectOption('#voice-lang', 'en-US');
-  await page.click('#voice-compare summary');
-  await page.click('#voice-compare-both');
+  await clickControl(page, '#voice-compare summary');
+  await clickControl(page, '#voice-compare-both');
   await expect(page.locator('#voice-mic')).toHaveText(/Stop/);
   await page.waitForTimeout(1200);
-  await page.click('#voice-mic');
+  await clickControl(page, '#voice-mic');
   await expect(page.locator('#voice-compare-take')).toHaveText('Same live take for both engines.');
   await expect(page.locator('.voice-compare li')).toHaveCount(2);
   await expect(page.locator('#ai-instruction')).toHaveValue(TEXT.english); // the selected engine's transcript
@@ -152,25 +152,25 @@ test('Comparison records one take with both engines and labels it', async ({ pag
 });
 
 test('Clear errors: unsupported native API, denied microphone, model download failure, missing WebGPU', async ({ browser }) => {
-  const run = async (cfg, fn) => { const ctx = await browser.newContext({ permissions: ['microphone'] }); const page = await ctx.newPage(); await mockVoice(page, cfg); await openApp(page, { demo: 'scene90' }); await page.click('#btn-director'); await fn(page); await ctx.close(); };
+  const run = async (cfg, fn) => { const ctx = await browser.newContext({ permissions: ['microphone'] }); const page = await ctx.newPage(); await mockVoice(page, cfg); await openApp(page, { demo: 'scene90' }); await clickControl(page, '#btn-director'); await fn(page); await ctx.close(); };
   await run({ native: 'none' }, async (page) => {
     await page.selectOption('#voice-engine', 'native-local');
     await expect(page.locator('#voice-status')).toContainText('no Web Speech recognition');
     await expect(page.locator('#voice-mic')).toBeDisabled();
   });
   await run({ denyMic: true }, async (page) => {
-    await page.click('#voice-mic');
+    await clickControl(page, '#voice-mic');
     await expect(page.locator('#voice-status')).toContainText('Microphone permission denied');
     await expect(page.locator('#voice-mic')).toHaveText(/Record/);
   });
   await run({ fail: 'Failed to fetch' }, async (page) => {
-    await page.click('#voice-mic');
+    await clickControl(page, '#voice-mic');
     await expect(page.locator('#voice-status')).toContainText('Model download failed');
   });
   await run({}, async (page) => {
-    await page.click('#voice-settings summary');
+    await clickControl(page, '#voice-settings summary');
     await page.selectOption('#voice-device', 'webgpu');
-    await page.click('#voice-mic');
+    await clickControl(page, '#voice-mic');
     await expect(page.locator('#voice-status')).toContainText('WebGPU is unavailable');
   });
 });
@@ -193,8 +193,8 @@ test('Scene 90 by voice: table-slam freeze, Rothier +0.5 s, and actor Q&A withou
   });
   await openApp(page, { demo: 'scene90' });
   await page.evaluate(() => sessionStorage.setItem('aap.nebius.key', 'sk-test-voice'));
-  await page.click('#btn-director');
-  await page.click('#director-close'); await page.click('#btn-director'); // re-render with key
+  await clickControl(page, '#btn-director');
+  await clickControl(page, '#director-close'); await clickControl(page, '#btn-director'); // re-render with key
 
   const rothierStart = () => page.evaluate(() => window.__app.schedule.segments.find((s) => s.ruleId === 'room_looks_at_lackner' && s.actorId === 'rothier').start);
   const t0 = await rothierStart();
@@ -203,20 +203,20 @@ test('Scene 90 by voice: table-slam freeze, Rothier +0.5 s, and actor Q&A withou
   await record(page);
   await expect(page.locator('#ai-instruction')).toHaveValue(TEXT.german);
   expect(bodies).toHaveLength(0); // transcription alone never calls Nebius
-  await page.click('#ai-generate');
+  await clickControl(page, '#ai-generate');
   await expect(page.locator('#ai-proposal')).toContainText('valid');
   expect(bodies[0]).toContain('Im Moment des Aufpralls');
   expect(bodies.join('')).not.toMatch(/audio|base64/i);
-  await page.click('#ai-apply');
+  await clickControl(page, '#ai-apply');
   expect(await page.evaluate(() => window.__app.scene.rules.some((r) => r.id === 'voice_freeze'))).toBe(true);
 
   // C — English: Rothier half a second later, still following the slam
   await page.selectOption('#voice-lang', 'en-US');
   await record(page);
   await expect(page.locator('#ai-instruction')).toHaveValue(TEXT.english);
-  await page.click('#ai-generate');
+  await clickControl(page, '#ai-generate');
   await expect(page.locator('#ai-proposal')).toContainText('valid');
-  await page.click('#ai-apply');
+  await clickControl(page, '#ai-apply');
   expect((await rothierStart()) - t0).toBeCloseTo(0.5, 5);
   const slamDelta = await page.evaluate(() => {
     const app = window.__app; const ev = (s) => s.events.find((e) => e.name === 'lackner.table_slam.impact').time;
@@ -227,10 +227,10 @@ test('Scene 90 by voice: table-slam freeze, Rothier +0.5 s, and actor Q&A withou
 
   // D — Q&A answers without changing the scene
   const before = await page.evaluate(() => JSON.stringify(window.__app.scene));
-  await page.click('#ai-mode-ask');
+  await clickControl(page, '#ai-mode-ask');
   await page.selectOption('#qa-actor', 'falk');
   await page.fill('#ai-instruction', 'What are you doing when Lackner hits the table?');
-  await page.click('#qa-ask');
+  await clickControl(page, '#qa-ask');
   await expect(page.locator('#qa-answer')).toContainText('stay in my chair');
   expect(bodies.at(-1)).toContain('You are Falk');
   expect(await page.evaluate(() => JSON.stringify(window.__app.scene))).toBe(before);
@@ -239,9 +239,9 @@ test('Scene 90 by voice: table-slam freeze, Rothier +0.5 s, and actor Q&A withou
 test('Cancel while the model is still loading never opens the microphone', async ({ page }) => {
   await mockVoice(page, { slowLoad: 1500 });
   await openApp(page, { demo: 'scene90' });
-  await page.click('#btn-director');
-  await page.click('#voice-mic');
-  await page.click('#voice-cancel');
+  await clickControl(page, '#btn-director');
+  await clickControl(page, '#voice-mic');
+  await clickControl(page, '#voice-cancel');
   await page.waitForTimeout(2500);
   expect(await page.evaluate(() => window.__streams.length)).toBe(0);
   await expect(page.locator('#voice-mic')).toHaveText(/Record/);

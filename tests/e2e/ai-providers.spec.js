@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { openApp } from './helpers.js';
+import { openApp, clickControl } from './helpers.js';
 
 const KEY = 'sk-test-OPENAI-SHOULD-NOT-LEAK-42';
 const DIRECTION = {
@@ -27,10 +27,10 @@ test('provider profiles: add OpenAI (simulated), test, switch, generate, errors,
   });
   const before = await sceneJson(page);
 
-  await page.click('#tab-ai');
+  await clickControl(page, '#tab-ai');
   await expect(page.locator('#ai-profiles li')).toHaveCount(1);
   await expect(page.locator('#ai-profiles')).toContainText('Nebius Token Factory');
-  await page.click('#aip-add');
+  await clickControl(page, '#aip-add');
   await page.selectOption('#aip-provider', 'openai');
   await expect(page.locator('#aip-url')).toHaveValue('https://api.openai.com/v1');
   await expect(page.locator('#aip-url')).toHaveAttribute('readonly', '');
@@ -55,17 +55,17 @@ test('provider profiles: add OpenAI (simulated), test, switch, generate, errors,
   expect(calls.every((c) => c.auth === `Bearer ${KEY}`)).toBe(true);
 
   // Director now uses OpenAI through the shared service
-  await page.click('#tab-ai');
-  await page.click('#btn-director');
+  await clickControl(page, '#tab-ai');
+  await clickControl(page, '#btn-director');
   await expect(page.locator('#ai-profile')).toHaveValue(/.+/);
   await expect(page.locator('#ai-key-note')).toContainText('api.openai.com');
   await page.fill('#ai-instruction', 'Tom flinches when Lena hits.');
-  await page.click('#ai-generate');
+  await clickControl(page, '#ai-generate');
   await expect(page.locator('#ai-proposal')).toContainText(/openai · gpt-test/i);
   await expect(page.locator('#ai-usage')).toContainText('150');
   expect(calls.at(-1).url).toBe('https://api.openai.com/v1/chat/completions');
   expect(calls.at(-1).body.model).toBe('gpt-test');
-  await page.click('#ai-apply');
+  await clickControl(page, '#ai-apply');
   const rules = await page.evaluate(() => window.__app.scene.rules.map((r) => r.source));
   expect(rules).toEqual(['ai']);
   const afterApply = await sceneJson(page);
@@ -74,14 +74,14 @@ test('provider profiles: add OpenAI (simulated), test, switch, generate, errors,
   // invalid JSON: rejected, nothing applied
   mode = 'garbage';
   await page.fill('#ai-instruction', 'Mara looks at Tom.');
-  await page.click('#ai-generate');
+  await clickControl(page, '#ai-generate');
   await expect(page.locator('#ai-proposal')).toContainText('no JSON object');
   await expect(page.locator('#ai-apply')).toBeDisabled();
   expect(await sceneJson(page)).toBe(afterApply);
 
   // invalid key: clear error, key redacted, scene preserved
   mode = 'badkey';
-  await page.click('#ai-generate');
+  await clickControl(page, '#ai-generate');
   await expect(page.locator('#ai-status')).toContainText('rejected');
   await expect(page.locator('#ai-status')).toContainText('scene is unchanged');
   await expect(page.locator('#ai-status')).not.toContainText(KEY);
@@ -93,8 +93,8 @@ test('provider profiles: add OpenAI (simulated), test, switch, generate, errors,
   expect(await sceneJson(page)).toBe(afterApply);
 
   // security: export, storage and console never contain the key
-  await page.click('#director-close');
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  await clickControl(page, '#director-close');
+  const [dl] = await Promise.all([page.waitForEvent('download'), clickControl(page, '#btn-export')]);
   const file = testInfo.outputPath('project.json');
   await dl.saveAs(file);
   const exported = await readFile(file, 'utf8');
@@ -108,7 +108,7 @@ test('provider profiles: add OpenAI (simulated), test, switch, generate, errors,
   // memory-only by default: gone after reload, profiles (non-secret) stay
   await page.reload();
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
-  await page.click('#tab-ai');
+  await clickControl(page, '#tab-ai');
   await expect(page.locator('#ai-profiles li')).toHaveCount(2);
   await expect(page.locator('#ai-profiles li', { hasText: 'OpenAI' }).locator('.ai-key-status')).toHaveText('no key');
   expect(errors.filter((e) => !/401|500|WebGL/.test(e))).toEqual([]);
@@ -116,8 +116,8 @@ test('provider profiles: add OpenAI (simulated), test, switch, generate, errors,
 
 test('remembering a key requires opt-in and shows a warning; custom endpoint needs HTTPS', async ({ page }) => {
   const errors = await openApp(page);
-  await page.click('#tab-ai');
-  await page.click('#aip-add');
+  await clickControl(page, '#tab-ai');
+  await clickControl(page, '#aip-add');
   await page.selectOption('#aip-provider', 'custom');
   await page.fill('#aip-url', 'http://llm.example.com/v1');
   await page.locator('#aip-url').press('Tab');

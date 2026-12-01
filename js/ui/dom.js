@@ -29,7 +29,9 @@ export function options(values, selected) {
 export function replaceKeepFocus(container, nodes) {
   const id = document.activeElement?.id;
   const inside = id && container.contains(document.activeElement);
+  const expanded = new Set([...container.querySelectorAll('details[open]')].map((el) => el.id || el.querySelector('summary')?.textContent));
   container.replaceChildren(...[nodes].flat(Infinity).filter((n) => n !== null && n !== undefined && n !== false));
+  for (const el of container.querySelectorAll('details')) if (expanded.has(el.id || el.querySelector('summary')?.textContent)) el.open = true;
   if (inside) document.getElementById(id)?.focus();
 }
 
