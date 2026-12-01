@@ -127,6 +127,10 @@ Adding a provider: add a preset in [`js/core/ai.js`](https://github.com/panndabe
 ## Tracking provider contract
 
 The phone entry is `?viewfinder=phone`, also the permanent manifest start URL.
+`phoneUrl(code?)` in `js/ui/vflink.js` returns this project-relative absolute
+entry URL without a fragment when no code is supplied, or with the temporary
+offer fragment for pairing. The desktop connection dialog presents the permanent
+installation URL/QR separately from its per-session connection QR.
 `viewfinderOfferCode(input)` in `js/core/viewfinder-entry.js` returns a syntactically
 valid offer code or null; WebRTC validates its SDP when it is used. It accepts a raw `O1.…` offer or an HTTP(S) phone Viewfinder
 link; rejects answers, board URLs, malformed input and strings over 64,000

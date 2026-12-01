@@ -16,13 +16,13 @@ export async function qrSvg(text) {
   const q = qrcode(0, 'L'); q.addData(text); q.make();
   return q.createSvgTag({ cellSize: 4, margin: 4, scalable: true });
 }
-export const phoneUrl = (code) => `${location.origin}${location.pathname}?viewfinder=phone#${code}`;
+export const phoneUrl = (code = '') => `${location.origin}${location.pathname}?viewfinder=phone${code ? `#${code}` : ''}`;
 export const revisionOf = (scene) => `${scene.meta?.demo || 'scene'}@${sceneRevision(scene)}`;
 
 export function initViewfinderLink(app) {
   const link = new ViewfinderLink({ role: 'desktop' });
   const dlg = $('vf-link');
-  let detail = ''; let offerCode = ''; let scanStop = null;
+  let detail = ''; let offerCode = ''; let scanStop = null; let setupOpen = true; let renderToken = 0;
   app.vfLink = link;
 
   const sendScene = () => link.send('scene', { revision: revisionOf(app.scene), sceneJson: JSON.stringify(serialize(app.scene)) });
@@ -67,9 +67,21 @@ export function initViewfinderLink(app) {
 
   async function startPairing() {
     link.useStun = $('vf-link-stun')?.checked !== false;
-    offerCode = ''; render();
-    offerCode = await link.createOffer();
+    setupOpen = false; offerCode = ''; render();
+    try { offerCode = await link.createOffer(); } catch (err) { detail = err.message; }
     render();
+  }
+  async function copyAppLink() {
+    try { await navigator.clipboard.writeText(phoneUrl()); app.toast('App link copied. Open it in Safari on the iPhone.'); }
+    catch { const input = $('vf-install-url'); input?.focus(); input?.select(); app.toast('Copy the selected link and open it in Safari on the iPhone.'); }
+  }
+  async function renderQr(id, value, token) {
+    try {
+      const svg = await qrSvg(value);
+      const target = $(id); if (token === renderToken && !dlg.hidden && target) target.innerHTML = svg;
+    } catch {
+      const target = $(id); if (token === renderToken && !dlg.hidden && target) target.textContent = 'QR unavailable. Copy the link instead.';
+    }
   }
   async function useAnswer(code) {
     try { await link.acceptAnswer(code); } catch (err) { detail = err.message; render(); }
@@ -98,16 +110,36 @@ export function initViewfinderLink(app) {
 
   async function render() {
     if (dlg.hidden) return;
+    const token = ++renderToken;
     const st = link.state; const connected = st === 'connected';
     const url = offerCode && phoneUrl(offerCode);
     fill($('vf-link-body'),
       h('p', { class: `vf-link-state st-${st}`, id: 'vf-link-state', role: 'status' }, STATE_LABEL[st] || st, detail ? h('span', { class: 'muted' }, ` — ${detail}`) : null,
         connected ? h('span', { class: 'muted mono' }, ` · RTT ${Math.round(link.rtt)} ms`) : null),
       !connected ? [
+        h('details', { id: 'vf-install', class: 'vf-install', open: setupOpen, ontoggle: (e) => {
+          if (!e.currentTarget.isConnected) return;
+          setupOpen = e.currentTarget.open;
+          if (setupOpen) renderQr('vf-install-qr', phoneUrl(), renderToken);
+        } },
+          h('summary', {}, '1. First time on this iPhone?', h('span', {}, 'Add Viewfinder to the Home Screen — once, for more camera space.')),
+          h('div', { class: 'vf-install-grid' },
+            h('div', { class: 'vf-install-code' }, h('div', { id: 'vf-install-qr', class: 'vf-link-qr', 'aria-label': 'Permanent iPhone app QR code' }),
+              h('p', { class: 'fineprint' }, 'App setup link')),
+            h('div', {},
+              h('ol', { class: 'vf-install-steps' },
+                h('li', {}, 'On your iPhone, scan this QR with Camera and open the page in Safari.'),
+                h('li', {}, 'Tap Share → Add to Home Screen.'),
+                h('li', {}, 'Open the new Viewfinder icon, then continue with step 2 here.')),
+              h('input', { id: 'vf-install-url', type: 'text', readonly: true, value: phoneUrl(), 'aria-label': 'Permanent iPhone app link', onfocus: (e) => e.target.select() }),
+              h('button', { type: 'button', id: 'vf-copy-app-link', onclick: copyAppLink }, 'Copy app link')))),
+        h('h3', { class: 'vf-link-phase' }, '2. Connect to this desktop'),
+        h('p', { class: 'vf-link-intro' }, 'Already installed? Start here. Keep the iPhone and this computer on the same Wi-Fi.'),
+        h('button', { type: 'button', class: 'accent', id: 'vf-link-new', onclick: startPairing }, offerCode ? 'New code' : 'Create pairing code'),
         h('ol', { class: 'vf-link-steps' },
-          h('li', {}, 'Phone and computer on the same Wi-Fi. Open the code below with the iPhone camera (or copy the link to the phone).'),
-          h('li', {}, 'The phone shows an answer code. Hold it up to this computer’s webcam, or copy it into the field below.'),
-          h('li', {}, '“Connected” appears on both devices once messages go both ways.')),
+          h('li', {}, 'In the iPhone Viewfinder app, tap Scan desktop QR and scan the connection code below, or paste its link into the app.'),
+          h('li', {}, 'On the phone, tap Copy answer. Paste it into Answer code here, or scan the phone’s answer with this computer’s webcam.'),
+          h('li', {}, 'Connected on both screens means you are ready to frame.')),
         offerCode ? h('div', { class: 'vf-link-offer' }, h('div', { id: 'vf-link-qr', class: 'vf-link-qr', 'aria-label': 'Pairing QR code' }),
           h('div', {}, h('input', { id: 'vf-link-offer', type: 'text', readonly: true, value: url, 'aria-label': 'Viewfinder link with pairing code', onfocus: (e) => e.target.select() }),
             h('button', { type: 'button', onclick: () => navigator.clipboard?.writeText(url).then(() => app.toast('Link copied.')) }, 'Copy link'),
@@ -115,12 +147,14 @@ export function initViewfinderLink(app) {
           : h('p', { class: 'muted' }, st === 'pairing' ? 'Collecting network candidates…' : ''),
         h('label', { class: 'field-inline' }, 'Answer code', h('input', { id: 'vf-link-answer', type: 'text', placeholder: 'A1.…', onchange: (e) => useAnswer(e.target.value.trim()) })),
         h('div', { class: 'btn-row' },
-          h('button', { type: 'button', class: 'accent', id: 'vf-link-new', onclick: startPairing }, offerCode ? 'New code' : 'Create pairing code'),
           h('button', { type: 'button', id: 'vf-link-scanbtn', onclick: scanAnswer }, scanStop ? 'Stop webcam' : 'Scan answer with webcam')),
         h('div', { id: 'vf-link-scan' }),
         h('label', { class: 'field-inline fineprint' }, h('input', { type: 'checkbox', id: 'vf-link-stun', checked: link.useStun }), `Use public STUN server (${'stun.l.google.com'}) to find a route; off = local network only.`),
       ] : h('div', { class: 'btn-row' }, h('button', { type: 'button', class: 'danger', id: 'vf-link-disconnect', onclick: () => link.close() }, 'Disconnect')));
-    if (url) $('vf-link-qr').innerHTML = await qrSvg(url);
+    await Promise.all([
+      url ? renderQr('vf-link-qr', url, token) : null,
+      !connected && setupOpen ? renderQr('vf-install-qr', phoneUrl(), token) : null,
+    ]);
   }
   const open = (on) => { dlg.hidden = !on; if (on) render(); else scanStop?.(); };
   $('btn-vf-link').onclick = () => open(dlg.hidden);

@@ -345,9 +345,24 @@ mark.ev.on { background: #ffd877; }
 .vf-link { position: fixed; right: 16px; top: 56px; width: min(560px, 94vw); max-height: calc(100vh - 80px); overflow: auto; z-index: 30; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 14px; box-shadow: 0 12px 40px #000c; }
 .vf-link[hidden] { display: none; }
 .vf-link-offer { display: grid; grid-template-columns: 250px 1fr; gap: 10px; align-items: start; }
-.vf-link-qr { background: #fff; border-radius: 6px; padding: 4px; }
+.vf-link-qr { background: #fff; color: #111; border-radius: 6px; padding: 4px; }
 .vf-link-qr svg { width: 100%; height: auto; display: block; }
 .vf-link-offer input { width: 100%; font-family: var(--mono); font-size: 11px; }
+.vf-install { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: #10161e; }
+.vf-install summary { cursor: pointer; min-height: 36px; font-size: 14px; font-weight: 600; }
+.vf-install summary::marker { color: var(--accent); }
+.vf-install summary span { display: block; margin: 4px 0 0 16px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.vf-install[open] summary { margin-bottom: 12px; }
+.vf-install-grid { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 14px; align-items: start; }
+.vf-install-code .fineprint { text-align: center; }
+.vf-install-steps { margin: 0 0 12px; padding-left: 18px; font-size: 12px; }
+.vf-install-steps li + li { margin-top: 7px; }
+.vf-install input { display: block; width: 100%; margin-bottom: 8px; font: 11px var(--mono); }
+.vf-link-phase { margin: 18px 0 6px; color: var(--text); text-transform: none; letter-spacing: 0; font-size: 15px; }
+.vf-link-intro { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+.vf-link-steps { padding-left: 20px; font-size: 12px; }
+.vf-link-steps li + li { margin-top: 6px; }
+@media (max-width: 540px) { .vf-install-grid { grid-template-columns: 1fr; } .vf-install-code { width: 140px; justify-self: center; } }
 .vf-link-video { width: 100%; border-radius: 6px; margin-top: 6px; }
 .vf-link-state { font-weight: 600; }
 .st-connected { color: var(--ok); } .st-failed, .st-lost { color: var(--err); } .st-pairing, .st-connecting { color: var(--warn); }
