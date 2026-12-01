@@ -58,6 +58,7 @@ test('desktop ↔ phone pairing, scene sync, drop camera with ack, disconnect', 
   const dup = await desk.evaluate(() => { const c = window.__app.scene.cameras.at(-1); return window.__app.vflinkUi.saveDrop({ dropId: c.dropId, revision: 'x', setup: {} }); });
   expect(dup).toMatchObject({ ok: true, duplicate: true, setupId: '90E' });
 
+  await phone.click('#vfp-open-pair');
   await phone.click('#vfp-disconnect');
   await expect(desk.locator('#vf-link-state')).toContainText('Not connected', { timeout: 10_000 });
   await ctx.close(); await phoneCtx.close();

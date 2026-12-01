@@ -24,18 +24,53 @@ export function initViewfinder(app, { stage, studio }) {
   const cam = new THREE.PerspectiveCamera(40, 1.5, 0.1, 1000);
   cam.rotation.order = 'YXZ';
   const root = $('vf');
+  const phoneOnly = app.phoneMode && !app.boardRemote;
+  const phoneControls = phoneOnly ? root.querySelector('.vf-bottom') : null;
   let open = false; let focal = 35; let yaw = 0; let pitch = 0; let sensorKey = 'ff';
   let mode = 'manual'; let speed = 'normal'; let scale = 1; let markerMm = 150; let hfovDeg = 63;
   let yawOffset = null; let cal = null; let markerState = 'lost'; let home = null; let panelOpen = false;
   const guides = new Set(['thirds', 'crosshair']);
   const gyro = new GyroTrackingProvider(); let marker = null;
   const held = new Map(); // pad key → time of the last integration step
+  let movementOpen = false; let statusTimer = null;
   const qTmp = new THREE.Quaternion(); const target = new THREE.Vector3(); const qTarget = new THREE.Quaternion();
   const sensor = () => SENSORS[sensorKey];
   const aspect = () => sensor().width / sensor().height;
   const heading = (q) => new THREE.Euler().setFromQuaternion(q, 'YXZ').y;
 
-  function status(t) { const el = $('vf-status'); if (el) el.textContent = t; }
+  function status(t) {
+    const el = $('vf-status'); if (!el) return;
+    el.textContent = t;
+    if (phoneOnly) {
+      clearTimeout(statusTimer); el.hidden = !t;
+      if (t) statusTimer = setTimeout(() => { el.hidden = true; }, 5000);
+    }
+  }
+
+  function setPanel(on) {
+    panelOpen = on; paint();
+    if (!on) $('vf-settings').focus();
+  }
+  function configurePhoneUi() {
+    if (!phoneOnly) return;
+    root.append(
+      h('div', { class: 'vf-phone-top' },
+        h('select', { id: 'vf-phone-lens', 'aria-label': 'Focal length', onchange: (e) => { focal = Number(e.target.value); paint(); } }),
+        $('vf-settings')),
+      h('div', { id: 'vf-phone-warning', class: 'vf-phone-warning', role: 'status', hidden: true }),
+      h('div', { id: 'vf-phone-actions', class: 'vf-phone-actions' },
+        h('button', { type: 'button', id: 'vf-movement', 'aria-label': 'Show camera movement controls', 'aria-expanded': 'false', 'aria-controls': 'vf-pad', onclick: () => {
+          movementOpen = !movementOpen; if (!movementOpen) held.clear(); paint();
+        } }, 'Move')),
+      $('vf-status'));
+    // Keep the existing controls and handlers; reveal them only in settings.
+    $('vf-panel').append(phoneControls);
+    $('vf-panel').setAttribute('role', 'dialog');
+    $('vf-panel').setAttribute('aria-label', 'Viewfinder settings');
+    $('vf-panel').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') setPanel(false); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) held.clear(); });
+    window.addEventListener('blur', () => held.clear());
+  }
 
   // ---- tracking modes -------------------------------------------------------
   async function setMode(m) {
@@ -108,7 +143,7 @@ export function initViewfinder(app, { stage, studio }) {
     root.hidden = !v;
     document.body.classList.toggle('vf-open', v);
     $('btn-viewfinder').setAttribute('aria-pressed', String(v));
-    if (v) { if (app.studio.mode !== 'stage') app.studio.setMode('stage'); startFrom(); paint(); status(mode === 'manual' ? 'Drag to aim · pad to move · “Gyro” on a phone.' : ''); }
+    if (v) { if (app.studio.mode !== 'stage') app.studio.setMode('stage'); startFrom(); paint(); status(mode === 'manual' && !phoneOnly ? 'Drag to aim · pad to move · “Gyro” on a phone.' : ''); }
     else { setMode('manual'); held.clear(); }
     window.dispatchEvent(new Event('resize'));
   }
@@ -195,11 +230,22 @@ export function initViewfinder(app, { stage, studio }) {
       onpointerdown: (ev) => { ev.preventDefault(); held.set(k, performance.now()); }, onpointerup: () => release(k), onpointerleave: () => release(k), onpointercancel: () => release(k) }, icon)));
     $('vf-settings').setAttribute('aria-expanded', String(panelOpen));
     $('vf-panel').hidden = !panelOpen;
+    if (phoneOnly) {
+      const lenses = LENS_PRESETS.includes(focal) ? LENS_PRESETS : [...LENS_PRESETS, focal].sort((a, b) => a - b);
+      fill($('vf-phone-lens'), lenses.map((f) => h('option', { value: f, selected: f === focal }, `${f} mm`)));
+      root.querySelector('.vf-right').hidden = !movementOpen;
+      $('vf-movement').setAttribute('aria-expanded', String(movementOpen));
+      $('vf-movement').setAttribute('aria-label', movementOpen ? 'Hide camera movement controls' : 'Show camera movement controls');
+      $('vf-movement').textContent = movementOpen ? 'Hide move' : 'Move';
+    }
     if (panelOpen) paintPanel();
   }
   function paintPanel() {
     const set = Object.keys(locationsOf(app.scene)).length > 0;
     fill($('vf-panel'),
+      phoneOnly ? h('div', { class: 'vf-phone-panel-head' }, h('h2', {}, 'Camera settings'), h('button', { type: 'button', class: 'ghost', 'aria-label': 'Close camera settings', onclick: () => setPanel(false) }, '✕')) : null,
+      phoneControls,
+      phoneOnly ? h('button', { type: 'button', onclick: () => { setPanel(false); app.phone?.openPairing(true); } }, 'Desktop connection') : null,
       h('fieldset', {}, h('legend', {}, 'Guides'),
         ...GUIDES.map(([k]) => chk(k, guides.has(k), (on) => { on ? guides.add(k) : guides.delete(k); })),
         chk('Rule of thirds', guides.has('thirds'), (on) => { on ? guides.add('thirds') : guides.delete('thirds'); }),
@@ -315,6 +361,11 @@ export function initViewfinder(app, { stage, studio }) {
     if (mode === 'marker') { tr.textContent = `Marker 6DoF · ${TRACK_LABEL[markerState]}`; tr.className = `vf-track ${markerState}`; }
     else if (mode === 'gyro') { const ok = !!gyro.getPose(); tr.textContent = gyro.label; tr.className = `vf-track ${ok ? 'tracking' : 'lost'}`; }
     else { tr.textContent = 'Manual (drag + pad)'; tr.className = 'vf-track'; }
+    if (phoneOnly) {
+      const warning = $('vf-phone-warning');
+      const text = mode === 'marker' && markerState !== 'tracking' ? `Marker: ${TRACK_LABEL[markerState]}` : mode === 'gyro' && !gyro.getPose() ? 'No motion data — drag to aim' : '';
+      warning.hidden = !text; if (warning.textContent !== text) warning.textContent = text;
+    }
     $('vf-info').textContent = `${focal} mm · ${s.width}×${s.height} mm · ${(s.width / s.height).toFixed(2)}:1 · ${fovFromFocal(focal, s).horizontal.toFixed(1)}° H · h ${cam.position.y.toFixed(2)} m · ${framingTarget()}`;
     $('vf-time').textContent = `t ${app.time.toFixed(2)} s${app.playing ? ' ▶' : ' ❚❚'}`;
   }
@@ -323,11 +374,12 @@ export function initViewfinder(app, { stage, studio }) {
   $('vf-sensors').onclick = () => setMode(mode === 'gyro' ? 'manual' : 'gyro');
   $('vf-mode').onchange = (e) => setMode(e.target.value);
   $('vf-sensor').onchange = (e) => { sensorKey = e.target.value; paint(); };
-  $('vf-settings').onclick = () => { panelOpen = !panelOpen; paint(); };
+  $('vf-settings').onclick = () => setPanel(!panelOpen);
   $('vf-save').onclick = save;
   $('vf-copy').onclick = copyJson;
   $('vf-still').onclick = still;
   $('vf-play').onclick = () => { if (!app.phoneControl?.(app.playing ? 'pause' : 'play')) app.togglePlay(); };
+  configurePhoneUi();
   if (new URLSearchParams(location.search).has('viewfinder')) setOpen(true);
   return { render, setOpen, get open() { return open; }, camera: cam, pose, trackingMode, sensor, setMode, setOrigin, goTo, get calibration() { return cal; }, get markerState() { return markerState; }, get tracker() { return marker; } };
 }

@@ -98,6 +98,10 @@ screenplay and shown as subtitles.
   The phone mirrors the desktop scene and clock; *Drop Camera* saves the next
   setup (90E, 90F … in Scene 90) on the desktop, confirmed only after the
   desktop's acknowledgment. Up to 16 setups per scene; the monitors show four.
+  For more screen space, add the phone entry to the iPhone Home Screen from
+  Safari. Open the Viewfinder icon and scan/paste a fresh desktop pairing link
+  inside it. The phone keeps framing controls compact; **Move** reveals the pad
+  and **⚙** opens the other camera controls. See the [Home Screen guide](docs/viewfinder.md#add-the-viewfinder-to-the-home-screen).
 
 ![Cameras 90A–90D in the Camera Studio at the slam](docs/scene90-studio.png)
 
