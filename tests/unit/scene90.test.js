@@ -133,7 +133,8 @@ test('sitting down never jumps the actor into the chair', async () => {
 });
 
 test('an actor standing behind a chair walks away without crossing its back', async () => {
-  const { planPath } = await import('../../js/core/nav.js');
+  const { createNavigation } = await import('../../js/core/nav.js');
+  const { planPath } = createNavigation(scene90());
   const { CHAIRS, chairFootprint, LOCATIONS } = await import('../../js/core/set90.js');
   const { points } = planPath([-2.4, 0, -1.5], LOCATIONS.entrance.position);
   for (let k = 1; k < points.length; k++) {

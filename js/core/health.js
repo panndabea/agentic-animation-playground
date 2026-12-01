@@ -1,8 +1,7 @@
 // Scene Health: spatial, temporal and capability findings for the compiled scene.
 // Findings only describe problems and offer resolutions (as ordinary directions that
 // go through validation and the proposal preview). Nothing is corrected silently.
-import { obstacleAt } from './nav.js';
-import { CHAIRS, chairSeat } from './set90.js';
+import { createNavigation } from './nav.js';
 import { CAPABILITIES } from './blocking.js';
 
 const BODY = new Set(['playAnimation', 'walk', 'gesture', 'turn']);
@@ -23,6 +22,8 @@ const actionOfWarning = (w, scene) => (scene.actions || []).find((a) => w.includ
 
 /** All findings for scene + its compiled schedule. Each finding: { id, severity, kind, title, text, actorId, actionId, resolutions }. */
 export function sceneHealth(scene, schedule) {
+  const { obstacleAt, chairSeat, geometry } = createNavigation(scene);
+  const CHAIRS = geometry.chairs;
   const out = [];
   const add = (f) => out.push({ severity: 'warning', resolutions: [], actorId: null, actionId: null, ...f, id: `h${out.length + 1}` });
   const name = (id) => scene.actors.find((a) => a.id === id)?.name || id;

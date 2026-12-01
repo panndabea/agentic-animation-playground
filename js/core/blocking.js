@@ -3,7 +3,8 @@
 // form: expandPlan turns it into ordinary scene actions chained by anchors (and line
 // patches), so the canonical scene stays the single source of truth.
 import { locationsOf, GESTURES } from './schedule.js';
-import { chairSeat, TABLE } from './set90.js';
+import { TABLE } from './set90.js';
+import { sceneChair } from './spatial.js';
 import { BUSINESS, PROP_KINDS, REACH_M, can } from './props.js';
 
 export const STEP_TYPES = ['standUp', 'moveTo', 'approachActor', 'faceTo', 'lookAt', 'wait', 'sitDown', 'takeProp', 'pickUp', 'putDown', 'pointAt', 'business', 'speak'];
@@ -46,7 +47,7 @@ function targetOf(step, scene, locs) {
   if (typeof t !== 'string') return null;
   if (scene.actors.some((a) => a.id === t)) return { actorId: t };
   if (locs[t]) return { location: t };
-  if (chairSeat(t)) return { chair: t };
+  if (sceneChair(scene, t)) return { chair: t };
   if ((scene.props || []).some((p) => p.id === t)) return { propId: t };
   return { unknown: t };
 }
@@ -56,6 +57,7 @@ function targetOf(step, scene, locs) {
  * { actions, patches, errors, warnings, steps } where steps describe what each step resolved to.
  */
 export function expandPlan(plan, scene) {
+  const chairSeat = (id) => sceneChair(scene, id);
   const errors = []; const warnings = []; const actions = []; const patches = []; const steps = [];
   const locs = locationsOf(scene);
   const actor = scene.actors.find((a) => a.id === plan?.actorId);

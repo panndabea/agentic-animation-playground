@@ -23,6 +23,7 @@ import { initDirector } from './ui/director.js';
 import { initStudio } from './ui/studio.js';
 import { initViewfinder } from './ui/viewfinder.js';
 import { initBlocking } from './ui/blocking.js';
+import { initBoard } from './ui/board.js';
 import { initTakes } from './ui/takes.js';
 import { initHealth } from './ui/health.js';
 import { initShots } from './ui/shots.js';
@@ -71,6 +72,7 @@ const app = {
   },
   /** Commits the next effective scene. Edits land in the active take unless `scope: 'base'` (or the camera scope is shared). */
   commit(next, { record = true, scope, label, provenance } = {}) {
+    if (app.phoneMode) return app.toast('Save edits through the connected Blocking Board.', true);
     if (record) app.checkpoint();
     const prev = app.scene;
     const t = app.take();
@@ -101,6 +103,7 @@ const app = {
     app.commit(next, opts);
   },
   undo() {
+    if (app.phoneMode) return;
     const prev = app.history.pop();
     if (!prev) return;
     app.future.push({ ...app.snapshot(), touchedBase: prev.touchedBase });
@@ -114,6 +117,7 @@ const app = {
     app.toast('Undone');
   },
   redo() {
+    if (app.phoneMode) return;
     const next = app.future.pop();
     if (!next) return;
     app.history.push({ ...app.snapshot(), touchedBase: next.touchedBase });
@@ -322,6 +326,15 @@ const app = {
     scheduleSave();
     app.emit('scene');
     if (message) app.toast(message);
+  },
+  /** A companion mirrors the effective host scene without resetting its view or selection. */
+  mirrorScene(scene) {
+    if (!app.boardRemote) return;
+    app.base = scene; app.scene = scene;
+    recompile();
+    if (!app.actor(app.selectedId)) app.select(scene.actors[0]?.id);
+    app.seek(app.time);
+    app.emit('scene');
   },
   toggleFavorite(name) {
     app.favorites.has(name) ? app.favorites.delete(name) : app.favorites.add(name);
@@ -612,8 +625,10 @@ function frame(now) {
   evaluateAll(dt); // once per frame; every camera view below renders this same state
   applyMocapOverride();
   app.dialogue?.update(app.time, app.playing);
-  if (app.studio.mode === 'stage' && !app.viewfinder.open && !app.compare?.open) updateLabels();
-  if (!app.compare?.render() && !app.viewfinder.render()) app.studio.render();
+  if (!app.board?.open) {
+    if (app.studio.mode === 'stage' && !app.viewfinder.open && !app.compare?.open) updateLabels();
+    if (!app.compare?.render() && !app.viewfinder.render()) app.studio.render();
+  }
   if (app.compare?.open) for (const v of app.views.values()) v.group.visible = true;
   app.emit('frame');
   requestAnimationFrame(frame);
@@ -708,6 +723,7 @@ function setupTopbar() {
   window.addEventListener('keydown', (e) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     if (typing) return;
+    if (app.boardRemote) return;
     if (e.code === 'Space') { e.preventDefault(); app.togglePlay(); }
     else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); app.redo(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); app.undo(); }
@@ -766,7 +782,8 @@ async function main() {
     throw err;
   }
   $('loading').hidden = true;
-  app.phoneMode = new URLSearchParams(location.search).get('viewfinder') === 'phone';
+  app.boardRemote = new URLSearchParams(location.search).get('board') === 'companion';
+  app.phoneMode = app.boardRemote || new URLSearchParams(location.search).get('viewfinder') === 'phone';
   document.body.classList.toggle('phone-mode', app.phoneMode);
   app.pieces = new SetPiecesView(stage.scene);
   let project = loadProject(activeProjectId());
@@ -805,7 +822,10 @@ async function main() {
   app.motionUi = initMotionStudio(app);
   app.healthUi = initHealth(app);
   if (app.phoneMode) stage.setQuality(0.6); // iPhone 7 class GPUs: fewer pixels, steadier frame rate
-  if (app.phoneMode) app.phone = initPhoneLink(app); else app.vflinkUi = initViewfinderLink(app);
+  if (app.boardRemote) document.body.classList.add('board-companion');
+  else if (app.phoneMode) app.phone = initPhoneLink(app);
+  else app.vflinkUi = initViewfinderLink(app);
+  if (!app.phoneMode || app.boardRemote) app.board = initBoard(app);
   app.seek(0);
   app.emit('scene');
   document.body.dataset.ready = 'true';

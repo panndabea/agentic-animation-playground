@@ -4,12 +4,12 @@
 // (validated, previewed, applied with undo). Overlays are editor objects: camera
 // monitors and captures never show them.
 import * as THREE from 'three';
-import { planPath, planApproach } from '../core/nav.js';
+import { createNavigation } from '../core/nav.js';
 import { locationsOf } from '../core/schedule.js';
 import { evaluateSceneAt } from '../core/evaluate.js';
 import { STYLES } from '../core/blocking.js';
 import { sceneHealth, resolutionDirection } from '../core/health.js';
-import { CHAIRS } from '../core/set90.js';
+import { spatialOf } from '../core/spatial.js';
 import { h, options } from './dom.js';
 
 const SNAP_M = 0.7;
@@ -58,10 +58,11 @@ export function initBlocking(app) {
   function resolvePoint(target) {
     if (Array.isArray(target)) return target;
     const l = locs()[target]; if (l) return l.position;
-    const c = CHAIRS.find((x) => x.id === target); if (c) return c.position;
+    const c = spatialOf(app.scene).chairs.find((x) => x.id === target); if (c) return c.position;
     return null;
   }
   function draftPaths() {
+    const { planPath, planApproach } = createNavigation(app.scene);
     const s0 = draftStart(); if (!s0) return [];
     let pos = s0.position; const out = [];
     for (const step of st.draft) {
@@ -201,7 +202,7 @@ export function initBlocking(app) {
           h('select', { id: 'blk-approach', 'aria-label': 'Move near an actor', onchange: (e) => { if (e.target.value) add({ type: 'approachActor', target: e.target.value, distanceM: 1, faceTarget: true }); } },
             options([['', 'Move near…'], ...app.scene.actors.filter((x) => x.id !== a.id).map((x) => [x.id, x.name])], '')),
           h('select', { id: 'blk-seat', 'aria-label': 'Sit down in a chair', onchange: (e) => { if (e.target.value) add({ type: 'sitDown', target: e.target.value }); } },
-            options([['', 'Sit down in…'], ...CHAIRS.map((c) => [c.id, c.id])], '')),
+            options([['', 'Sit down in…'], ...spatialOf(app.scene).chairs.map((c) => [c.id, c.id])], '')),
           h('select', { id: 'blk-face', 'aria-label': 'Turn toward an actor', onchange: (e) => { if (e.target.value) add({ type: 'faceTo', target: e.target.value }); } },
             options([['', 'Face…'], ...app.scene.actors.filter((x) => x.id !== a.id).map((x) => [x.id, x.name])], '')),
           h('select', { id: 'blk-look', 'aria-label': 'Look at an actor', onchange: (e) => { if (e.target.value) add({ type: 'lookAt', target: e.target.value, parallel: ['moveTo', 'approachActor'].includes(st.draft.at(-1)?.type), durationMs: 2000 }); } },

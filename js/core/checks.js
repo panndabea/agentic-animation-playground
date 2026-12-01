@@ -3,7 +3,7 @@
 // change the scene; suggested fixes are ordinary directions that go through validation and confirmation.
 import { sceneHealth } from './health.js';
 import { evaluateSceneAt } from './evaluate.js';
-import { obstacleAt } from './nav.js';
+import { createNavigation } from './nav.js';
 import { validateTakes } from './takes.js';
 import { validateScene } from './validate.js';
 import { serialize } from './scene.js';
@@ -155,7 +155,7 @@ export const CHECKS = [
       if (!cams.length) return { status: 'notChecked', reason: 'No cameras in this scene.', findings: [] };
       for (const c of cams) {
         if (!(c.focalLengthMm >= 6 && c.focalLengthMm <= 800) || !(c.sensorWidthMm > 0 && c.sensorHeightMm > 0)) out.push({ severity: 'error', title: 'Invalid lens or sensor', text: `${camLabel(c)}: focal ${c.focalLengthMm} mm, sensor ${c.sensorWidthMm} × ${c.sensorHeightMm} mm.`, key: c.id, entities: { cameras: [c.id] } });
-        const o = c.position[1] < 1.0 ? obstacleAt(c.position[0], c.position[2]) : null;
+        const o = c.position[1] < 1.0 ? createNavigation(ctx.scene).obstacleAt(c.position[0], c.position[2]) : null;
         if (o) out.push({ title: 'Camera inside set geometry', text: `${camLabel(c)} stands inside ${o.id || 'an obstacle'}.`, key: c.id, entities: { cameras: [c.id] }, provenance: 'approximate' });
       }
       return { findings: out };

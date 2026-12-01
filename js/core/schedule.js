@@ -5,8 +5,9 @@
 // whether reached by playing forward, by seeking or by scrubbing backwards.
 // Computed times are never written back into the scene.
 import { wordTime } from './voice.js';
-import { planPath, planApproach, sweptCells, pointAlong, nearestFree, isFree } from './nav.js';
-import { LOCATIONS, TABLE, chairSeat } from './set90.js';
+import { createNavigation, pointAlong } from './nav.js';
+import { TABLE } from './set90.js';
+import { builtInLocations } from './spatial.js';
 import { BUSINESS, REACH_M, can, surfaceAt, pointTargetOf } from './props.js';
 
 export const EVENT_START = 'start';
@@ -121,12 +122,13 @@ export function effectiveScene(scene) {
  * @param {object} [clipMarkers]  { [clip]: [{id, normalizedTime, label}] } defaults for derived reactions
  */
 export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
+  const navigation = createNavigation(sceneIn);
   // A held freeze only learns its real end (release / scene end) after everything is placed. Recompile with
   // that end known, so cues on its completion are resolved like any other cue (offsets, clamps, anchors, lines).
   const hints = new Map();
   let out;
   for (let pass = 0, max = 6; pass < max; pass++) {
-    out = compileOnce(sceneIn, clipDuration, clipMarkers, hints);
+    out = compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation);
     // each pass settles at least one more freeze in a release chain
     max = Math.min(64, Math.max(max, out.segments.filter((s) => s.type === 'freeze' || s.type === 'walk').length + 2));
     const moved = out.segments.filter((s) => s.type === 'freeze' && (s.releasedBy || s.open || s.interruptedAt !== undefined) && !hints.has(s.id) || hints.has(s.id) && Math.abs(hints.get(s.id).end - s.end) > 1e-6);
@@ -141,8 +143,10 @@ export function compileSchedule(sceneIn, clipDuration, clipMarkers = {}) {
   return out;
 }
 
-function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
+function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
+  const { planPath, planApproach, sweptCells, nearestFree, isFree, chairSeat } = navigation;
   const scene = effectiveScene(sceneIn);
+  const locations = locationsOf(scene);
   const actors = new Map(scene.actors.map((a) => [a.id, a]));
   const segments = [];
   const events = [];
@@ -170,7 +174,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
     if (seg.type === 'walk') {
       stateEvent(seg, 'startWalking', seg.start);
       stateEvent(seg, 'arrive', seg.end, { location: seg.to?.location || null, targetActorId: seg.targetActorId || null });
-      if (seg.to?.location === 'entrance' || LOCATIONS[seg.to?.location]?.offstage) stateEvent(seg, 'leave', seg.end, { location: seg.to.location });
+      if (seg.to?.location === 'entrance' || locations[seg.to?.location]?.offstage) stateEvent(seg, 'leave', seg.end, { location: seg.to.location });
     }
     if (seg.posture === 'sitting') stateEvent(seg, 'sitDown', seg.end);
     if (seg.posture === 'standing') stateEvent(seg, 'standUp', seg.end);
@@ -232,7 +236,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
         if (!plan.position) { for (const w of plan.warnings) warnings.push(`${base.id}: ${w}`); return null; }
         dest = { location: null, actorId: spec.targetActorId, position: [...plan.position], targetPosition: [...target], facing: null };
       } else {
-        dest = destination(spec.to, warnings, base.id, locationsOf(scene));
+        dest = destination(spec.to, warnings, base.id, locations, chairSeat);
         if (!dest) return null;
         plan = planPath(startPos, dest.position, { avoid });
       }
@@ -470,7 +474,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
     if (rx.type === 'walk') return buildBody({ type: 'walk', to: rx.to, speedMps: rx.speedMps, clip: rx.clip, avoidActorId: rx.avoidActorId }, target, base);
     if (rx.type === 'gesture') return buildBody({ ...rx, type: 'gesture' }, target, base);
     if (rx.type === 'lookAt') {
-      return { ...base, type: 'lookAt', lookAtActorId: rx.targetActorId || null, lookAtPoint: rx.location ? LOCATIONS[rx.location]?.position || null : rx.point || null,
+      return { ...base, type: 'lookAt', lookAtActorId: rx.targetActorId || null, lookAtPoint: rx.location ? locations[rx.location]?.position || null : rx.point || null,
         duration: clampDuration(rx.durationMs, DEFAULT_LOOKAT_S) };
     }
     if (rx.type === 'freeze') {
@@ -728,7 +732,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
       if (!p) { warn.push(`${id}: unknown prop ${spec.propId}`); return null; }
       if (spec.gesture === 'reach') return [...p];
     }
-    if (spec.location && LOCATIONS[spec.location]) return [...LOCATIONS[spec.location].position];
+    if (spec.location && locations[spec.location]) return [...locations[spec.location].position];
     if (spec.gesture === 'tableSlam') {
       // the tabletop in front of the actor's right hand
       const fx = Math.sin(c.facing); const fz = Math.cos(c.facing);
@@ -751,14 +755,14 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints) {
 
 /** Built-in set locations plus the scene's own named locations (scene.locations). */
 export function locationsOf(scene) {
-  const out = { ...LOCATIONS };
+  const out = builtInLocations(scene);
   for (const l of scene?.locations || []) {
     if (l && typeof l.id === 'string' && Array.isArray(l.position)) out[l.id] = { label: l.label || l.id, position: l.position.map(Number), facing: Number.isFinite(l.facing) ? l.facing : null, custom: true };
   }
   return out;
 }
 
-function destination(to, warnings, id, locs = LOCATIONS) {
+function destination(to, warnings, id, locs, chairSeat) {
   if (typeof to === 'string') {
     const l = locs[to];
     if (l) return { location: to, position: [...l.position], facing: l.facing };

@@ -1,6 +1,7 @@
 // Library set pieces (furniture, architecture) and labelled placeholders for
 // screenplay elements without an asset. Placeholders are deliberately crude.
 import * as THREE from 'three';
+import { PIECE_PARTS, PLANTER_LEAF, PLACEHOLDER_SIZE } from '../core/spatial.js';
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
 const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; };
@@ -18,26 +19,26 @@ function label(text) {
 }
 
 const BUILD = {
-  table: () => { const g = new THREE.Group(); const w = mat(0x6b4f3a); g.add(box(2.4, 0.06, 1.1, w, 0, 0.74, 0)); for (const [x, z] of [[-1.1, -0.45], [1.1, -0.45], [-1.1, 0.45], [1.1, 0.45]]) g.add(box(0.06, 0.72, 0.06, w, x, 0.36, z)); return g; },
-  chair: () => { const g = new THREE.Group(); const m = mat(0x30363f); g.add(box(0.46, 0.06, 0.46, m, 0, 0.46, 0), box(0.46, 0.5, 0.06, m, 0, 0.74, -0.2)); for (const [x, z] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) g.add(box(0.04, 0.44, 0.04, m, x, 0.22, z)); return g; },
-  side_table: () => { const g = new THREE.Group(); g.add(box(0.8, 0.7, 0.45, mat(0x4a3a2c), 0, 0.35, 0)); return g; },
-  planter: () => { const g = new THREE.Group(); g.add(box(0.5, 0.45, 0.5, mat(0x3a3f46), 0, 0.225, 0)); const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), mat(0x3d6b3a, { flatShading: true })); leaf.position.y = 0.85; g.add(leaf); return g; },
-  wall: () => { const g = new THREE.Group(); g.add(box(4, 2.8, 0.15, mat(0x8c8478), 0, 1.4, 0)); return g; },
-  room: () => {
-    const g = new THREE.Group(); const w = mat(0x8c8478, { side: THREE.DoubleSide });
-    const floor = box(9, 0.02, 7, mat(0x5a4a3c), 0, 0.01, 0); floor.receiveShadow = true; g.add(floor);
-    g.add(box(9, 3, 0.15, w, 0, 1.5, -3.5), box(0.15, 3, 7, w, -4.5, 1.5, 0), box(0.15, 3, 7, w, 4.5, 1.5, 0));
-    return g;
-  },
   placeholder: (p) => {
     const g = new THREE.Group();
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshBasicMaterial({ color: 0xf0a14a, wireframe: true }));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(PLACEHOLDER_SIZE, PLACEHOLDER_SIZE, PLACEHOLDER_SIZE), new THREE.MeshBasicMaterial({ color: 0xf0a14a, wireframe: true }));
     m.position.y = 0.25; g.add(m);
     const s = label(p.label || p.name || 'Unmapped element'); s.position.y = 0.8; g.add(s);
     return g;
   },
 };
-export const PIECE_KINDS = Object.keys(BUILD);
+// Replace library mesh dimensions with the shared local geometry definitions.
+for (const [kind, parts] of Object.entries(PIECE_PARTS)) BUILD[kind] = () => {
+  const g = new THREE.Group();
+  const body = mat(({ table: 0x6b4f3a, chair: 0x30363f, side_table: 0x4a3a2c, planter: 0x3a3f46 })[kind] || 0x8c8478, kind === 'room' ? { side: THREE.DoubleSide } : {});
+  const floor = kind === 'room' ? mat(0x5a4a3c) : body;
+  for (const p of parts) g.add(box(...p.size, p.material === 'floor' ? floor : body, ...p.position));
+  if (kind === 'planter') {
+    const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(PLANTER_LEAF.radius, 0), mat(0x3d6b3a, { flatShading: true })); leaf.position.y = PLANTER_LEAF.y; g.add(leaf);
+  }
+  return g;
+};
+export const PIECE_KINDS = [...Object.keys(PIECE_PARTS), 'placeholder'];
 
 export class SetPiecesView {
   constructor(scene3d) { this.root = new THREE.Group(); this.root.name = 'set-pieces'; scene3d.add(this.root); this.objs = new Map(); }

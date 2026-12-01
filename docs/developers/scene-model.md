@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-24
+verified: 2026-11-30
 ---
 
 # Canonical scene model
@@ -43,6 +43,35 @@ What an actor does: a clip (`clip`), a walk (`type: 'walk'`) to either `to` (a n
 - `{ actionId, event, offsetMs }`, relative to another action's event.
 
 Optional: `speed` (0.25–2), `repeats` (1–20), `propId`, `target`, `seat`, `posture`, `phases`, `markers`, `semantic`, `script` (the screenplay text it stages).
+
+## Board routes and named locations
+
+The [Blocking Board](/blocking#blocking-board-top-view-and-shared-devices) introduces
+no second scene schema. A board route expands to ordinary chained actions with a
+`blockingPlanId` beginning `board_`: optional stand-up clip, waypoint walks, optional
+final turn and hold. Its authoring form is reconstructed from those actions.
+`walk.to` remains a stable location ID when the user chooses a named destination;
+dragging that route handle explicitly replaces it with a coordinate.
+
+Reusable marks use the existing `scene.locations` array:
+`{ id, label, position: [x,y,z], facing: number | null }` (yaw radians). Custom board
+marks use IDs beginning `loc_`. The set owns built-in locations; the board edits
+custom scene locations only. Moving a custom mark changes all routes referencing
+it in that Take. Derived paths, walking durations, previews, reservations, owner
+IDs and device connections are never stored in the canonical scene.
+
+Spatial footprints are also derived. `spatialOf(scene)` reads `meta.set`,
+`setPieces` and screen fixtures from the effective active-Take scene. Library
+object dimensions are shared with their Three.js builders; transforms come from
+existing `position`, `rotationY` and `scale` fields. Empty stages contain no
+preset furniture, chairs, stairs or preset landmarks. Changing furniture
+recompiles paths and invalidates affected previews; no computed footprint or
+navigation grid is written back into the scene or Take overlay.
+
+Board edits commit through the host's `app.commit` with Take scope, preserving
+existing overlay, persistence and Undo behavior. Companions mirror only the
+effective active-Take scene in memory. Project/Take identity and resource
+fingerprints prevent a stale remote draft from overwriting another edit or Take.
 
 ## ActionPhase
 

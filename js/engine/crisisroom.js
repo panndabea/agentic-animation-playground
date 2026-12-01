@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ROOM, TABLE, GALLERY, STAIRS, DOOR, CHAIRS, OBSTACLES, SCREEN_DEFAULT } from '../core/set90.js';
 import { gripOf } from '../core/props.js';
+import { SCREEN_PARTS } from '../core/spatial.js';
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
 function box(w, h, d, m, x = 0, y = 0, z = 0) {
@@ -145,8 +146,8 @@ function propMesh(p) {
   } else if (p.kind === 'screen') {
     const s = SCREEN_DEFAULT;
     g.add(box(0.08, s.bottom, 0.08, mat(0x222), 0, s.bottom / 2, 0));
-    g.add(box(0.9, 0.04, 0.6, mat(0x222), 0, 0.02, 0));
-    g.add(box(s.width + 0.06, s.height + 0.06, 0.06, dark, 0, s.bottom + s.height / 2, 0));
+    g.add(box(...SCREEN_PARTS.base, mat(0x222), 0, 0.02, 0));
+    g.add(box(...SCREEN_PARTS.frame, dark, 0, s.bottom + s.height / 2, 0));
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(s.width, s.height), new THREE.MeshBasicMaterial({ map: tunnelMap() }));
     scr.position.set(0, s.bottom + s.height / 2, 0.035); g.add(scr);
   }

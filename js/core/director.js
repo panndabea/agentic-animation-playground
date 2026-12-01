@@ -5,7 +5,7 @@ import { REACTION_TYPES, locationsOf } from './schedule.js';
 import { STYLES } from './blocking.js';
 import { EMOTION_IDS } from './catalog.js';
 import { capabilitiesOf } from './props.js';
-import { CHAIRS } from './set90.js';
+import { spatialOf } from './spatial.js';
 
 export const DIRECTION_SCHEMA = `{
   "summary": "one sentence describing what you changed",
@@ -100,7 +100,9 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     ...(scene.groups ? { groups: scene.groups } : {}),
     ...(scene.props?.length ? { props: scene.props.map((p) => ({ id: p.id, kind: p.kind, owner: p.owner || null, capabilities: capabilitiesOf(p) })) } : {}),
     ...(scene.notes?.length ? { notes: scene.notes.map((n) => ({ id: n.id, text: n.text, enabled: n.enabled !== false })) } : {}),
-    ...(scene.meta?.set ? { locations: Object.keys(locationsOf(scene)), chairs: CHAIRS.map((c) => c.id) } : {}),
+    ...(scene.meta?.set || scene.locations?.length || scene.setPieces?.length ? { locations: Object.keys(locationsOf(scene)),
+      namedLocations: Object.entries(locationsOf(scene)).map(([id, l]) => ({ id, label: l.label })),
+      chairs: spatialOf(scene).chairs.map((c) => c.id) } : {}),
     semanticEvents: events.filter((e) => e.kind === 'marker' && e.segmentId && !e.segmentId.startsWith('rx:')).map((e) => ({ actorId: e.actorId, actionId: e.segmentId, event: e.event })).slice(0, 80),
     cameras: (scene.cameras || []).map((c) => ({ id: c.id, name: c.name, focalLengthMm: c.focalLengthMm, enabled: c.enabled, position: c.position })),
     defaultClipMarkers: Object.fromEntries(Object.entries(clipMarkers).map(([k, v]) => [k, v.map((m) => ({ id: m.id, normalizedTime: m.normalizedTime }))])),

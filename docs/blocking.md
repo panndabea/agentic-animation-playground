@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-24
+verified: 2026-11-30
 ---
 
 # Blocking & Actor Direction (v6)
@@ -8,6 +8,100 @@ verified: 2026-11-24
 Blocking is a mode of the Stage, not a separate tool. It edits the same canonical
 scene (`scene.actions`, `scene.notes`, `scene.constraints`, `scene.locations`) that
 the timeline, the AI Director, Voice Director, Camera Studio and the iPhone Viewfinder use.
+
+## Blocking Board: top view and shared devices
+
+Open **Blocking Board** in the top bar for a floor plan with the current actor
+positions, body directions, furniture, named locations and scheduled paths. The
+board follows the same scene clock as the 3D view. **Back to 3D** returns to the stage.
+The floor plan is derived from the **currently open scene and Take**. An empty
+stage has no crisis-room furniture or landmarks. Library rooms and furniture use
+their actual positions, rotations and scales; moving or deleting them updates
+both the map and the compiled routes. Connected devices receive that same scene.
+
+![Blocking Board with an editable actor route, final facing and scene clock](/screenshots/blocking-board.png)
+
+1. Choose an **Actor** and **New route**, or select a previously saved board route.
+   Press **Edit route** to reserve that actor. Other board users see who is editing it.
+2. Tap the map to add waypoints. Drag a numbered handle to move it, select it for
+   exact X/Z coordinates, use **Insert after this point**, or remove it with ×.
+   Arrow keys move a focused handle by 0.1 m; Delete removes it. Use **Pan**, the
+   zoom buttons, mouse wheel, or a two-finger pinch to navigate.
+3. Choose **Starts** (fixed scene time or after a dialogue line), walking speed,
+   optional stand-up, final body direction and wait. Drag the white direction
+   handle or enter degrees. Choose the floor/gallery level before adding points.
+4. **Preview** compiles the candidate with the existing deterministic scheduler.
+   Review its length, walking time and new Blocking findings. The dashed ghost
+   circle shows the draft actor at the current scene time; the solid actor remains
+   the saved scene. **Apply route** (or **Apply with findings**) commits one undoable
+   change. Invalid spatial destinations cannot be applied.
+
+**Locations** is for reusable set marks, separate from a route's waypoints. Tap the
+map, give the location a name and **Save location**. Tap a custom blue diamond to
+edit it, then drag it to move it. Built-in locations stay fixed. **Add named
+destination** saves a reference to the location, so moving the mark recomputes
+routes using it. The AI Director receives the location's name and stable ID.
+
+### Share with an iPad, iPhone or another computer
+
+On the desktop, open **Connect devices**, then **Add device**. Open its QR code or
+link on the other device. Copy the device's answer code back into the desktop's
+**Answer code** field. Each device needs its own link; up to four board devices can
+join, independently of the existing camera Viewfinder connection.
+The desktop can also **Scan answer with webcam**; frames are processed in memory
+and the camera stops when scanning ends or the connection dialog is closed.
+
+The desktop owns the canonical scene, active Take, playback and Undo. Connected
+boards have independent actor selection, map zoom and local drafts. Different
+actors can be edited concurrently; the same actor (or custom locations) is reserved
+by one board editor at a time. The host validates every edit, checks its Take and
+resource fingerprint, confirms saving and broadcasts the resulting scene.
+Changes to an actor or its cues require another preview; the draft is kept.
+Changing Take releases reservations and keeps older drafts separate by Take.
+Other Stage/Director tools can still edit a reserved actor; such edits invalidate
+the board preview instead of being overwritten by it.
+
+Reservations renew while the board is open, expire after 30 seconds without
+renewal and are released on disconnect. A lost connection keeps the local draft;
+create a new pairing link and paste it into **New board pairing link** in the same
+companion tab to reconnect without reloading. Companion tabs never autosave the mirrored
+scene or receive API keys. Drafts are held in memory, so reloading a companion tab
+loses its drafts. Apply and Undo operate on the host's active Take.
+
+Connections use direct WebRTC with manual offer/answer pairing, as in the
+[Viewfinder](/viewfinder). Both devices should be on the same Wi-Fi; guest/client
+isolation may prevent connection. There is no signalling service or TURN relay.
+If serving locally, the link must use an address reachable from the device;
+`localhost` points to that device itself. GitHub Pages uses HTTPS.
+
+### Current board limits
+
+- Navigation uses floor footprints of the currently rendered library objects and
+  the active preset. Room walls, tables, chairs, planters and screen fixtures are
+  included. Unknown asset placeholders are shown as markers, not invented solid
+  furniture. Footprints approximate collision; this is not a 3D physics simulation.
+- Walks on arbitrary elevated custom platforms are not supported. The upper
+  gallery and stairs exist only when the actual Scene 90 preset is active.
+- Saved board routes are editable; existing non-board blocking plans remain
+  visible and are edited with the existing Blocking tools.
+- Changing route structure cannot remove a step used by another authored cue.
+- Route previews retain existing navigation and animation limits (including
+  placeholder stairs); intersecting drawn lines alone are not a collision test.
+- Custom recorded motion assets are not transferred to companion devices.
+- Browser coverage uses real WebRTC between desktop Chromium contexts with iPad
+  and iPhone viewport sizes. Real iOS Safari, touch hardware, sleep/reconnect and
+  restrictive Wi-Fi still need hardware verification.
+
+Geometry regression tests compare top-view footprints with real Three.js mesh
+bounds after translation, rotation and nonuniform scaling. They also cover an
+empty stage, route recompilation after moving/deleting furniture, Take isolation
+and project/set changes on a connected companion.
+
+The same custom table on the neutral stage, translated, rotated and scaled:
+
+![Custom table in the actual 3D stage](/screenshots/blocking-custom-stage.png)
+
+![The same table and actor in the Blocking Board](/screenshots/blocking-custom-set.png)
 
 ## How to use it
 
@@ -93,4 +187,5 @@ available styles.
   reports **Target moves during approach**; the route does not replan during playback.
 - Timeline editing of blocking steps uses the existing segment dragging. Editing steps
   of an applied plan means removing the plan (Blocking panel → Remove) and proposing it again.
-- Waypoints are added as successive Move To steps; there is no draggable path handle.
+- In the original 3D Blocking tools, waypoints are successive Move To steps. Use
+  the Blocking Board for draggable waypoints on board-authored routes.

@@ -26,7 +26,8 @@ test('A/K: a blocked walk makes the scene Not Ready, links to the actor, and the
   const errors = await loadScene90(page);
   await openHealth(page);
   await page.evaluate(async () => {
-    const { obstacleAt } = await import('./js/core/nav.js');
+    const { createNavigation } = await import('./js/core/nav.js');
+    const { obstacleAt } = createNavigation(window.__app.scene);
     let p = null; for (let x = -6; x <= 6 && !p; x += 0.25) for (let z = -6; z <= 6 && !p; z += 0.25) if (obstacleAt(x, z)?.id === 'table') p = [x, 0, z];
     window.__app.edit((s) => { s.actions.find((a) => a.id === 'lackner_enter').to = p; });
   });
