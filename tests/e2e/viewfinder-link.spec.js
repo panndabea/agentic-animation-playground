@@ -1,6 +1,7 @@
 // Two browser pages pair over a real WebRTC data channel (manual code transfer),
 // mirror Scene 90 and save a dropped camera only after the desktop's ack.
 import { test, expect } from '@playwright/test';
+import { clickControl } from './helpers.js';
 
 const ready = (page) => page.waitForSelector('body[data-ready="true"]', { timeout: 60_000 });
 
@@ -9,11 +10,11 @@ test('desktop ↔ phone pairing, scene sync, drop camera with ack, disconnect', 
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const desk = await ctx.newPage();
   await desk.goto('./?landing=0'); await ready(desk);
-  await desk.click('#btn-scene90');
+  await clickControl(desk, '#btn-scene90');
   await expect.poll(() => desk.evaluate(() => window.__app.scene.meta.demo)).toBe('scene90');
   const before = await desk.evaluate(() => window.__app.scene.cameras.length);
 
-  await desk.click('#btn-vf-link');
+  await clickControl(desk, '#btn-vf-link');
   await expect(desk.locator('#vf-link-state')).toContainText('Not connected');
   await expect(desk.locator('#vf-install')).toHaveJSProperty('open', true);
   const appLink = await desk.locator('#vf-install-url').inputValue();
@@ -23,11 +24,11 @@ test('desktop ↔ phone pairing, scene sync, drop camera with ack, disconnect', 
   await expect(desk.locator('#vf-install')).toContainText('Share → Add to Home Screen');
   expect(await desk.evaluate(() => window.__app.vfLink.pc)).toBeNull();
   await desk.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value) => { window.__copiedAppLink = value; } } }));
-  await desk.click('#vf-copy-app-link');
+  await clickControl(desk, '#vf-copy-app-link');
   expect(await desk.evaluate(() => window.__copiedAppLink)).toBe(appLink);
   await desk.screenshot({ path: testInfo.outputPath('viewfinder-desktop-setup.png') });
   await desk.uncheck('#vf-link-stun');
-  await desk.click('#vf-link-new');
+  await clickControl(desk, '#vf-link-new');
   await expect(desk.locator('#vf-install')).toHaveJSProperty('open', false);
   const url = await desk.locator('#vf-link-offer').inputValue({ timeout: 15_000 });
   expect(url).toMatch(/\?viewfinder=phone#O1\./);

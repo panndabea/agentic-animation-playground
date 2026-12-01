@@ -14,6 +14,7 @@
   <link rel="manifest" href="assets/viewfinder.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/viewfinder-180.png">
   <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/workflow.css">
   <!-- import-map polyfill for older Safari (iOS < 16.4); inert where import maps are native -->
   <script>
     // Hide the desktop shell before the phone's modules/assets finish loading.
@@ -33,8 +34,19 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><button id="btn-projects" type="button" class="ghost" title="Projects: continue, create or import"><span class="brand-mark" aria-hidden="true">◆</span> <span id="project-title" class="project-title">Agentic Animation Playground</span></button><button id="take-indicator" type="button" class="take-indicator" hidden></button><button id="health-indicator" type="button" class="health-indicator" title="Scene Health — open the readiness check">Health</button></div>
-    <div class="mode-tabs" aria-label="Workspace">
+    <div class="brand"><span class="app-wordmark">Agentic Previs</span><button id="btn-projects" type="button" class="ghost" title="Projects: continue, create or import"><span id="project-title" class="project-title">Agentic Animation Playground</span></button></div>
+    <nav class="workflow-nav" role="tablist" aria-label="Arbeitsbereiche">
+      <button id="workflow-scene" type="button" role="tab" aria-selected="false" aria-controls="scene-overview">Szene</button>
+      <button id="tab-stage" type="button" role="tab" aria-selected="true" aria-controls="viewport">Bühne</button>
+      <button id="workflow-direct" type="button" role="tab" aria-selected="false" aria-controls="viewport">Inszenierung</button>
+      <button id="tab-studio" type="button" role="tab" aria-selected="false" aria-controls="studio">Kamera</button>
+    </nav>
+    <div class="project-tools"><button id="take-indicator" type="button" class="take-indicator" hidden></button>
+    <details id="tools-menu" class="tools-menu"><summary aria-label="Projekt und Werkzeuge">•••</summary>
+    <div class="tools-menu-body">
+    <p class="menu-heading">Projekt &amp; Werkzeuge</p>
+    <button id="health-indicator" type="button" class="health-indicator" title="Scene Health — open the readiness check">Health</button>
+    <div class="mode-tabs" aria-label="Werkzeuge">
       <button id="tab-script" type="button" aria-pressed="false" aria-controls="script-drawer">Script</button>
       <button id="tab-breakdown" type="button" aria-pressed="false" aria-controls="breakdown-drawer">Breakdown</button>
       <button id="tab-takes" type="button" aria-pressed="false" aria-controls="takes-drawer">Takes</button>
@@ -42,10 +54,6 @@
       <button id="tab-health" type="button" aria-pressed="false" aria-controls="health-drawer">Health</button>
       <button id="tab-voices" type="button" aria-pressed="false" aria-controls="voices-drawer" title="Actor voices, dialogue playback and overlay">Voices</button>
       <button id="tab-ai" type="button" aria-pressed="false" aria-controls="ai-drawer" title="AI providers, models and API keys" aria-label="AI Providers">AI</button>
-      <span role="tablist" aria-label="View" class="mode-group">
-      <button id="tab-stage" type="button" role="tab" aria-selected="true" aria-controls="viewport">Stage</button>
-      <button id="tab-studio" type="button" role="tab" aria-selected="false" aria-controls="studio">Camera Studio</button>
-      </span>
     </div>
     <nav class="top-actions" aria-label="Scene">
       <label class="field-inline">Demo
@@ -69,10 +77,23 @@
       <button id="btn-director" type="button" class="accent" aria-expanded="false" aria-controls="director">AI Director</button>
       <a class="btn ghost" href="https://github.com/panndabea/agentic-animation-playground#readme" target="_blank" rel="noopener">Help</a>
     </nav>
+    </div></details></div>
   </header>
 
+  <div id="workflow-toolbar" class="workflow-toolbar" hidden>
+    <div><span id="workflow-title"></span><span id="workflow-hint" class="muted"></span></div>
+    <div class="workflow-actions">
+      <button id="workflow-library" type="button" aria-expanded="false" aria-controls="scene-library">Besetzung &amp; Objekte</button>
+      <button id="workflow-script" type="button">Drehbuch</button>
+      <button id="workflow-board" type="button">Grundriss</button>
+      <button id="workflow-more" type="button" aria-expanded="false" aria-controls="stage-options">Ansicht</button>
+      <button id="workflow-next" type="button" class="accent">Szene inszenieren →</button>
+    </div>
+  </div>
+
   <main class="layout">
-    <aside class="panel gallery" aria-label="Scene, library and animations">
+    <section id="scene-overview" class="scene-overview" aria-label="Szenenübersicht" hidden></section>
+    <aside id="scene-library" class="panel gallery" aria-label="Scene, library and animations">
       <div class="panel-tabs" role="tablist" aria-label="Left panel">
         <button id="ltab-scene" type="button" role="tab" aria-selected="false" aria-controls="left-scene">Scene</button>
         <button id="ltab-library" type="button" role="tab" aria-selected="false" aria-controls="left-library">Library</button>
@@ -167,7 +188,7 @@
         <div id="pip-view" class="pip-view"></div>
       </div>
       <aside id="blocking-panel" class="blocking-panel" aria-label="Blocking" hidden></aside>
-      <div class="stage-tools" role="toolbar" aria-label="Viewport">
+      <div id="stage-options" class="stage-tools" role="toolbar" aria-label="Viewport">
         <button id="tab-motion" type="button" aria-pressed="false" aria-controls="motion-drawer" title="Motion Studio: record a performance with your webcam and reuse it from the Motion Library">Motion Studio</button>
         <button id="btn-blocking" type="button" aria-pressed="false" title="Blocking: move, turn and direct actors on the stage">Blocking</button>
         <button id="btn-cam-add" type="button" title="Create a virtual camera from the current view">+ Camera from view</button>
@@ -180,6 +201,7 @@
       </div>
       <div id="piece-panel" class="piece-panel" hidden></div>
       <div id="loading" class="loading" role="status">Loading mannequin and animation library…</div>
+      <div id="scene-preview-caption" class="scene-preview-caption" hidden></div>
       <div class="clip-player" role="group" aria-label="Clip player (selected actor)">
         <button id="cp-play" type="button" aria-label="Pause">❚❚</button>
         <button id="cp-restart" type="button" aria-label="Restart clip">⏮</button>
@@ -190,11 +212,13 @@
       </div>
       <div id="studio" class="studio" hidden>
         <div class="studio-bar" role="toolbar" aria-label="Camera Studio">
+          <details id="studio-options" class="studio-options"><summary>Aufnahme &amp; Ansicht</summary><div class="studio-options-body">
           <button id="st-add-view" type="button" title="New camera at the current Stage view">+ From Stage view</button>
           <button id="st-capture-all" type="button" title="Save one PNG per enabled camera, all at the same instant">Capture all</button>
           <button id="st-contact" type="button" title="Save a 2×2 contact sheet PNG">Contact sheet</button>
           <label class="field-inline"><input id="st-time" type="checkbox" checked> time in file name</label>
           <label class="field-inline">Quality <select id="st-quality" aria-label="Monitor render quality"></select></label>
+          </div></details>
           <span id="st-clock" class="mono st-clock"></span>
         </div>
         <div id="monitors" class="monitors"></div>
@@ -216,6 +240,10 @@
     </aside>
 
     <section class="timeline" aria-label="Timeline">
+      <div id="moment-bar" class="moment-bar" hidden>
+        <div id="scene-moments" class="scene-moments" role="group" aria-label="Szenenmomente"></div>
+        <button id="timeline-expand" type="button" aria-expanded="false" aria-controls="tl-body cue-log">Spuren aufklappen</button>
+      </div>
       <div class="tl-controls" role="toolbar" aria-label="Timeline playback">
         <button id="tl-play" type="button" aria-label="Play scene (Space)">▶</button>
         <button id="tl-stop" type="button" aria-label="Stop and return to start">■</button>

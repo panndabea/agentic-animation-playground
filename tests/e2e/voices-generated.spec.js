@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
-import { openApp } from './helpers.js';
+import { openApp, clickControl } from './helpers.js';
 
 // v10.2 Generated Voice: OpenAI Speech simulated (no key available), local Piper for real when the
 // models are present on this machine (skipped otherwise).
@@ -14,7 +14,7 @@ function wavBytes(seconds, sr = 16000) {
 }
 async function scene90(page) {
   const errors = await openApp(page);
-  await page.click('#btn-scene90');
+  await clickControl(page, '#btn-scene90');
   await expect.poll(() => page.evaluate(() => window.__app.scene.actors.length)).toBe(10);
   return errors;
 }
@@ -25,12 +25,12 @@ async function useOpenAI(page, requests, { status = 200 } = {}) {
     if (status !== 200) return r.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ error: { message: 'Incorrect API key provided', code: 'invalid_api_key' } }) });
     return r.fulfill({ status: 200, contentType: 'audio/wav', body: wavBytes(0.5 + body.input.split(' ').length * 0.3) });
   });
-  if (!(await page.locator('#voices-drawer').isVisible())) await page.click('#tab-voices');
+  if (!(await page.locator('#voices-drawer').isVisible())) await clickControl(page, '#tab-voices');
   await page.locator('details:has(#tts-provider)').evaluate((d) => { d.open = true; });
   await page.selectOption('#tts-provider', 'openai');
   await page.locator('details:has(#tts-openai-key)').evaluate((d) => { d.open = true; });
   await page.fill('#tts-openai-key', KEY);
-  await page.click('#tts-key-save');
+  await clickControl(page, '#tts-key-save');
 }
 
 test('B/L/M/N + cue sheet: simulated OpenAI clips generate, play locked to the timeline, survive reload; failures leave the scene untouched', async ({ page }) => {
@@ -38,9 +38,9 @@ test('B/L/M/N + cue sheet: simulated OpenAI clips generate, play locked to the t
   const errors = await scene90(page);
   const scene0 = await page.evaluate(() => JSON.stringify(window.__app.scene));
   await useOpenAI(page, requests);
-  await page.click('[data-line="l04"] .line-pick');
+  await clickControl(page, '[data-line="l04"] .line-pick');
   page.once('dialog', (d) => d.accept());
-  await page.click('#voice-regen-sel');
+  await clickControl(page, '#voice-regen-sel');
   await expect(page.locator('[data-line="l04"] .vstat')).toHaveText('Ready');
   expect(requests).toHaveLength(1);
   expect(requests[0].body).toMatchObject({ model: 'gpt-4o-mini-tts', voice: 'alloy', input: await page.evaluate(() => window.__app.schedule.lines.find((l) => l.id === 'l04').text) });
@@ -48,9 +48,9 @@ test('B/L/M/N + cue sheet: simulated OpenAI clips generate, play locked to the t
   expect(await page.evaluate(() => JSON.stringify(window.__app.scene))).toBe(scene0); // generation never mutates the scene
 
   // B: generated mode plays the clip at the scene offset; seeking restarts it without stacking sources
-  await page.click('#tl-voice [data-mode="generated"]');
+  await clickControl(page, '#tl-voice [data-mode="generated"]');
   const l04 = await page.evaluate(() => { const l = window.__app.schedule.lines.find((x) => x.id === 'l04'); return { start: l.start, end: l.end }; });
-  await page.click('#tl-play'); // user gesture unlocks audio
+  await clickControl(page, '#tl-play'); // user gesture unlocks audio
   await page.evaluate((t) => window.__app.seek(t), l04.start + 0.2);
   await expect.poll(() => page.evaluate(() => window.__app.generatedVoice.position())).toBeGreaterThan(0.2);
   const drift = await page.evaluate(() => Math.abs(window.__app.generatedVoice.position() - (window.__app.time - window.__app.schedule.lines.find((x) => x.id === 'l04').start)));
@@ -67,7 +67,7 @@ test('B/L/M/N + cue sheet: simulated OpenAI clips generate, play locked to the t
   // L: clip persists in IndexedDB across reloads; the key does not (memory-only)
   await page.reload();
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
-  await page.click('#tab-voices');
+  await clickControl(page, '#tab-voices');
   await expect(page.locator('[data-line="l04"] .vstat')).toHaveText('Ready');
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(KEY);
 
@@ -75,14 +75,14 @@ test('B/L/M/N + cue sheet: simulated OpenAI clips generate, play locked to the t
   await page.unroute('https://api.openai.com/v1/audio/speech');
   await useOpenAI(page, requests, { status: 401 });
   const before = await page.evaluate(() => JSON.stringify(window.__app.scene));
-  await page.click('[data-line="l05a"] .line-pick');
+  await clickControl(page, '[data-line="l05a"] .line-pick');
   page.once('dialog', (d) => d.accept());
-  await page.click('#voice-regen-sel');
+  await clickControl(page, '#voice-regen-sel');
   await expect(page.locator('[data-line="l05a"] .vstat')).toHaveText('Failed');
   await expect(page.locator('[data-line="l05a"] .error')).toContainText(/API key/i);
   await expect(page.locator('[data-line="l05a"] .error')).not.toContainText(KEY);
   expect(await page.evaluate(() => JSON.stringify(window.__app.scene))).toBe(before);
-  await page.click('#tl-voice [data-mode="browser"]');
+  await clickControl(page, '#tl-voice [data-mode="browser"]');
   await expect(page.locator('#tl-voice [data-mode="browser"]')).toHaveAttribute('aria-pressed', 'true');
   expect(errors.filter((e) => !/401/.test(e))).toEqual([]);
 });
@@ -91,16 +91,16 @@ test('G: a take with a different voice gets its own clip; the base take keeps it
   const requests = [];
   await scene90(page);
   await useOpenAI(page, requests);
-  await page.click('[data-line="l04"] .line-pick');
+  await clickControl(page, '[data-line="l04"] .line-pick');
   page.once('dialog', (d) => d.accept());
-  await page.click('#voice-regen-sel');
+  await clickControl(page, '#voice-regen-sel');
   await expect(page.locator('[data-line="l04"] .vstat')).toHaveText('Ready');
   await page.evaluate(() => { window.__app.createTake({ name: 'Deeper Lackner' }); });
   await expect(page.locator('[data-line="l04"] .vstat')).toHaveText('Ready'); // same voice → same clip
   await page.selectOption('[data-actor="lackner"] select[aria-label^="OpenAI voice"]', 'onyx');
   await expect(page.locator('[data-line="l04"] .vstat')).toHaveText('Outdated');
   page.once('dialog', (d) => d.accept());
-  await page.click('#voice-regen-sel');
+  await clickControl(page, '#voice-regen-sel');
   await expect(page.locator('[data-line="l04"] .vstat')).toHaveText('Ready');
   expect(requests.map((r) => r.body.voice)).toEqual(['alloy', 'onyx']);
   const first = await page.evaluate(() => window.__app.takes()[0].id);
@@ -116,9 +116,9 @@ test('local Piper voice generates real speech for Scene 90 lines (needs local mo
   await page.route('https://models.test/**', (r) => r.fulfill({ body: fs.readFileSync(`${MODELS}/${r.request().url().split('/').pop()}`) }));
   await page.addInitScript(() => { window.__piperModelBase = 'https://models.test/'; });
   await scene90(page);
-  await page.click('#tab-voices');
-  await page.click('[data-line="l04"] .line-pick');
-  await page.click('#voice-regen-sel');
+  await clickControl(page, '#tab-voices');
+  await clickControl(page, '[data-line="l04"] .line-pick');
+  await clickControl(page, '#voice-regen-sel');
   await expect(page.locator('[data-line="l04"] .vstat')).toHaveText('Ready', { timeout: 180_000 });
   const clip = await page.evaluate(() => window.__app.generatedVoice.clipFor(window.__app.schedule.lines.find((x) => x.id === 'l04')));
   expect(clip.provider).toBe('piper');

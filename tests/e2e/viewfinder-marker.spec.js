@@ -1,11 +1,11 @@
 // Marker 6DoF pipeline with a synthetic camera: a canvas stream showing the printed
 // ArUco marker stands in for the rear camera (real hardware is still required for acceptance).
 import { test, expect } from '@playwright/test';
-import { openApp } from './helpers.js';
+import { openApp, clickControl } from './helpers.js';
 
 test('marker tracking: calibration required → tracking → translation from marker size → marker lost holds position', async ({ page }) => {
   const errors = await openApp(page);
-  await page.click('#btn-scene90');
+  await clickControl(page, '#btn-scene90');
   await page.evaluate(async () => {
     const { loadAruco } = await import(new URL('js/net/vendor.js', location.href).href);
     const { AR } = await loadAruco();
@@ -21,14 +21,14 @@ test('marker tracking: calibration required → tracking → translation from ma
     const stream = cv.captureStream(30);
     navigator.mediaDevices.getUserMedia = async () => stream;
   });
-  await page.click('#btn-viewfinder');
+  await clickControl(page, '#btn-viewfinder');
   await page.selectOption('#vf-mode', 'marker');
   await expect(page.locator('#vf-track')).toContainText('Calibration required');
-  await page.click('#vf-settings');
+  await clickControl(page, '#vf-settings');
   await expect(page.locator('#vf-diag')).toContainText(/marker image size: 1[56]\d px/, { timeout: 15_000 });
   await expect.poll(() => page.evaluate(() => window.__app.viewfinder.tracker.getPose().trackingState), { timeout: 15_000 }).toBe('tracking');
   const p0 = await page.evaluate(() => window.__app.viewfinder.pose());
-  await page.click('#vf-origin');
+  await clickControl(page, '#vf-origin');
   await expect(page.locator('#vf-track')).toContainText(/Tracking|Limited/);
   await page.waitForTimeout(800);
   const p1 = await page.evaluate(() => window.__app.viewfinder.pose());

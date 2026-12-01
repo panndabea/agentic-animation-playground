@@ -1,6 +1,6 @@
 ---
 status: limitation
-verified: 2026-11-18
+verified: 2026-12-01
 ---
 
 # Known limitations and untested areas
@@ -27,7 +27,8 @@ What the app does not do, and what has not been verified. A desktop simulation n
 - **Motion Studio:** root motion stays in place; no finger tracking; no manual per-bone correction. Projects reference motions by ID; another browser needs the motion imported first.
 - **Shot Planning:** fixed cameras only (no camera moves). Shots cannot yet be created by Director instruction. Storyboard frames live in this browser; take them along with the ZIP package.
 - **Takes:** the iPhone receives the active take but does not display its label.
-- **Cameras:** at most four cameras render at once.
+- **Cameras:** at most four camera setups are monitored at once. The focused layout renders the selected setup in both its large monitor and its thumbnail (five rectangles total); the four-monitor wall avoids that extra render.
+- **Workspace redesign:** primary navigation is German; advanced tools retain their existing English labels. The 3D environment and mannequin assets are unchanged by the interface redesign. Chromium desktop/tablet/mobile viewports are tested; real touch devices and Safari still require hardware checks. Detailed timeline tracks and advanced panels use scrolling on narrow screens.
 - **AI:** all AI features are optional. Without a provider the app still plays, seeks and exports.
 
 ## Documentation gaps

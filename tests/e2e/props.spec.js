@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { openApp } from './helpers.js';
+import { openApp, clickControl } from './helpers.js';
 
 // v7 Smart Props: inspector, contextual proposals, ownership at secured, beam from the pointer tip.
 async function loadScene90(page) {
   const errors = await openApp(page);
-  await page.click('#btn-scene90');
+  await clickControl(page, '#btn-scene90');
   await expect.poll(() => page.evaluate(() => window.__app.scene.actors.length)).toBe(10);
   return errors;
 }
@@ -36,9 +36,9 @@ test('Prop inspector offers only supported actions and proposes a put-down throu
   await at(page, sec + 1);
   await page.evaluate(() => { window.__app.selectPiece(null); window.__app.selectPiece('laser_pointer'); });
   await expect(page.locator('#piece-panel')).toContainText('held by Falk');
-  await page.click('#prop-putDown');
+  await clickControl(page, '#prop-putDown');
   await expect(page.locator('#ai-proposal h3')).toContainText('valid');
-  await page.click('#ai-apply');
+  await clickControl(page, '#ai-apply');
   const owner = await page.evaluate(() => { const app = window.__app; const e = app.schedule.events.find((x) => x.id.endsWith('_putDown@released') && x.actorId === 'falk');
     return e ? (app.seek(e.time + 0.05), app.sceneState?.props?.laser_pointer?.owner ?? 'n/a') : 'missing'; });
   expect(owner === null || owner === 'n/a').toBe(true);

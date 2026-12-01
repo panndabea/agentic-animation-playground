@@ -14,6 +14,7 @@ import { createProject, saveProject, loadProject, activeProjectId, setActiveProj
 import { applyOverlay, diffScenes, mergeOps, makeTake, ensureTakes, describeChanges, revertOps, takeTitle } from './core/takes.js';
 import { SetPiecesView } from './engine/setpieces.js';
 import { initWorkspace } from './ui/workspace.js';
+import { initWorkflow } from './ui/workflow.js';
 import { initViewfinderLink } from './ui/vflink.js';
 import { initPhoneLink } from './ui/vfphone.js';
 import { initGallery } from './ui/gallery.js';
@@ -722,10 +723,14 @@ function setupTopbar() {
     e.currentTarget.setAttribute('aria-pressed', stage.grid.visible);
   };
   window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     if (typing) return;
     if (app.boardRemote) return;
-    if (e.code === 'Space') { e.preventDefault(); app.togglePlay(); }
+    if (e.code === 'Space') {
+      if (e.target.closest('button, summary, a[href], [role="button"], [role="tab"]')) return;
+      e.preventDefault(); app.togglePlay();
+    }
     else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); app.redo(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); app.undo(); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && app.selectedSeg) {
@@ -828,6 +833,7 @@ async function main() {
   else if (app.phoneMode) app.phone = initPhoneLink(app);
   else app.vflinkUi = initViewfinderLink(app);
   if (!app.phoneMode || app.boardRemote) app.board = initBoard(app);
+  app.workflow = initWorkflow(app);
   app.seek(0);
   app.emit('scene');
   document.body.dataset.ready = 'true';

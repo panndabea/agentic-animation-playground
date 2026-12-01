@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
-import { openApp } from './helpers.js';
+import { openApp, clickControl, revealControl } from './helpers.js';
 
 test('export / import / autosave / reset', async ({ page }, testInfo) => {
   const errors = await openApp(page, { demo: 'group' });
   await page.evaluate(() => sessionStorage.setItem('aap.nebius.key', 'sk-test-SHOULD-NOT-LEAK'));
-  await page.fill('#in-name', 'Lena Export');
+  await revealControl(page, '#in-name'); await page.fill('#in-name', 'Lena Export');
   await page.locator('#in-name').press('Enter');
 
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), clickControl(page, '#btn-export')]);
   const file = testInfo.outputPath('scene.json');
   await dl.saveAs(file);
   const text = await readFile(file, 'utf8');
@@ -53,7 +53,7 @@ test('export / import / autosave / reset', async ({ page }, testInfo) => {
   expect(await page.evaluate(() => window.__app.scene.actors[1].name)).toBe('Imported Tom');
 
   page.once('dialog', (d) => d.accept());
-  await page.click('#btn-reset');
+  await clickControl(page, '#btn-reset');
   await expect(page.locator('.actor-tab').nth(1)).toHaveText('Tom');
   expect(errors).toEqual([]);
 });

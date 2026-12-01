@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-12-01
 ---
 
 # Scene 90 tutorial (KREUZZUG)
@@ -11,13 +11,13 @@ Each step says whether it is fully implemented. Where it is not, the step says s
 
 ## 1. Open Scene 90 (implemented)
 
-Open the app and click **Load Scene 90** in the top bar (or choose Scene 90 on the start screen). The crisis room loads with eleven people, the dialogue on the timeline and cameras 90A–90D.
+Open the app and choose **Szene 90 öffnen** on the start screen. The **Szene** overview shows the original screenplay excerpt beside the live crisis room, with ten figures and cameras 90A–90D. Choose **Bühne öffnen** to continue. The four top tabs—**Szene**, **Bühne**, **Inszenierung**, **Kamera**—can be revisited freely. Imports and empty stages are under **Eigenes Drehbuch oder leere Bühne**; existing projects appear below the example. **Load Scene 90** is also available in the **•••** project menu.
 
-![Scene 90 on the stage](/screenshots/stage-scene90.png)
+![Scene 90 preparation: screenplay and live stage](/screenshots/workflow-scene90-preparation.png)
 
 ## 2. Identify Lackner, Falk and Rothier (implemented)
 
-Click actors on the stage or in the **Scene** list on the left.
+Click actors on the stage or use **Figur auswählen** in the inspector. **Besetzung & Objekte** opens the Scene/Library/Animations panel. **Figur bearbeiten** expands detailed properties.
 
 - **Lackner**: the politician; he enters, paces in front of the screen and slams the table.
 - **Falk**: the engineer with the laser pointer and Kleinkirchner's laptop.
@@ -29,11 +29,11 @@ A double-height lounge with a glass front to the lake and mountains, a long tabl
 
 ## 4. Review character actions (implemented)
 
-Play with **▶** or drag the playhead. Watch the business: the technician threads cables, someone sorts papers, Falk points the laser at the mountain on the screen, officials reach for phones and radios after Rothier's line. Each action is a bar on the timeline; markers inside it (e.g. *impact*, *secured*) are its key moments.
+Open **Inszenierung**. Play with **▶** or use the scene-time slider. The moment strip jumps to **Falk am Screen**, **Rothiers Warnung**, **Tischschlag**, **Blicke zu Lackner** and **Kleinkirchner geht**, wherever these events exist in the current schedule. **Spuren aufklappen** reveals individual tracks and detailed playback/voice controls. Watch the business: the technician threads cables, someone sorts papers, Falk points the laser at the mountain on the screen, officials reach for phones and radios after Rothier's line. Each action is a bar on the timeline; markers inside it (e.g. *impact*, *secured*) are its key moments.
 
 ## 5. Give a blocking instruction (implemented)
 
-Click **Blocking**, select Rothier, choose **Move To** and click a spot near the window. The route appears. Or open **AI Director** and write *"Rothier stands up after the slam and walks to the window"*. Check the preview and press **Apply direction**. (The AI Director needs a provider under **AI**.)
+Select Rothier, choose **Bewegung planen**, then **Move To** and click a spot near the window. The route appears. Or open **Regie mit AI …** and write *"Rothier stands up after the slam and walks to the window"*. Check the preview and press **Apply direction**. (The AI Director needs a provider under **••• → AI**.)
 
 ## 6. Inspect the laser pointer (implemented)
 
@@ -41,9 +41,9 @@ Select Falk. His reach for the laser pointer has a *contact* and a *secured* mar
 
 ## 7. Rehearse the table slam (implemented)
 
-Use **line ⏭** until line 17 (Rothier) and play. About 0.9 s after his line ends, Lackner's palm hits the table: that moment is the event `lackner.table_slam.impact`. At impact the technician and the paper sorter freeze, the officials who were reaching freeze mid-reach, and everyone turns to look at Lackner. His "STOP!" line starts 80 ms after impact.
+Choose **Tischschlag** in the moment strip. The inspector selects Lackner and shows its reference to Rothier’s line 17, the authored offset, and linked reactions. **Moment abspielen** rehearses a short range around the action. **Versatz (s)** retimes the anchored action and dependent reactions with normal Take-scoped undoable edits. The action starts 0.9 s after Rothier’s line ends; its compiled impact is the event `lackner.table_slam.impact`. At impact the technician and the paper sorter freeze, the officials who were reaching freeze mid-reach, and everyone turns to look at Lackner. His "STOP!" line starts 80 ms after impact.
 
-![The room frozen at the table slam](/screenshots/table-slam.png)
+![Inszenierung: retimed table-slam action and linked reactions](/screenshots/workflow-scene90-directing.png)
 
 ## 8. Watch synchronized reactions (implemented)
 
@@ -51,19 +51,19 @@ Drag the playhead back and forth across the slam. The frozen poses, who holds wh
 
 ## 9. Use multiple cameras (implemented)
 
-Switch to **Camera Studio**. Cameras 90A–90D show the same moment from four setups. Scrub, and all four follow. **Capture all** saves the frame from each camera.
+Switch to **Kamera**. A large monitor shows the selected setup, with 90A–90D beneath it. Click a thumbnail to change the main view. Edit **Brennweite**, choose **Shot anlegen**, or open **iPhone verbinden**. All views share the same scene time. **Vier Kameras** switches to the four-monitor wall; **Einzelbild** returns to the focused view. **Capture all** saves a frame from each enabled camera. **Kamera im Detail** exposes transforms, cues and capture options; **Kameras verwalten** exposes saved setups and camera creation.
 
 ## 10. Create a take variation (implemented)
 
-Open **Takes**, press **+ New take** and name it "Delayed Tension". In Take B, delay the slam by two seconds (drag its bar or ask the Director). Everyone who freezes on the slam now freezes two seconds later; Take A is unchanged. **Compare takes…** shows both side by side, synchronised on the impact.
+Open **Takes** from the Take indicator or **•••**, press **+ New take** and name it "Delayed Tension". In Take B, delay the slam by two seconds (drag its bar or ask the Director). Everyone who freezes on the slam now freezes two seconds later; Take A is unchanged. **Compare takes…** shows both side by side, synchronised on the impact.
 
 ## 11. Record a motion (implemented; webcam not tested by us)
 
-Open **Motion Studio**, choose Rothier, record a hesitant reach for the phone, add a *contact* marker, **Save to Library** and assign it. Rothier now performs your motion and still freezes at the slam. The webcam path is tested only with synthetic movement; see [Known limitations](/known-limitations).
+Open **Ansicht → Motion Studio**, choose Rothier, record a hesitant reach for the phone, add a *contact* marker, **Save to Library** and assign it. Rothier now performs your motion and still freezes at the slam. The webcam path is tested only with synthetic movement; see [Known limitations](/known-limitations).
 
 ## 12. Export a shot list (implemented)
 
-Open **Shots**, **+ New shot** with camera 90B, tied to the impact from −2 s to +3 s. Capture storyboard frames at the start and the impact, then export the **Storyboard PDF** or the production package (ZIP).
+Open **Kamera → Shotliste öffnen**, **+ New shot** with camera 90B, tied to the impact from −2 s to +3 s. Capture storyboard frames at the start and the impact, then export the **Storyboard PDF** or the production package (ZIP).
 
 ---
 

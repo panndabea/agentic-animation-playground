@@ -9,8 +9,34 @@ export async function openApp(page, { demo } = {}) {
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   await page.reload();
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
-  if (demo) await page.selectOption('#demo-select', demo);
+  if (demo) { await revealControl(page, '#demo-select'); await page.selectOption('#demo-select', demo); }
   return errors;
+}
+
+/** Use the UI's disclosure controls before accessing a contextual tool. */
+export async function revealControl(page, selector) {
+  const target = page.locator(selector).first();
+  await target.waitFor({ state: 'attached' });
+  if (await target.isVisible()) return;
+  const context = await target.evaluate((el) => ({
+    library: !!el.closest('.gallery, .clip-player'), stage: !!el.closest('.stage-tools'),
+    timeline: !!el.closest('.tl-controls, .tl-body, .cue-log'),
+    pane: el.closest('.left-pane')?.id,
+  }));
+  if (context.library && !await page.locator('.gallery').isVisible()) await page.locator('#workflow-library').click();
+  if (context.pane && !await page.locator(`#${context.pane}`).isVisible()) await page.locator(`#ltab-${context.pane.slice(5)}`).click();
+  if (context.stage && !await page.locator('.stage-tools').isVisible()) await page.locator('#workflow-more').click();
+  if (context.timeline && !await page.locator('#tl-body').isVisible()) await page.locator('#timeline-expand').click();
+  const ancestors = await target.locator('xpath=ancestor::details').all();
+  for (const details of ancestors) {
+    if (await target.isVisible()) break;
+    if (await details.getAttribute('open') === null) await details.locator(':scope > summary').click();
+  }
+}
+
+export async function clickControl(page, selector, options) {
+  await revealControl(page, selector);
+  await page.click(selector, options);
 }
 
 export const appState = (page, fn, arg) => page.evaluate(fn, arg);

@@ -1,21 +1,21 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
-import { openApp } from './helpers.js';
+import { openApp, clickControl } from './helpers.js';
 
 // v10 Shot Planning on Scene 90 (tests A, C, D, G, H, I, J, K, L of the addendum).
 const IMPACT = 'lackner.table_slam.impact';
 async function loadScene90(page) {
   const errors = await openApp(page);
-  await page.click('#btn-scene90');
+  await clickControl(page, '#btn-scene90');
   await expect.poll(() => page.evaluate(() => window.__app.scene.actors.length)).toBe(10);
   return errors;
 }
-const dl = async (page, sel) => { const [d] = await Promise.all([page.waitForEvent('download'), page.click(sel)]); return { name: d.suggestedFilename(), path: await d.path() }; };
+const dl = async (page, sel) => { const [d] = await Promise.all([page.waitForEvent('download'), clickControl(page, sel)]); return { name: d.suggestedFilename(), path: await d.path() }; };
 
 test('A/C/G/L: master shot from a camera, event-anchored range, three real frames, survives reload', async ({ page }) => {
   const errors = await loadScene90(page);
-  await page.click('#tab-shots');
+  await clickControl(page, '#tab-shots');
   await page.evaluate(() => window.__app.shotsUi.create({ cameraSetupId: window.__app.scene.cameras[0].id, name: 'Master Wide', shotType: 'Master' }));
   await expect(page.locator('#shot-table tbody tr')).toHaveCount(1);
   const ins = page.locator('#shot-inspector');
@@ -27,7 +27,7 @@ test('A/C/G/L: master shot from a camera, event-anchored range, three real frame
   await page.locator('#shot-inspector .shot-bound[data-bound="end"] .b-offset').fill('2'); await page.locator('#shot-inspector .shot-bound[data-bound="end"] .b-offset').dispatchEvent('change');
   const impact = await page.evaluate((n) => window.__app.schedule.events.find((e) => e.name === n).time, IMPACT);
   await expect(page.locator('#shot-range')).toContainText(`${(impact - 2).toFixed(2)} s → ${(impact + 2).toFixed(2)} s · 4.00 s`);
-  for (const k of ['start', 'middle', 'end']) { await page.click(`#shot-inspector .cap-btn[data-kind="${k}"]`); await expect(page.locator('#shot-inspector .sb-panel')).toHaveCount(['start', 'middle', 'end'].indexOf(k) + 1); }
+  for (const k of ['start', 'middle', 'end']) { await clickControl(page, `#shot-inspector .cap-btn[data-kind="${k}"]`); await expect(page.locator('#shot-inspector .sb-panel')).toHaveCount(['start', 'middle', 'end'].indexOf(k) + 1); }
   // real renders: non-trivial, differing images
   const sizes = await page.evaluate(async () => Promise.all(window.__app.shotsUi.list()[0].frames.map((f) => [f.width, f.height, f.time])));
   expect(sizes[0][0]).toBeGreaterThan(600); expect(new Set(sizes.map((s) => s[2])).size).toBe(3);
@@ -36,7 +36,7 @@ test('A/C/G/L: master shot from a camera, event-anchored range, three real frame
   await expect(page.locator('#tl-ruler .shot-range')).toHaveCount(1);
   await page.reload();
   await expect.poll(() => page.evaluate(() => window.__app?.shotsUi?.list().length)).toBe(1);
-  await page.click('#tab-shots'); await page.click('#shot-table tbody tr td.mono');
+  await clickControl(page, '#tab-shots'); await clickControl(page, '#shot-table tbody tr td.mono');
   await expect(page.locator('#shot-inspector .sb-panel')).toHaveCount(3);
   await expect.poll(() => page.locator('#shot-inspector .sb-panel img').first().evaluate((i) => i.naturalWidth)).toBeGreaterThan(600);
   await expect(page.locator('#shot-inspector .sb-panel.outdated')).toHaveCount(0);
@@ -45,7 +45,7 @@ test('A/C/G/L: master shot from a camera, event-anchored range, three real frame
 
 test('D/H: in Take B the impact moves later — anchored shot follows, absolute stays, frame marked outdated', async ({ page }) => {
   const errors = await loadScene90(page);
-  await page.click('#tab-takes'); await page.click('#take-new');
+  await clickControl(page, '#tab-takes'); await clickControl(page, '#take-new');
   const ids = await page.evaluate((n) => {
     const app = window.__app; const cam = app.scene.cameras[0].id;
     const a = app.shotsUi.create({ cameraSetupId: cam, name: 'Impact', start: { type: 'event', event: n, offset: -1 }, end: { type: 'event', event: n, offset: 1 } });
@@ -53,11 +53,11 @@ test('D/H: in Take B the impact moves later — anchored shot follows, absolute 
     return [a.id, b.id];
   }, IMPACT);
   await page.locator(`#shot-table tr[data-shot="${ids[0]}"] td.mono`).first().click();
-  await page.click('#shot-inspector .cap-btn[data-kind="start"]');
+  await clickControl(page, '#shot-inspector .cap-btn[data-kind="start"]');
   await expect(page.locator('#shot-inspector .sb-panel')).toHaveCount(1);
   const before = await page.locator('#shot-range').textContent();
   await page.evaluate(() => window.__app.edit((s) => { s.actions.find((a) => a.id === 'lackner_table_slam').phases = [{ id: 'raise', duration: 2.6 }]; }));
-  await page.click('#tab-shots'); if (await page.locator('#shots-drawer').isHidden()) await page.click('#tab-shots');
+  await clickControl(page, '#tab-shots'); if (await page.locator('#shots-drawer').isHidden()) await clickControl(page, '#tab-shots');
   await page.locator(`#shot-table tr[data-shot="${ids[0]}"] td.mono`).first().click();
   const after = await page.locator('#shot-range').textContent();
   expect(parseFloat(after) - parseFloat(before)).toBeCloseTo(2, 1);
@@ -71,11 +71,11 @@ test('D/H: in Take B the impact moves later — anchored shot follows, absolute 
 
 test('I/J/K: CSV, storyboard PDF, shot-list PDF and production package open and are consistent', async ({ page }) => {
   const errors = await loadScene90(page);
-  await page.click('#tab-shots');
+  await clickControl(page, '#tab-shots');
   await page.evaluate(() => { const app = window.__app; app.shotsUi.create({ cameraSetupId: app.scene.cameras[0].id, name: '=Lackner, "close"', shotType: 'CU', subjectIds: ['lackner'] }); });
-  await page.click('#shot-inspector .cap-btn[data-kind="middle"]');
+  await clickControl(page, '#shot-inspector .cap-btn[data-kind="middle"]');
   await expect(page.locator('#shot-inspector .sb-panel')).toHaveCount(1);
-  await page.click('#shots-tabs [data-view="export"]');
+  await clickControl(page, '#shots-tabs [data-view="export"]');
   const csv = await dl(page, '#export-csv'); const text = await readFile(csv.path, 'utf8');
   expect(text.startsWith('\ufeffScene,Shot Number,Shot Name')).toBe(true); expect(text).toContain(`"'=Lackner, ""close"""`);
   const sb = await dl(page, '#export-sb-pdf'); expect(sb.name).toMatch(/storyboard\.pdf$/);

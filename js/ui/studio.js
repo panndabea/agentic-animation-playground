@@ -31,6 +31,7 @@ export function initStudio(app) {
   let maximized = null;
   let quality = 1;
   let lastViews = [];
+  let focusLayout = true;
   app.selectedCameraId = null;
 
   const cams = () => app.scene.cameras || [];
@@ -104,10 +105,13 @@ export function initStudio(app) {
 
   function setMode(m) {
     mode = m;
+    if (m === 'studio' && !camData(app.selectedCameraId) && cams().length) app.selectedCameraId = cams()[0].id;
     app.emit('mode');
     document.body.classList.toggle('mode-studio', m === 'studio');
-    $('tab-stage').setAttribute('aria-selected', String(m === 'stage'));
-    $('tab-studio').setAttribute('aria-selected', String(m === 'studio'));
+    if (!document.body.classList.contains('workflow-ui')) {
+      $('tab-stage').setAttribute('aria-selected', String(m === 'stage'));
+      $('tab-studio').setAttribute('aria-selected', String(m === 'studio'));
+    }
     $('studio').hidden = m !== 'studio';
     stage.controls.enabled = m === 'stage';
     stage.setQuality(m === 'studio' ? quality : 1);
@@ -171,7 +175,7 @@ export function initStudio(app) {
     const fov = fovFromFocal(c.focalLengthMm);
     const set = (patch) => setCam(c.id, patch);
     const a = app.actor(app.selectedId);
-    return [
+    const advanced = [
       h('h3', {}, `CAM ${indexOf(c.id) + 1}${c.setupId ? ` · setup ${c.setupId}` : ''}`),
       h('div', { class: 'form' },
         h('label', { for: 'cam-setup' }, 'Setup ID'),
@@ -208,8 +212,20 @@ export function initStudio(app) {
         h('button', { type: 'button', disabled: !a, onclick: () => aimAt(c.id) }, `Aim at ${a?.name || 'actor'}`),
         h('button', { type: 'button', onclick: () => matchView(c.id), title: 'Copy the current Stage orbit view into this camera' }, 'Match Stage view'),
         h('button', { type: 'button', onclick: () => captureOne(c.id) }, 'Capture PNG'),
-        h('button', { type: 'button', id: 'cam-create-shot', title: 'New shot with this camera, the active take and the playhead (also for iPhone-dropped cameras)', onclick: () => app.shotsUi?.create({ cameraSetupId: c.id, name: `${c.setupId || c.name}`, source: 'camera' }) }, 'Create shot from camera'),
         h('button', { type: 'button', class: 'danger', onclick: () => removeCamera(c.id) }, `Remove ${c.name}`)),
+    ];
+    return [
+      h('p', { class: 'eyebrow' }, 'AKTUELLE KAMERA'),
+      h('h2', {}, c.name),
+      h('label', { for: 'camera-lens', class: 'block' }, 'Brennweite'),
+      h('div', { class: 'camera-focal' }, numIn('camera-lens', c.focalLengthMm, 8, 300, 1, (v) => set({ focalLengthMm: v }), 'Brennweite in mm'), h('span', { class: 'muted' }, 'mm')),
+      h('div', { class: 'chips' }, [24, 35, 50, 85].map((f) => h('button', { type: 'button', class: 'chip lens', 'aria-pressed': String(c.focalLengthMm === f), onclick: () => set({ focalLengthMm: f }) }, `${f} mm`))),
+      h('p', { class: 'camera-sensor muted' }, `Sensor · ${c.sensorWidthMm} × ${c.sensorHeightMm} mm`),
+      c.note ? h('p', { class: 'camera-purpose' }, c.note) : null,
+      h('div', { class: 'camera-actions' },
+        h('button', { type: 'button', class: 'ghost', onclick: () => document.getElementById('btn-vf-link').click() }, 'iPhone verbinden'),
+        h('button', { type: 'button', class: 'accent', id: 'cam-create-shot', title: 'New shot with this camera, the active take and the playhead (also for iPhone-dropped cameras)', onclick: () => app.shotsUi?.create({ cameraSetupId: c.id, name: `${c.setupId || c.name}`, source: 'camera' }) }, 'Shot anlegen')),
+      h('details', { id: 'camera-properties' }, h('summary', {}, 'Kamera im Detail'), advanced),
     ];
   }
 
@@ -218,14 +234,15 @@ export function initStudio(app) {
     const c = camData(app.selectedCameraId);
     $('cam-count').textContent = `${list.length}/${MAX_CAMERAS}`;
     replaceKeepFocus(inspector, [
-      h('div', { class: 'panel-head' }, h('h2', {}, 'Cameras'), h('span', { class: 'muted' }, `${list.length}/${MAX_CAMERAS}`)),
+      h('details', { id: 'camera-library' }, h('summary', {}, `Kameras verwalten · ${list.length}`),
+      h('div', { class: 'panel-head' }, h('h3', {}, 'Cameras'), h('span', { class: 'muted' }, `${list.length}/${MAX_CAMERAS}`)),
       list.length > 0 && h('div', { class: 'actor-tabs', role: 'tablist', 'aria-label': 'Cameras' }, list.map((x, i) => h('button', { type: 'button', role: 'tab',
         class: `cam-tab${x.enabled ? '' : ' off'}`, 'aria-selected': String(x.id === app.selectedCameraId), onclick: () => selectCamera(x.id) }, `${i + 1} · ${x.name}`))),
       h('div', { class: 'btn-row' },
         h('button', { id: 'cam-from-view', type: 'button', class: 'accent', disabled: full(), onclick: addFromView, title: 'New camera at the current Stage orbit view' }, '+ Camera from current view'),
         presetSelect('cam-preset')),
       list.length > MONITOR_SLOTS ? h('p', { class: 'note', id: 'cam-monitored' }, `${list.length} saved setups · the monitors show ${MONITOR_SLOTS} (the selected setup takes the last monitor).`) : null,
-      h('p', { class: 'note' }, full() ? `At most ${MAX_CAMERAS} cameras — remove one to add another.` : 'Presets are approximate, actor-relative starting points (selected actor), not exact compositions.'),
+      h('p', { class: 'note' }, full() ? `At most ${MAX_CAMERAS} cameras — remove one to add another.` : 'Presets are approximate, actor-relative starting points (selected actor), not exact compositions.')),
       c ? cameraForm(c) : h('p', { class: 'note' }, list.length ? 'Select a camera above, or click a camera gizmo on the Stage.' : 'No cameras yet. Orbit the Stage view to a framing you like and press “Camera from current view”.'),
     ]);
   }
@@ -279,7 +296,7 @@ export function initStudio(app) {
     const sel = c.id === app.selectedCameraId; const max = maximized === c.id;
     const stop = (e) => e.stopPropagation();
     return h('div', { class: `mon${sel ? ' sel' : ''}${c.enabled ? '' : ' off'}${max ? ' max' : ''}`, dataset: { id: c.id }, role: 'group',
-      'aria-label': `CAM ${i + 1} ${c.name}`, onclick: () => { if (!sel) selectCamera(c.id); } },
+      'aria-label': `CAM ${i + 1} ${c.name}`, tabindex: 0, onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectCamera(c.id); } }, onclick: () => { if (!sel) selectCamera(c.id); } },
     h('div', { class: 'mon-head' },
       h('span', { class: 'mon-num' }, c.setupId || `CAM ${i + 1}`),
       h('span', { class: 'mon-live', title: 'Inside this setup\'s in/out range' }, ''),
@@ -312,7 +329,14 @@ export function initStudio(app) {
     const grid = $('monitors');
     grid.classList.toggle('maxed', !!maximized);
     const shown = monitored();
-    grid.replaceChildren(...Array.from({ length: MONITOR_SLOTS }, (_, i) => (shown[i] ? monitorCell(shown[i], list.indexOf(shown[i])) : emptyCell(i))));
+    const focused = focusLayout && !maximized;
+    grid.classList.toggle('focus-layout', focused);
+    const selected = camData(app.selectedCameraId) || shown[0];
+    const main = focused && selected ? monitorCell(selected, list.indexOf(selected)) : null;
+    if (main) { main.classList.remove('mon'); main.classList.add('focus-preview', 'focus-main'); }
+    grid.replaceChildren(...[main, ...Array.from({ length: MONITOR_SLOTS }, (_, i) => (shown[i] ? monitorCell(shown[i], list.indexOf(shown[i])) : emptyCell(i)))].filter(Boolean));
+    $('st-focus-layout').setAttribute('aria-pressed', String(!focusLayout));
+    $('st-focus-layout').textContent = focusLayout ? 'Vier Kameras' : 'Einzelbild';
     lastTc = ''; // new cells start with empty timecodes
     $('st-capture-all').disabled = !list.some((c) => c.enabled);
     $('st-contact').disabled = !list.some((c) => c.enabled);
@@ -428,6 +452,8 @@ export function initStudio(app) {
   $('btn-cam-rotate').onclick = () => { tool = tool === 'rotate' ? null : 'rotate'; attachTc(); renderStageTools(); };
   $('pip-open').onclick = () => { maximized = app.selectedCameraId; setMode('studio'); };
   $('st-add-view').onclick = addFromView;
+  const layoutToggle = h('button', { id: 'st-focus-layout', type: 'button', 'aria-pressed': 'false', onclick: () => { focusLayout = !focusLayout; maximized = null; renderMonitors(); } }, 'Vier Kameras');
+  document.querySelector('.studio-bar').prepend(layoutToggle);
   $('st-capture-all').onclick = () => captureAll();
   $('st-contact').onclick = () => contactSheet();
   $('st-quality').replaceChildren(...options(QUALITY, '1'));

@@ -23,11 +23,17 @@ export function initInspector(app) {
     }
     stateEl = h('div', { class: 'state-box', id: 'actor-state', 'aria-live': 'off' });
     replaceKeepFocus(root, [
-      h('div', { class: 'panel-head' }, h('h2', {}, 'Actors'), h('span', { class: 'muted' }, `${app.scene.actors.length}/${MAX_ACTORS}`)),
-      h('div', { class: 'actor-tabs', role: 'tablist' },
+      h('p', { class: 'eyebrow' }, 'AUSGEWÄHLTE FIGUR'),
+      h('h2', {}, a.name),
+      h('select', { id: 'actor-select', 'aria-label': 'Figur auswählen', onchange: (e) => { app.selectedSeg = null; app.select(e.target.value); } }, options(app.scene.actors.map((x) => [x.id, x.name]), a.id)),
+      segmentSection(),
+      h('div', { class: 'btn-row actor-context' },
+        h('button', { type: 'button', onclick: () => document.getElementById('btn-blocking').click() }, 'Bewegung planen'),
+        h('button', { type: 'button', onclick: () => app.workflow?.library(true, 'animations') }, 'Animation wählen')),
+      h('details', { id: 'actor-properties' }, h('summary', {}, 'Figur bearbeiten'),
+      h('div', { class: 'actor-tabs', role: 'tablist', 'aria-label': 'Actors' },
         app.scene.actors.map((x) => h('button', { type: 'button', role: 'tab', class: 'actor-tab', 'aria-selected': String(x.id === a.id),
           style: { '--c': app.actorColor(x.id) }, onclick: () => app.select(x.id) }, x.name))),
-      segmentSection(),
       h('h3', {}, 'Actor'),
       h('div', { class: 'form' },
         h('label', { for: 'in-name' }, 'Name'),
@@ -47,11 +53,11 @@ export function initInspector(app) {
           numIn('in-rot', Math.round((a.rotation?.[1] || 0) * 180 / Math.PI), -180, 180, 5, (v) => setActor('rotation', [0, v * Math.PI / 180, 0]), 'Facing °')),
       ),
       h('p', { class: 'note' }, `Emotion tags are labels mapped to a transparent preset (base speed ×${EMOTIONS[a.emotion].speed}, head/chest posture). They do not add new motions. Drag an actor in the viewport to move it.`),
-      h('h3', {}, 'Current state'),
-      stateEl,
-      rulesSection(a),
-      notesSection(),
-      h('div', { class: 'btn-row' }, h('button', { type: 'button', class: 'danger', onclick: () => app.removeActor(a.id), disabled: app.scene.actors.length <= 1 }, `Remove ${a.name}`)),
+      h('div', { class: 'btn-row' }, h('button', { type: 'button', class: 'danger', onclick: () => app.removeActor(a.id), disabled: app.scene.actors.length <= 1 }, `Remove ${a.name}`))),
+      h('details', {}, h('summary', {}, 'Reaktionen bearbeiten'), rulesSection(a)),
+      h('details', { id: 'director-notes' }, h('summary', {}, 'Regienotizen'), notesSection()),
+      h('details', {}, h('summary', {}, 'Aktueller Zustand'), stateEl),
+      h('div', { class: 'btn-row' }, h('button', { type: 'button', class: 'ghost', onclick: () => document.getElementById('btn-director').click() }, 'Regie mit AI …')),
     ]);
     updateState();
   }
@@ -93,7 +99,7 @@ export function initInspector(app) {
 
   function segmentSection() {
     const s = app.selectedSeg && app.schedule.segById.get(app.selectedSeg);
-    if (!s) return null;
+    if (!s || s.actorId !== app.selectedId) return null;
     if (s.kind === 'reaction') {
       const rule = app.scene.rules.find((r) => r.id === s.ruleId);
       return h('div', {},
@@ -102,8 +108,34 @@ export function initInspector(app) {
         h('p', { class: 'note' }, `Starts at ${fmt(s.start)} s because ${s.cause} happens then${rule?.delayMs ? ` (+${rule.delayMs} ms)` : ''}. Move the source action or its marker to move this reaction.`));
     }
     const act = app.scene.actions.find((x) => x.id === s.id);
+    if (!act) return null;
     const setAct = (fn) => app.edit((sc) => fn(sc.actions.find((x) => x.id === s.id)));
     const deps = app.schedule.segments.filter((x) => x.cause?.startsWith(`${s.id}@`)).length;
+    if (act.type && act.type !== 'playAnimation') {
+      const line = app.scene.dialogue?.find((l) => l.id === act.anchor?.lineId);
+      const source = app.scene.actions.find((x) => x.id === act.anchor?.actionId);
+      const title = { tableSlam: 'Tischschlag', reach: 'Greifen', point: 'Zeigen', putDown: 'Ablegen' }[act.gesture]
+        || { walk: 'Bewegung', turn: 'Drehen', hold: 'Warten', release: 'Loslassen' }[act.type] || act.semantic || act.type;
+      const linked = [...new Set(app.schedule.segments.filter((x) => x.cause?.startsWith(`${s.id}@`)).map((x) => x.ruleId))]
+        .map((id) => app.scene.rules.find((r) => r.id === id)).filter(Boolean);
+      return h('section', { class: 'moment-details', id: 'selected-moment' },
+        h('h3', {}, title),
+        h('p', { class: 'muted' }, line ? `Nach ${app.actorName(line.speaker)} · ${line.id} (${act.anchor.edge === 'end' ? 'Ende' : 'Beginn'})`
+          : source ? `Nach ${app.actorName(source.actorId)} · ${act.anchor.event || 'complete'}` : `Beginn bei ${fmt(s.start)} s`),
+        line ? h('blockquote', { class: 'moment-quote' }, line.text) : null,
+        act.anchor ? h('div', { class: 'form' }, h('label', { for: 'act-offset' }, 'Versatz (s)'),
+          numIn('act-offset', (act.anchor.offsetMs || 0) / 1000, -20, 20, 0.05, (v) => setAct((x) => { x.anchor.offsetMs = Math.round(v * 1000); }), 'Versatz in Sekunden')) : null,
+        linked.length ? h('div', {}, h('h3', {}, 'Reaktionen'), h('ul', { class: 'moment-reactions' }, linked.map((r) => h('li', {}, r.label ||
+          `${r.targetGroup ? 'Gruppe' : app.actorName(r.targetActorId)} · ${{ freeze: 'Bewegung stoppen', lookAt: 'Blick ausrichten', gesture: 'Geste' }[r.reaction.type] || r.reaction.type}`)))) : null,
+        h('button', { type: 'button', id: 'moment-play', class: 'accent', onclick: () => app.workflow?.preview(s.start - 1.5, Math.max(s.end + 1, s.start + 4)) }, '▶ Moment abspielen'),
+        h('details', { id: 'moment-properties' }, h('summary', {}, 'Aktion im Detail'),
+          act.script ? h('p', { class: 'note' }, act.script) : null,
+          h('p', { class: 'note' }, `${fmt(s.start)}–${fmt(s.end)} s · ${deps} verknüpfte Reaktionen`),
+          h('button', { type: 'button', class: 'danger', onclick: () => {
+            app.edit((sc) => { sc.actions = sc.actions.filter((x) => x.id !== s.id); });
+            app.toast('Aktion entfernt. Abhängige Verweise in der Szenenprüfung kontrollieren; Undo stellt die Aktion wieder her.');
+          } }, 'Aktion entfernen')));
+    }
     return h('div', {},
       h('h3', {}, `Selected action · ${s.id}`),
       h('div', { class: 'form' },

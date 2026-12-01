@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { openApp } from './helpers.js';
+import { openApp, clickControl } from './helpers.js';
 
 // Scene 90 (KREUZZUG) acceptance: table slam, freeze, deterministic seeking, cameras, viewfinder.
 const IMPACT = 'lackner.table_slam.impact';
 
 async function loadScene90(page) {
   const errors = await openApp(page);
-  await page.click('#btn-scene90');
+  await clickControl(page, '#btn-scene90');
   await expect.poll(() => page.evaluate(() => window.__app.scene.actors.length)).toBe(10);
   return errors;
 }
@@ -95,15 +95,15 @@ test('Scene 90: cameras 90A–90D carry setup metadata; the viewfinder saves a s
   for (const c of cams) expect(c.slice(2)).toEqual([true, true, true]);
   const t = await impactTime(page);
   await page.evaluate((x) => window.__app.seek(x), t + 0.2);
-  await page.click('#tab-studio');
+  await clickControl(page, '#tab-studio');
   await expect(page.locator('.mon .mon-live')).toHaveText(['● IN', '● IN', 'out', '● IN']);
-  await page.click('#tab-stage');
+  await clickControl(page, '#tab-stage');
   // viewfinder: drag fallback, lens, move pad, save (adds a fifth saved setup; monitors keep showing four)
   await page.evaluate(() => window.__app.studio.selectCamera('camera_04'));
-  await page.click('#btn-viewfinder');
+  await clickControl(page, '#btn-viewfinder');
   await expect(page.locator('#vf')).toBeVisible();
   const p0 = await page.evaluate(() => window.__app.viewfinder.pose());
-  await page.click('#vf-lenses button:has-text("50")');
+  await clickControl(page, '#vf-lenses button:has-text("50")');
   const box = await page.locator('#vf-view').boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2, { steps: 4 }); await page.mouse.up();
@@ -112,13 +112,13 @@ test('Scene 90: cameras 90A–90D carry setup metadata; the viewfinder saves a s
   expect(p1.focalLengthMm).toBe(50);
   expect(p1.rotation[1]).not.toBeCloseTo(p0.rotation[1], 2);
   expect(p1.position).not.toEqual(p0.position);
-  await page.click('#vf-save');
-  await page.click('#vf-close');
+  await clickControl(page, '#vf-save');
+  await clickControl(page, '#vf-close');
   const saved = await page.evaluate(() => window.__app.scene.cameras.find((c) => c.setupId === 'VF1'));
   expect(await page.evaluate(() => window.__app.scene.cameras.length)).toBe(5);
   expect(saved.setupId).toBe('VF1');
   expect(saved.focalLengthMm).toBe(50);
-  await page.click('#tab-studio');
+  await clickControl(page, '#tab-studio');
   await expect(page.locator('.mon')).toHaveCount(4);
   await expect(page.locator('.cam-tab').last()).toContainText('VF1');
   expect(errors).toEqual([]);

@@ -1,12 +1,19 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-12-01
 ---
 
 # Script-to-Stage (PRD addendum v4.0) — what exists and how it is verified
 
 Design: direction **B · Rehearsal Stage** ([decision](https://github.com/panndabea/agentic-animation-playground/blob/main/docs/design/04-decision.md)). The 3D stage stays in the middle;
 Script and Breakdown are drawers over it; Stage and Camera Studio share one canonical scene.
+
+The desktop shell now follows **Szene → Bühne → Inszenierung → Kamera**.
+**Szene 90 öffnen** on the start screen opens the already prepared reference
+scene without AI setup. The original script-first flow remains under
+**Eigenes Drehbuch oder leere Bühne → Drehbuch von Szene 90 vorbereiten**.
+**Drehbuch** opens the script drawer; Breakdown and the other tools are in
+**•••**. See the [Scene 90 walkthrough](/filmmakers/scene-90-tutorial).
 
 ## Flows
 

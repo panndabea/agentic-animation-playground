@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openApp } from './helpers.js';
+import { openApp, clickControl, revealControl } from './helpers.js';
 
 const errorsOf = (page) => {
   const errs = [];
@@ -22,7 +22,8 @@ test('Demo B: Stage/Studio tabs share one scene and one clock; four monitors ren
   await openApp(page, { demo: 'group' });
   await expect(page.locator('#tab-stage')).toHaveAttribute('aria-selected', 'true');
   await page.evaluate(() => window.__app.seek(1.3));
-  await page.click('#tab-studio');
+  await clickControl(page, '#tab-studio');
+  await clickControl(page, '#st-focus-layout'); // Exercise the optional four-monitor layout.
   await expect(page.locator('#studio')).toBeVisible();
   await expect(page.locator('.mon:not(.empty)')).toHaveCount(4);
   await frames(page);
@@ -34,14 +35,15 @@ test('Demo B: Stage/Studio tabs share one scene and one clock; four monitors ren
   await expect(page.locator('.mon-tc').first()).toHaveText('t 1.30 s');
   await expect(page.locator('.mon').first()).toContainText('CAM 1');
   await expect(page.locator('.mon').first()).toContainText('24 mm');
-  await page.click('#tab-stage');
+  await clickControl(page, '#tab-stage');
   expect(await page.evaluate(() => window.__app.time)).toBeCloseTo(1.3, 5);
   expect(errs).toEqual([]);
 });
 
 test('one evaluation per frame, then one render per enabled camera; cues fire once', async ({ page }) => {
   await openApp(page, { demo: 'group' });
-  await page.click('#tab-studio');
+  await clickControl(page, '#tab-studio');
+  await clickControl(page, '#st-focus-layout'); // Exercise the optional four-monitor layout.
   const counts = await page.evaluate(() => new Promise((res) => {
     const app = window.__app; const r = app.stage.renderer;
     let renders = 0; let evals = 0; const per = [];
@@ -68,42 +70,44 @@ test('one evaluation per frame, then one render per enabled camera; cues fire on
 
 test('create from current view, max four, inspector edits and lens maths', async ({ page }) => {
   await openApp(page, { demo: 'gallery' });
-  await page.click('#tab-cameras');
+  await clickControl(page, '#tab-cameras');
   await expect(page.locator('#camera-inspector')).toBeVisible();
-  await page.click('#cam-from-view');
+  await clickControl(page, '#cam-from-view');
   const cam = await page.evaluate(() => ({ data: window.__app.scene.cameras[0], view: window.__app.studio.viewCamera() }));
   expect(cam.data.position).toEqual(cam.view.position);
   expect(cam.data.focalLengthMm).toBeCloseTo(33, 0);
   await page.locator('#cam-camera-inspector, #camera-inspector').getByRole('button', { name: '50 mm' }).click();
   await expect(page.locator('#cam-fov')).toHaveText('39.6° H × 27.0° V');
   expect(await page.evaluate(() => window.__app.studio.rig.camera('camera_01').fov)).toBeCloseTo(26.99, 2);
-  await page.fill('#cam-py', '2.25'); await page.press('#cam-py', 'Enter');
-  await page.fill('#cam-ryaw', '30'); await page.press('#cam-ryaw', 'Enter');
-  await page.fill('#cam-name', 'Hero'); await page.press('#cam-name', 'Enter');
+  await revealControl(page, '#cam-py'); await page.fill('#cam-py', '2.25'); await page.press('#cam-py', 'Enter');
+  await revealControl(page, '#cam-ryaw'); await page.fill('#cam-ryaw', '30'); await page.press('#cam-ryaw', 'Enter');
+  await revealControl(page, '#cam-name'); await page.fill('#cam-name', 'Hero'); await page.press('#cam-name', 'Enter');
   const c = await page.evaluate(() => window.__app.scene.cameras[0]);
   expect(c.position[1]).toBe(2.25);
   expect(c.rotation[1]).toBeCloseTo(Math.PI / 6, 3);
   expect(c.name).toBe('Hero');
-  for (let i = 0; i < 3; i++) await page.click('#cam-from-view');
+  for (let i = 0; i < 3; i++) await clickControl(page, '#cam-from-view');
   await expect(page.locator('#cam-from-view')).toBeEnabled(); // saved setups are no longer capped at the four monitors
   expect(await page.evaluate(() => window.__app.scene.cameras.length)).toBe(4);
   await page.locator('#camera-inspector').getByRole('button', { name: /^Remove/ }).click();
   await expect(page.locator('#cam-from-view')).toBeEnabled();
   // Stage gizmos: frustum for the selected camera, Move tool attaches the transform gizmo
   await page.evaluate(() => window.__app.studio.selectCamera('camera_01'));
+  await clickControl(page, '#btn-gizmos'); // Camera helpers are opt-in in the clean stage.
   expect(await page.evaluate(() => window.__app.studio.rig.frustum.visible)).toBe(true);
-  await page.click('#btn-cam-move');
+  await clickControl(page, '#btn-cam-move');
   await expect(page.locator('#btn-cam-move')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#pip')).toBeVisible();
   // the PiP image is drawn on the canvas below, so the panel itself must be see-through
   expect(await page.locator('#pip').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el.querySelector('.pip-view')).backgroundColor])).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
-  await page.click('#btn-gizmos');
+  await clickControl(page, '#btn-gizmos');
   expect(await page.evaluate(() => window.__app.studio.rig.root.visible)).toBe(false);
 });
 
 test('scrubbing updates every monitor; maximize and back', async ({ page }) => {
   await openApp(page, { demo: 'group' });
-  await page.click('#tab-studio');
+  await clickControl(page, '#tab-studio');
+  await clickControl(page, '#st-focus-layout'); // Exercise the optional four-monitor layout.
   await page.evaluate(() => window.__app.seek(0.2));
   await frames(page);
   const a = await monitorShots(page);
@@ -128,17 +132,18 @@ test('scrubbing updates every monitor; maximize and back', async ({ page }) => {
 test('PNG capture: per monitor, capture all, contact sheet; gizmos never in the image', async ({ page }) => {
   await openApp(page, { demo: 'group' });
   await page.evaluate(() => { window.__app.seek(1.5); window.__app.studio.selectCamera('camera_02'); });
-  await page.click('#tab-studio');
+  await clickControl(page, '#tab-studio');
+  await clickControl(page, '#st-focus-layout'); // Exercise the optional four-monitor layout.
   const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.mon').first().getByRole('button', { name: /Capture frame/ }).click()]);
   expect(dl.suggestedFilename()).toBe('take-a_cam1_master-wide_t1.50s.png');
   const png = await (await dl.createReadStream()).toArray();
   expect(Buffer.concat(png).subarray(1, 4).toString()).toBe('PNG');
   const names = [];
   page.on('download', (d) => names.push(d.suggestedFilename()));
-  await page.click('#st-capture-all');
+  await clickControl(page, '#st-capture-all');
   await expect.poll(() => names.length, { timeout: 60_000 }).toBe(4);
   expect(names[3]).toMatch(/^take-a_cam4_close-up-mara_t1\.50s\.png$/);
-  await page.click('#st-contact');
+  await clickControl(page, '#st-contact');
   await expect.poll(() => names.length).toBe(5);
   expect(names[4]).toBe('contact-sheet_t1.50s.png');
   const same = await page.evaluate(() => {
@@ -155,12 +160,12 @@ test('PNG capture: per monitor, capture all, contact sheet; gizmos never in the 
 test('cameras survive export → import and autosave; invalid camera data is rejected', async ({ page }) => {
   await openApp(page, { demo: 'group' });
   await page.evaluate(() => window.__app.edit((s) => { s.cameras[0].focalLengthMm = 18; s.cameras[0].name = 'Wide 18'; }));
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), clickControl(page, '#btn-export')]);
   const json = JSON.parse(Buffer.concat(await (await dl.createReadStream()).toArray()).toString()).scene;
   expect(json.cameras).toHaveLength(4);
   expect(json.cameras[0]).toMatchObject({ name: 'Wide 18', focalLengthMm: 18, sensorWidthMm: 36, sensorHeightMm: 24 });
   json.cameras.push({ id: 'cam_bad', focalLengthMm: 'wide' }, { id: 'cam_5' });
-  await page.selectOption('#demo-select', 'gallery');
+  await revealControl(page, '#demo-select'); await page.selectOption('#demo-select', 'gallery');
   await page.setInputFiles('#file-import', { name: 'scene.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(json)) });
   await expect.poll(() => page.evaluate(() => window.__app.scene.cameras.length)).toBe(6); // bad values fall back to defaults
   expect(await page.evaluate(() => window.__app.scene.cameras[0].name)).toBe('Wide 18');
@@ -172,7 +177,7 @@ test('cameras survive export → import and autosave; invalid camera data is rej
 
 test('AI Director camera ops are validated, previewed, then applied', async ({ page }) => {
   await openApp(page, { demo: 'group' });
-  await page.click('#btn-director');
+  await clickControl(page, '#btn-director');
   await page.fill('#ai-json', JSON.stringify({ cameras: [{ op: 'update', id: 'camera_01', focalLengthMm: 'wide' }, { op: 'add', preset: 'reaction', actorId: 'tom' }] }));
   await page.getByRole('button', { name: 'Validate & preview' }).click();
   await expect(page.locator('#ai-proposal')).toContainText('rejected');
@@ -186,7 +191,7 @@ test('AI Director camera ops are validated, previewed, then applied', async ({ p
   await page.getByRole('button', { name: 'Validate & preview' }).click();
   await expect(page.locator('#ai-proposal')).toContainText('valid');
   expect(await page.evaluate(() => window.__app.scene.cameras[0].focalLengthMm)).toBe(24);
-  await page.click('#ai-apply');
+  await clickControl(page, '#ai-apply');
   const cams = await page.evaluate(() => window.__app.scene.cameras.map((c) => [c.id, c.focalLengthMm, c.name]));
   expect(cams).toHaveLength(4);
   expect(cams[0].slice(0, 2)).toEqual(['camera_01', 35]);

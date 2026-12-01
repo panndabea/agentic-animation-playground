@@ -22,8 +22,9 @@ export function initWorkspace(app) {
     const p = createProject({ title: SCRIPT90_TITLE, kind: 'example', text: SCRIPT90, template: 'scene90', scene });
     app.openProject(p, scene, assembled ? 'Loaded Scene 90 as a new project — press ▶ or jump to a dialogue line in the timeline.' : 'Scene 90 screenplay loaded as a new project. Review it, then analyse.');
   };
-  const startBlank = () => { app.newProject({ title: 'Empty stage', kind: 'blank' }, blankScene(), 'Empty stage — add a room, actors and props from the Library.'); closeLanding(); app.library.show('library'); };
+  const startBlank = () => { app.newProject({ title: 'Empty stage', kind: 'blank' }, blankScene(), 'Empty stage — add a room, actors and props from the Library.'); closeLanding(); app.workflow?.setStep('stage'); app.library.show('library'); };
   const startExample = () => { app.openExample({ assembled: false }); closeLanding(); show('script'); };
+  const rehearseExample = () => { app.openExample(); closeLanding(); app.workflow?.setStep('scene'); $('overview-open-stage')?.focus(); };
   const startImport = (text, name) => {
     const p = createProject({ title: name || 'Imported screenplay', kind: 'import', text, scene: blankScene() });
     app.openProject(p, blankScene(), `Imported ${name || 'screenplay'} (${parseScreenplay(text).scenes.length} scene(s)).`);
@@ -35,6 +36,7 @@ export function initWorkspace(app) {
     if (!r?.ok) return app.toast('This project could not be restored.', true);
     app.openProject(p, r.scene, `Opened ${p.title}`);
     closeLanding();
+    app.workflow?.setStep('scene');
   };
 
   function renderLanding() {
@@ -42,19 +44,26 @@ export function initWorkspace(app) {
     const fileIn = h('input', { type: 'file', accept: '.txt,.fountain,text/plain', hidden: true, id: 'landing-file', onchange: async (e) => { const f = e.target.files[0]; if (f) startImport(await f.text(), f.name.replace(/\.[^.]+$/, '')); } });
     const paste = h('textarea', { id: 'landing-paste', rows: 6, placeholder: 'Or paste screenplay text here…', 'aria-label': 'Paste screenplay text' });
     fill(landing, h('div', { class: 'landing-inner' },
-      h('p', { class: 'landing-brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, '◆'), ' Agentic Animation Playground'),
-      h('h1', { id: 'landing-title' }, 'Start with a scene.'),
-      h('p', { class: 'landing-sub' }, 'Turn your screenplay into a playable 3D rehearsal.'),
+      h('p', { class: 'landing-brand' }, 'AGENTIC PREVIS'),
+      h('h1', { id: 'landing-title' }, 'Eine Szene. Ein klarer Anfang.'),
+      h('p', { class: 'landing-sub' }, 'Vom Drehbuch auf die Bühne. Von der Inszenierung zum Bild.'),
+      h('section', { class: 'landing-feature', 'aria-label': 'Szene 90' },
+        h('div', {}, h('p', { class: 'eyebrow' }, 'KREUZZUG / SZENE 90'), h('h2', {}, 'Eibsee · Krisenraum'),
+          h('p', {}, 'Zehn Figuren. Ein Raum. Ein Tischschlag, der alles unterbricht.'),
+          h('p', { class: 'muted' }, 'Mit vorbereiteter Bühne, Bewegungen und vier Kameras direkt loslegen.'),
+          h('button', { type: 'button', class: 'accent', id: 'start-scene90', onclick: rehearseExample }, 'Szene 90 öffnen →')),
+        h('div', { class: 'landing-sequence', 'aria-label': 'Ablauf' }, ['Szene', 'Bühne', 'Inszenierung', 'Kamera'].map((name, i) => h('div', {}, h('span', {}, `0${i + 1}`), name)))),
+      h('details', { class: 'landing-alternatives' }, h('summary', {}, 'Eigenes Drehbuch oder leere Bühne'),
       h('div', { class: 'landing-choices' },
         h('button', { type: 'button', class: 'choice', id: 'start-example', onclick: startExample },
-          h('strong', {}, 'Explore Example Scene'), h('span', {}, 'KREUZZUG · Scene 90, Eibsee crisis room. Ten people, one table slam.')),
+          h('strong', {}, 'Drehbuch von Szene 90 vorbereiten'), h('span', {}, 'Den Weg über Drehbuch, Breakdown und Bühnenaufbau erkunden.')),
         h('div', { class: 'choice', role: 'group', 'aria-labelledby': 'imp-h' },
           h('strong', { id: 'imp-h' }, 'Import Screenplay'), h('span', {}, '.txt or .fountain. No API key needed until you ask for analysis.'),
           h('div', { class: 'btn-row' }, h('button', { type: 'button', id: 'start-import', onclick: () => fileIn.click() }, 'Choose file…'), fileIn),
           paste,
           h('button', { type: 'button', id: 'start-paste', onclick: () => { if (paste.value.trim()) startImport(paste.value, 'Pasted screenplay'); else paste.focus(); } }, 'Use pasted text')),
         h('button', { type: 'button', class: 'choice', id: 'start-blank', onclick: startBlank },
-          h('strong', {}, 'Start with Empty Stage'), h('span', {}, 'A neutral stage with one camera. Build it by hand, no screenplay required.'))),
+          h('strong', {}, 'Start with Empty Stage'), h('span', {}, 'A neutral stage with one camera. Build it by hand, no screenplay required.')))),
       recent.length ? h('section', { class: 'recent', 'aria-labelledby': 'recent-h' },
         h('h2', { id: 'recent-h' }, 'Recent projects'),
         h('ul', {}, recent.slice(0, 8).map((r) => h('li', {},
@@ -62,7 +71,7 @@ export function initWorkspace(app) {
           h('button', { type: 'button', class: 'ghost danger', 'aria-label': `Delete ${r.title}`, onclick: () => { if (confirm(`Delete “${r.title}” from this browser?`)) { deleteProject(r.id); renderLanding(); } } }, '✕'))))) : null,
       h('p', { class: 'fineprint' }, 'Projects are stored in this browser. Export them as JSON from the top bar. An API key is only requested when you start an AI analysis.')));
   }
-  function openLanding() { renderLanding(); landing.hidden = false; document.body.classList.add('landing-open'); (landing.querySelector('.recent-open') || $('start-example')).focus(); }
+  function openLanding() { renderLanding(); landing.hidden = false; document.body.classList.add('landing-open'); (landing.querySelector('.recent-open') || $('start-scene90')).focus(); }
   function closeLanding() { landing.hidden = true; document.body.classList.remove('landing-open'); }
   $('btn-projects').onclick = openLanding;
   landing.addEventListener('keydown', (e) => { if (e.key === 'Escape' && listProjects().length) closeLanding(); });
@@ -79,7 +88,8 @@ export function initWorkspace(app) {
     if (open === 'ai') app.aiUi?.render();
     if (open === 'voices') app.voicesUi?.render();
     if (open === 'motion') app.motionUi?.render(); else app.motionUi?.close?.();
-    if (open) app.studio.setMode('stage');
+    if (open && open !== 'shots') app.studio.setMode('stage');
+    app.emit('drawer', open);
   }
   app.showDrawer = (name) => { if (open !== name) show(name); };
   $('tab-script').onclick = () => show('script');
@@ -174,5 +184,5 @@ export function initWorkspace(app) {
 
   const skip = new URLSearchParams(location.search).get('landing') === '0' || app.phoneMode;
   if (!skip) openLanding();
-  return { get landingOpen() { return !landing.hidden; }, show, openLanding, closeLanding, renderScript };
+  return { get landingOpen() { return !landing.hidden; }, show, closeDrawers: () => { if (open) show(open); }, openLanding, closeLanding, renderScript };
 }

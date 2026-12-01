@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openApp } from './helpers.js';
+import { openApp, clickControl } from './helpers.js';
 
 // v10.2 Actor Voices: Browser Voice (fake speechSynthesis recorder), overlay, mode switching, seeking.
 async function fakeSpeech(page, { boundaries = false } = {}) {
@@ -17,7 +17,7 @@ async function fakeSpeech(page, { boundaries = false } = {}) {
 }
 async function scene90(page) {
   const errors = await openApp(page);
-  await page.click('#btn-scene90');
+  await clickControl(page, '#btn-scene90');
   await expect.poll(() => page.evaluate(() => window.__app.scene.actors.length)).toBe(10);
   return errors;
 }
@@ -62,7 +62,7 @@ test('A/C/D/E/F: browser voice speaks once per line, pause/seek stop speech, est
   // C: switching to Generated Voice stops browser speech; time, selection and take are untouched
   const before = await page.evaluate(() => ({ sel: window.__app.selectedId, take: window.__app.take()?.id || null }));
   const c1 = await page.evaluate(() => window.__speech.cancels);
-  await page.click('#tl-voice [data-mode="generated"]');
+  await clickControl(page, '#tl-voice [data-mode="generated"]');
   await expect(page.locator('#tl-voice [data-mode="generated"]')).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => window.__speech.cancels)).toBeGreaterThan(c1);
   await expect(page.locator('#tl-voice')).toHaveAttribute('title', /No generated audio/);
@@ -80,7 +80,7 @@ test('boundary events drive word highlighting when the browser provides them; mu
   const l02 = await line(page, 'l02');
   await page.evaluate((t) => { window.__app.seek(t); window.__app.play(); }, l02.start - 0.05);
   await expect(page.locator('#subtitles [data-line="l02"]')).toHaveAttribute('data-quality', 'word');
-  await page.click('#tl-mute');
+  await clickControl(page, '#tl-mute');
   await expect(page.locator('#tl-mute')).toHaveAttribute('aria-pressed', 'true');
   const n = await page.evaluate(() => window.__speech.spoken.length);
   const l03 = await line(page, 'l03');
