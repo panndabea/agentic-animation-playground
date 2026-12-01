@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-30
+verified: 2026-12-01
 ---
 
 # iPhone Virtual Viewfinder (PRD v5.0)
@@ -17,6 +17,12 @@ The camera Viewfinder workflow below remains independent.
 
 ## Connecting (no server)
 
+The app's Three.js dependency is vendored with Safari 15-compatible syntax, and
+older Safari uses the included import-map shim. This removes a known startup
+blocker on iOS 15: upstream r187 contains class static initialization blocks,
+which Safari supports only from 16.4. This is syntax compatibility, not a claim
+that the complete viewfinder has been verified on an iPhone 7.
+
 1. Desktop: **Connect Viewfinder** → *Create pairing code*. A QR code holds a
    link `…?viewfinder=phone#O1.<session>.<offer>`; the code sits in the URL
    fragment, so it never reaches the web server.
@@ -28,6 +34,11 @@ The camera Viewfinder workflow below remains independent.
 4. Both sides show **Connected** only after a ping/pong round trip over the
    data channel succeeded. States: Not connected · Pairing · Connecting ·
    Connected · Connection lost · Failed. Either side can *Disconnect*.
+
+The phone generates its answer after the app's 3D assets finish loading. If it
+stays on the desktop layout with “Animations loading…”, startup has not finished;
+there is no answer code yet. After an answer is generated the offer is removed
+from the URL, so reloading that page requires scanning a fresh desktop offer.
 
 Signalling is non-trickle (the code is created once ICE gathering finished),
 so one code per direction. SDP is reduced to the data-channel lines.

@@ -24,6 +24,15 @@ test('desktop ↔ phone pairing, scene sync, drop camera with ack, disconnect', 
 
   const phoneCtx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   const phone = await phoneCtx.newPage();
+  // Safari 15 needs the vendored import-map shim. Force that path on the phone
+  // while the desktop uses native modules; this is not an iOS hardware test.
+  await phone.route((u) => u.searchParams.get('viewfinder') === 'phone', async (route) => {
+    const response = await route.fetch();
+    const html = (await response.text())
+      .replace('type="importmap"', 'type="importmap-shim"')
+      .replace('type="module" src="js/main.js"', 'type="module-shim" src="js/main.js"');
+    await route.fulfill({ response, body: html });
+  });
   await phone.goto(url); await ready(phone);
   const answer = await phone.locator('#vfp-answer').inputValue({ timeout: 15_000 });
   expect(answer).toMatch(/^A1\./);
