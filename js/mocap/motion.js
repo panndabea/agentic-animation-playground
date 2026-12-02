@@ -4,9 +4,10 @@
 // like library clips.
 import * as THREE from 'three';
 import { DRIVEN_BONES, ROOT_MOTION_BONE, RIG_ID } from './rig.js';
+import { rootCaptureError } from './root-motion.js';
 
 export const MOTION_FORMAT = 'aap-motion';
-export const MOTION_VERSION = 1;
+export const MOTION_VERSION = 2;
 export const MARKER_TYPES = ['start', 'contact', 'secured', 'release', 'impact', 'hold', 'end', 'custom'];
 export const SMOOTHING = { off: 0, light: 1, medium: 2.5, strong: 5 }; // Gaussian sigma in frames
 export const CATEGORIES = ['gesture', 'reaction', 'prop', 'emotional', 'conversation', 'locomotion', 'idle', 'custom'];
@@ -115,12 +116,24 @@ export function validateMotion(input) {
   }
   if (errors.length) return { ok: false, errors };
   const duration = raw.times[raw.times.length - 1];
+  if (input.root !== undefined) {
+    const error = input.version < 2 ? 'Marker paths require motion format version 2.' : rootCaptureError(input.root, duration);
+    if (error) return { ok: false, errors: [error] };
+  }
+  if (input.edit?.path !== undefined) {
+    const p = input.edit.path;
+    if (!isObj(p) || typeof p.enabled !== 'boolean' || !Number.isFinite(p.scale) || p.scale < 0.1 || p.scale > 5
+      || !Number.isFinite(p.yawDeg) || Math.abs(p.yawDeg) > 180 || !Number.isFinite(p.offsetX) || Math.abs(p.offsetX) > 26
+      || !Number.isFinite(p.offsetZ) || Math.abs(p.offsetZ) > 26) return { ok: false, errors: ['Invalid path alignment.'] };
+  }
   const m = {
     format: MOTION_FORMAT, version: MOTION_VERSION, id: typeof input.id === 'string' && /^[\w-]{1,64}$/.test(input.id) ? input.id : uid('mo'),
     name: String(input.name || 'Imported motion').slice(0, 120), createdAt: String(input.createdAt || new Date().toISOString()), revision: Number(input.revision) || 1,
     fps: Number(input.fps) || 30, duration, rig: { id: String(input.rig?.id || ''), signature: String(input.rig?.signature || ''), bones: Object.keys(raw.rot) },
     raw: { times: raw.times.slice(), rot: raw.rot, hipsY: Array.isArray(raw.hipsY) && raw.hipsY.length === raw.times.length ? raw.hipsY.slice() : raw.times.map(() => 0), confidence: Array.isArray(raw.confidence) ? raw.confidence.slice() : raw.times.map(() => 1) },
-    edit: { trimStart: Math.max(0, Number(input.edit?.trimStart) || 0), trimEnd: Math.min(duration, Number(input.edit?.trimEnd) || duration), smoothing: SMOOTHING[input.edit?.smoothing] !== undefined ? input.edit.smoothing : 'off', speed: Number(input.edit?.speed) || 1 },
+    edit: { trimStart: Math.max(0, Number(input.edit?.trimStart) || 0), trimEnd: Math.min(duration, Number(input.edit?.trimEnd) || duration), smoothing: SMOOTHING[input.edit?.smoothing] !== undefined ? input.edit.smoothing : 'off', speed: Number(input.edit?.speed) || 1,
+      ...(input.edit?.path ? { path: { ...input.edit.path } } : {}) },
+    ...(input.root ? { root: JSON.parse(JSON.stringify(input.root)) } : {}),
     markers: (Array.isArray(input.markers) ? input.markers : []).filter((k) => isObj(k) && typeof k.id === 'string' && MARKER_TYPES.includes(k.type) && Number.isFinite(k.time)).map((k) => ({ id: k.id, type: k.type, label: String(k.label || k.type), time: k.time })),
     gaps: (Array.isArray(input.gaps) ? input.gaps : []).filter((g) => Number.isFinite(g?.start) && Number.isFinite(g?.end)),
     calibration: input.calibration ?? null,

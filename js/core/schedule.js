@@ -5,9 +5,10 @@
 // whether reached by playing forward, by seeking or by scrubbing backwards.
 // Computed times are never written back into the scene.
 import { wordTime } from './voice.js';
-import { createNavigation, pointAlong } from './nav.js';
+import { createNavigation } from './nav.js';
 import { builtInLocations, tableOf } from './spatial.js';
 import { BUSINESS, REACH_M, can, surfaceAt, pointTargetOf } from './props.js';
+import { trajectoryError, trajectoryLength, trajectorySpaceError, walkPlacement } from './trajectory.js';
 
 export const EVENT_START = 'start';
 export const EVENT_COMPLETE = 'complete';
@@ -222,6 +223,21 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
     const c = chain.get(actorId);
     const type = spec.type === 'walk' ? 'walk' : spec.type === 'gesture' || spec.gesture ? 'gesture' : 'playAnimation';
     if (type === 'walk') {
+      if (spec.trajectory) {
+        const cd = clipDuration(spec.clip); const error = trajectoryError(spec.trajectory, cd);
+        if (error || !spec.clip?.startsWith('mocap:') || (spec.repeats ?? 1) !== 1) { warnings.push(`${base.id}: ${error || 'A captured path requires one recorded clip.'}`); return null; }
+        const speed = clampSpeed(spec.speed); const duration = cd / speed;
+        const trajectory = spec.trajectory.map((p) => ({ time: p.time / speed, position: [...p.position] }));
+        const path = trajectory.map((p) => p.position); const last = path[path.length - 1];
+        const facing = Number.isFinite(spec.facingDeg) ? spec.facingDeg * Math.PI / 180 : c.facing;
+        const length = trajectoryLength(trajectory);
+        const spaceError = trajectorySpaceError(trajectory, navigation);
+        if (spaceError) warnings.push(`${base.id}: ${spaceError}`);
+        return { ...base, type, clip: spec.clip, clipDuration: cd, speed, duration, trajectory, path, pathLength: length,
+          walkSpeed: length / duration, startFacing: facing, endFacing: facing, to: { position: [...last], location: null },
+          markers: normalizeMarkers(spec.markers || clipMarkers[spec.clip]), posture: 'standing',
+          after: () => { c.position = [...last]; c.facing = facing; c.posture = 'standing'; } };
+      }
       const avoid = spec.avoidActorId ? avoidCells(spec.avoidActorId) : null;
       const from = hints.get(`walk:${base.id}`);
       const startPos = from ? from.position : c.position;
@@ -553,7 +569,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
     const out = [];
     const rank = new Map(segments.map((x, i) => [x, i]));
     for (const w of segments) {
-      if (w.type !== 'walk' || w.constraintId) continue;
+      if (w.type !== 'walk' || w.constraintId || w.trajectory) continue;
       const a = actors.get(w.actorId);
       let position = [...(a.position || [0, 0, 0])];
       let facing = a.rotation?.[1] || 0;
@@ -564,7 +580,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
         if (s.placeAt) { position = [...s.placeAt]; facing = s.placeFacing ?? facing; continue; }
         if (w.start >= s.end - 1e-9 && s.interruptedAt === undefined) { position = [...s.path[s.path.length - 1]]; facing = s.endFacing; continue; }
         // still walking, or stopped early by an interruption: where it got to along its path
-        const at = pointAlong(s.path, (Math.min(w.start, s.end) - s.start) * s.walkSpeed);
+        const at = walkPlacement(s, w.start);
         position = at.position;
         facing = at.heading ?? facing;
       }
@@ -608,8 +624,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
     let position = [...(a.position || [0, 0, 0])];
     for (const s of segments.filter((x) => x.actorId === actorId && (x.type === 'walk' || x.placeAt) && x.start <= t).sort((x, y) => x.start - y.start)) {
       if (s.placeAt) { position = [...s.placeAt]; continue; }
-      const tt = Math.min(t, s.end) - s.start;
-      position = pointAlong(s.path, tt * s.walkSpeed).position;
+      position = walkPlacement(s, t).position;
     }
     return { position };
   }
@@ -683,6 +698,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
       for (const s of segments) {
         if (s.actorId !== id || s.type !== 'walk' || s.suppressed || !s.path?.length || s.start > t + 1e-9 || s.start < last) continue;
         last = s.start;
+        if (s.trajectory) { pos = walkPlacement(s, t).position; continue; }
         if (s.end <= t + 1e-9 && s.interruptedAt === undefined) { pos = s.path[s.path.length - 1]; continue; }
         // mid-walk or cut short by a freeze: the point along the path at the planned pace
         let want = (s.pathLength || 0) * (Math.min(t, s.end) - s.start) / Math.max(1e-6, (s.plannedEnd ?? s.end) - s.start); pos = s.path[0];
@@ -888,6 +904,7 @@ function lookAtState(looks, t) {
 
 export function localTime(seg, t) {
   const tt = Math.min(Math.max(t - seg.start, 0), seg.duration) * seg.speed;
+  if (seg.trajectory) return Math.min(tt, seg.clipDuration);
   if (seg.type === 'walk' || seg.type === 'gesture') return tt % seg.clipDuration;
   if (tt >= seg.clipDuration && seg.duration * seg.speed > seg.clipDuration + 1e-6) {
     const r = tt % seg.clipDuration;

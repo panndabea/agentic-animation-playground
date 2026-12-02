@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-12-01
+verified: 2026-12-02
 ---
 
 # Canonical scene model
@@ -43,6 +43,39 @@ What an actor does: a clip (`clip`), a walk (`type: 'walk'`) to either `to` (a n
 - `{ actionId, event, offsetMs }`, relative to another action's event.
 
 Optional: `speed` (0.25–2), `repeats` (1–20), `propId`, `target`, `seat`, `posture`, `phases`, `markers`, `semantic`, `script` (the screenplay text it stages).
+
+### Recorded timed walking paths
+
+A marker-recorded path is an optional `trajectory` on an existing `walk` action,
+not a second scene model. It requires a loaded `mocap:` clip, one repeat, an
+explicit endpoint `to`, and 2–2000 ordered samples:
+
+```js
+{ id: 'recorded_walk', actorId: 'a1', type: 'walk', clip: 'mocap:mo_example',
+  start: 4, speed: 1, repeats: 1, to: [1, 0, 0], facingDeg: 0,
+  trajectory: [
+    { time: 0, position: [0, 0, 0] },
+    { time: 1, position: [0, 0, 0] }, // authored pause
+    { time: 2, position: [1, 0, 0] }
+  ] }
+```
+
+These are reviewed, clip-local measurement times, not absolute schedule times.
+The first is zero and the last equals the registered clip duration; all times
+increase strictly. Positions are finite stage coordinates (X/Z ±13 m, Y 0–4 m)
+on one level; the recording UI currently supports only Y=0. `to` must equal the
+last position. `facingDeg` fixes the actor's root heading while the captured bones
+provide body turns. An explicitly offset start can reposition the actor when the
+action starts; otherwise the UI anchors A at its evaluated current position.
+
+The compiler copies/scales sample times by action speed and emits ordinary
+walk/arrival events plus the clip's markers. Evaluation interpolates by **time**,
+preserving pauses and holding the measured point at a freeze. It never rewrites
+the authored samples. Standard walks still use navigation; recorded trajectories
+are checked for obstacle crossings without replacing them with A* routes.
+Invalid trajectories are rejected by direction validation and dropped with a
+warning on scene import. The assigned path remains a Take-local action snapshot;
+editing a library asset never silently changes its approved positions.
 
 ## Board routes and named locations
 

@@ -48,14 +48,64 @@ capture. Neither startup, live following nor Review adds actions to the scene.
 
 Status chips show: Camera off, Calibration needed, Body detected, Tracking limited (with the body regions that are not visible), No body detected, Recording, Ready for review. No numeric confidence is shown.
 
+## Record a walking path with a marker
+
+Before enabling the webcam, turn on **Laufweg mit ArUco-Marker aufnehmen**.
+Under **Marker vorbereiten**, download the HTML print sheet, open it in a browser
+and print at **100% / actual size**. Measure the black square edge and enter it
+(50–300 mm). Use dictionary `ARUCO_MIP_36h12`, marker **#0**; yellow crosses are
+not recognized. Attach the print to a flat rigid card on the chest or near the hip.
+Select the matching attachment in Motion Studio. Keep the camera fixed and level.
+
+The marker and body tracker use the **same camera stream**, locally. Quickstart
+waits for both a visible body and a recent usable marker measurement before
+recording. Chest mode estimates the hip position by subtracting the tracked
+chest-to-hip offset; this reduces translation caused by leaning. It is approximate,
+particularly with loose clothing, turns, or inaccurate body depth estimates.
+Hip mode uses the marker position directly. Hidden, too small or poorly resolved
+markers are recorded as gaps, not extrapolated paths.
+
+In Review, **Aufgenommener Laufweg** shows the measured path from above. Adjust
+**Richtung**, **Maßstab**, and **Startversatz X/Z**. A is the selected actor's
+current position plus the offset; a nonzero offset explicitly relocates the actor
+at the action start. Preview on the actor before saving. Trim and speed edits
+apply to both pose and path without modifying the raw measurements. To retain
+the pose without the path, turn off **Laufweg übernehmen**.
+
+Saving stores the asset locally. Assignment commits one recorded clip plus its
+timed path as one ordinary `walk` action in the active Take. Positions, pauses,
+markers, freezes and backwards seeking come from the compiled schedule. The
+actor's facing stays aligned with the recorded body pose, rather than turning
+automatically to face each path segment. Root edits made to an existing library
+asset save as a new asset, preserving the original and its Take references.
+
+Path assignment refuses tracking gaps within the selected trim range, positions
+outside the stage and obstacle crossings. Trim away gaps or choose pose-only
+assignment. It never silently routes around an obstacle. After assignment,
+the path can be realigned by editing a library copy and assigning it again;
+existing actions retain their approved path. Remove the earlier action/Blocking
+plan before replacing it. The Blocking Board can display this scheduled path;
+its waypoint editor remains for board-authored routes.
+
+![Marker path review with scale and start-offset controls; canvas marker video and synthetic body inference](/screenshots/motion-marker-path.png)
+
+**Limits:** the camera's horizontal field of view is estimated (default 63°,
+adjustable), not a full lens calibration. Distances are approximate despite the
+known marker size. Only a flat stage floor is supported, without stair, gallery,
+foot-locking, collision avoidance or recovery of hidden leg motion. A chest marker
+must remain visible when turning; camera movement is indistinguishable from body
+translation in this mode. Real webcam accuracy still needs hardware verification.
+Camera tilt is not independently calibrated: floor travel is projected into the
+camera's horizontal/depth axes. Keep it level and align the result in Review.
+
 ## How it works
 
 - Pose tracking: MediaPipe Pose Landmarker (33 BlazePose landmarks, world coordinates), running locally in the browser. The runtime (`@mediapipe/tasks-vision@1.2.2`, jsDelivr) and the ~9.4 MB model (Google storage) load on first use. GPU is tried first, then CPU; inference skips frames when it is slow.
 - Webcam frames are never stored, uploaded or sent to an AI provider.
 - Capture core ported from [panndabea/motion-recorder](https://github.com/panndabea/motion-recorder) (MIT): landmark smoothing (One Euro), neutral-pose calibration, retargeting by aiming each bone at the tracked landmarks, hold-then-release of lost bones and foot grounding. It was remapped from the Rigify names used there to this app's UE-style mannequin bones (`pelvis`, `spine_01…03`, `neck_01`, `Head`, `upperarm_l`, `lowerarm_l`, `hand_l`, `thigh_l`, `calf_l`, `foot_l`, …). Both mannequins (M/F) share the skeleton.
-- The recorded motion stores local quaternions for 18 bones at the capture rate, the pelvis height, a per-sample tracking fraction, gaps, calibration and the rig signature (`aap-motion` format, version 1).
+- The recorded motion stores local quaternions for 18 bones at the capture rate, the pelvis height, a per-sample tracking fraction, gaps, calibration and the rig signature (`aap-motion` format, version 2; version 1 import remains supported). Marker recordings additionally store timed floor offsets and tracking gaps. Older app versions cannot import v2 motion assets.
 - Raw capture is never modified. Trim, smoothing and speed are edit parameters applied on top. Smoothing is velocity-aware so fast hits keep their sharpness.
-- Root motion: in place (pelvis height only). The recorded performer's travel is not applied.
+- Without a marker, capture stays in place (pelvis height correction only). With marker path capture enabled, horizontal travel is recorded separately and applied only after review and assignment.
 
 ## Markers
 
@@ -64,7 +114,7 @@ Types: start, contact, secured, release, impact, hold, end, custom. Marker IDs c
 ## Library and scene
 
 - Motions live in IndexedDB (`aap-motion`) of this browser and are registered as clips `mocap:<id>` (category "mocap") at startup. Scene, takes, seeking, freezes, the four cameras and the iPhone viewfinder all play them like library clips.
-- Export/Import: one `.motion.json` per motion. Import validates the file.
+- Export/Import: one `.motion.json` per motion. Import validates the file. An ID already in the library is imported as a new asset, preserving existing clip references.
 - A motion that is used by an action cannot be deleted.
 - Scene Health check "Recorded motions" reports actions whose motion is missing in this browser and motions with tracking gaps.
 - The Director gets recorded motions by name and markers, so "Rothier, use my recorded hesitant phone reach, and stop when Lackner hits the table" can resolve to that clip plus a freeze rule on the impact. The proposal still needs Apply.
@@ -74,6 +124,9 @@ Types: start, contact, secured, release, impact, hold, end, custom. Marker IDs c
 - Automated tests use a deterministic synthetic performance (`data/mocap/synthetic-sequence.json`, source: Motion Source "Synthetic performance (demo)", or `?mocapSource=synthetic`).
 - Quickstart browser tests cover figure selection, missing legs, loss during the
   final countdown, cancellation/retry, and a camera stream arriving after cancellation.
+- Marker-path browser tests use canvas video with the real ArUco decoder/worker
+  and synthetic body inference. They cover measured travel, path alignment,
+  gaps, pose-only assignment, Take isolation, undo, export/import and reload.
 - **Not tested:** a real webcam and real MediaPipe inference. This environment has no camera; please test the webcam path manually.
 - Projects reference motions by ID only. On another browser, import the motion files first; otherwise the action is dropped on load with a warning.
 - No finger tracking, no foot locking beyond grounding, no authored root trajectory, no manual per-bone correction yet.

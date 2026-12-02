@@ -202,15 +202,51 @@ explicit steps. Existing motion assets, scene schema and marker semantics are
 unchanged. Browser coverage: `tests/e2e/motion.spec.js` (synthetic tracking and a
 mocked late camera permission result; real webcam inference remains unverified).
 
-`aap-motion` version 1 ([`js/mocap/motion.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/mocap/motion.js)):
+`aap-motion` version 2 (version 1 imports remain supported;
+[`js/mocap/motion.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/mocap/motion.js)):
 
 ```text
-{ format: 'aap-motion', version: 1, id, name, category, createdAt, fps,
+{ format: 'aap-motion', version: 2, id, name, createdAt, fps, duration,
   rig: { id, signature, bones },            // UE-style mannequin bones (js/mocap/rig.js)
   raw: { times[], rot: { bone: [[x,y,z,w]…] }, hipsY[], confidence[] },   // never modified
-  edit: { trimStart, trimEnd, smoothing: off|light|medium|strong, speed },
-  markers: [{ id, type, label, time }], gaps: [{ start, end }], needsReview, calibration, source }
+  edit: { trimStart, trimEnd, smoothing: off|light|medium|strong, speed,
+          path?: { enabled, yawDeg, scale, offsetX, offsetZ } },
+  root?: { version: 1, mount: chest|hip, markerMm, hfovDeg,
+           samples: [{ time, position: [x,0,z] | null }] },
+  markers: [{ id, type, label, time }], gaps: [{ start, end }], calibration,
+  meta: { category, descriptors, notes, source, needsReview } }
 ```
+
+Root samples are relative floor displacement in metres (+X camera right / subject
+left, +Z towards the fixed camera). Null samples are missing measurements.
+`processedRoot` in `js/mocap/root-motion.js` aligns trim boundaries with actual
+processed pose samples, rebases positions, scales time and reports gaps. It
+interpolates only adjacent valid observations at most 500 ms apart; at clip edges
+it can hold the nearest observation for at most 500 ms. `mappedRoot` maps that
+trace onto the stage through reviewed scale/yaw/offset. No runtime camera input
+is used during scene evaluation.
+
+`BodyMarkerSource` in `js/mocap/marker-source.js` observes the existing webcam
+video, reusing the Viewfinder's ArUco/POSIT worker without opening another stream.
+With marker capture enabled, pose inference and marker detection read one shared
+canvas snapshot, so chest compensation uses the corresponding image frame.
+It processes up to 1280 pixels in width, at most 30 dispatches per second with
+one worker frame in flight.
+It uses marker #0 (`ARUCO_MIP_36h12`), measured black-square size and an assumed
+horizontal FOV. Positions are marker-in-camera translations (not the inverse
+camera pose used by the Viewfinder). Chest mode subtracts the matching frame's
+MediaPipe torso offset before computing floor travel; hip mode uses the marker
+directly. A marker under 32 px, over 3 px reprojection error, missing body anchors,
+or missing detection is not accepted as a measured position. Stopping capture
+terminates the worker and releases the shared stream.
+
+Assignment copies reviewed samples into `walk.trajectory`; see the
+[scene model](./scene-model#recorded-timed-walking-paths). The compiler and all
+placement consumers use `walkPlacement` in `js/core/trajectory.js`. Source clip
+markers retain their original semantics. Copy-on-edit for root assets preserves
+older Take references. Tests: `tests/unit/mocap-root.test.js`,
+`tests/e2e/motion-path.spec.js`, plus existing Motion, Scene 90, reaction and
+Viewfinder marker coverage. Real webcam accuracy remains unverified.
 
 `validateMotion(input)` checks format, version and data; `compatibility(m, rigDef)` lists missing bones; `processed(m)` applies the edit; `toAnimationClip(m)` gives quaternion tracks plus pelvis height; `clipMarkersOf(m)` gives normalized markers for actions. Registration: `registerMotion(app, m)` in [`js/mocap/library.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/mocap/library.js). Tests: `tests/unit/mocap.test.js`.
 

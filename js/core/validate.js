@@ -6,16 +6,27 @@ import { sceneHealth } from './health.js';
 import { EMOTION_IDS } from './catalog.js';
 import { MAX_CAMERAS, SHOT_PRESETS, FOCAL_RANGE, makeCamera, nextCameraId, presetCamera, validateCameras } from './camera.js';
 import { PRESET_FURNITURE_IDS } from './spatial.js';
+import { trajectoryError } from './trajectory.js';
 
 const ID_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
 const DIRECTION_KEYS = new Set(['summary', 'actions', 'rules', 'emotions', 'removeRules', 'cameras', 'notes', 'note', 'patches', 'constraints', 'baseRevision', 'blocking', 'scope', 'newTake']);
 const ACTION_FIELDS = ['business', 'until', 'targetId', 'surface', 'id', 'actorId', 'clip', 'start', 'speed', 'repeats', 'type', 'to', 'speedMps', 'gesture', 'target', 'propId', 'hand', 'phases',
   'anchor', 'seat', 'posture', 'semantic', 'label', 'avoidActorId', 'script', 'faceActorId', 'location', 'facingDeg', 'lookAtActorId', 'point', 'durationMs', 'blockingPlanId',
-  'targetActorId', 'distanceM', 'faceTarget'];
+  'targetActorId', 'distanceM', 'faceTarget', 'trajectory'];
 const RX_FIELDS = ['business', 'targetId', 'surface', 'type', 'animation', 'targetActorId', 'speed', 'durationMs', 'gesture', 'propId', 'target', 'to', 'speedMps', 'location', 'point', 'hand', 'phases', 'avoidActorId', 'semantic'];
 const PATCH_FIELDS = ['phases', 'anchor', 'speed', 'start', 'speedMps'];
 const CONDITIONS = ['reaching', 'walking', 'busy'];
 const LIMITS = { start: [0, 600], speed: [0.25, 2], delayMs: [0, 10000], durationMs: [100, 20000], repeats: [1, 20] };
+
+function capturedPathError(a, clipDuration) {
+  if (a.type !== 'walk' || typeof a.clip !== 'string' || !a.clip.startsWith('mocap:') || (a.repeats ?? 1) !== 1 || a.targetActorId !== undefined
+    || (a.facingDeg !== undefined && !Number.isFinite(a.facingDeg))) return 'A recorded path requires one mocap walk with a fixed heading.';
+  const error = trajectoryError(a.trajectory, clipDuration(a.clip));
+  if (error) return error;
+  const last = a.trajectory[a.trajectory.length - 1].position;
+  if (!Array.isArray(a.to) || a.to.length !== 3 || a.to.some((v, k) => !Number.isFinite(v) || Math.abs(v - last[k]) > 0.001)) return 'Recorded path destination does not match its endpoint.';
+  return null;
+}
 
 export function cloneScene(scene) {
   return JSON.parse(JSON.stringify(scene));
@@ -84,6 +95,7 @@ export function validateDirection(direction, ctx) {
     if (!isObj(a)) { errors.push(`${at} must be an object.`); continue; }
     if (!validId(a.id)) { errors.push(`${at}.id must be a short identifier.`); continue; }
     if (!actorIds.has(a.actorId)) errors.push(`${at} (${a.id}): actor "${a.actorId}" does not exist.`);
+    if (a.trajectory !== undefined) { const e = capturedPathError(a, clipDuration); if (e) errors.push(`${at}: ${e}`); }
     if (a.type === 'gesture') { if (!GESTURES.includes(a.gesture)) errors.push(`${at} (${a.id}): gesture must be one of ${GESTURES.join(', ')}.`); }
     else if (a.type === 'walk') {
       const pointTarget = typeof a.to === 'string' || (Array.isArray(a.to) && a.to.length === 3 && a.to.every(Number.isFinite));
@@ -420,6 +432,7 @@ export function validateScene(data, clipDuration) {
     const at = `actions[${i}]`;
     if (!isObj(x) || !validId(x.id) || actionIds.has(x.id)) { warnings.push(`${at}: invalid or duplicate id, dropped.`); continue; }
     if (!ids.has(x.actorId)) { warnings.push(`${at} (${x.id}): unknown actor, dropped.`); continue; }
+    if (x.trajectory !== undefined) { const e = capturedPathError(x, clipDuration); if (e) { warnings.push(`${at}: ${e}, dropped.`); continue; } }
     if (isSemanticAction(x)) {
       if (x.type !== 'walk' && x.type !== 'gesture' && !BLOCKING_TYPES.includes(x.type) && !clipDuration(x.clip)) { warnings.push(`${at} (${x.id}): unknown clip "${String(x.clip).slice(0, 40)}", dropped.`); continue; }
       if (x.type === 'gesture' && !GESTURES.includes(x.gesture)) { warnings.push(`${at} (${x.id}): unknown gesture, dropped.`); continue; }
