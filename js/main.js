@@ -35,6 +35,7 @@ import { initVoices } from './ui/voices.js';
 import { initMotionStudio } from './ui/motionstudio.js';
 import { loadLibraryInto } from './mocap/library.js';
 import { processed } from './mocap/motion.js';
+import { sampleTrajectory } from './core/trajectory.js';
 import { h } from './ui/dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -741,25 +742,27 @@ function setupTopbar() {
 }
 
 /** Motion Studio live/preview pose: overrides the evaluated pose of one actor (never stored in the scene). */
-app.mocapPreview = (m, { raw = false, actorId } = {}) => { app.mocapPlay = { p: processed(m, { raw }), actorId, t0: performance.now() }; };
+app.mocapPreview = (m, { raw = false, actorId, path = null } = {}) => { app.mocapPlay = { p: processed(m, { raw }), actorId, path, t0: performance.now() }; };
 // The mixer skips bones whose sampled value did not change (paused/held poses), so the evaluated
 // values are put back before evaluation; otherwise a stopped capture would leave its pose behind.
 let mocapSaved = null;
 function restoreMocapOverride() {
   if (!mocapSaved) return;
   for (const [obj, q, p] of mocapSaved.bones) { obj.quaternion.copy(q); if (p) obj.position.copy(p); }
+  if (mocapSaved.position) { mocapSaved.view.group.position.copy(mocapSaved.position); mocapSaved.view.group.rotation.y = mocapSaved.facing; }
   mocapSaved.view.group.updateMatrixWorld(true);
   mocapSaved = null;
 }
 function applyMocapOverride() {
   let src = app.mocapLive;
   if (app.mocapPlay) {
-    const { p, actorId, t0 } = app.mocapPlay; const t = (performance.now() - t0) / 1000;
+    const { p, actorId, path, t0 } = app.mocapPlay; const t = (performance.now() - t0) / 1000;
     if (t > p.duration) app.mocapPlay = null;
-    else { let i = 0; while (i < p.times.length - 1 && p.times[i + 1] <= t) i++; src = { actorId, rotations: new Map(Object.entries(p.rot).map(([b, l]) => [b, { q: l[i] }])) }; }
+    else { let i = 0; while (i < p.times.length - 1 && p.times[i + 1] <= t) i++; src = { actorId, rotations: new Map(Object.entries(p.rot).map(([b, l]) => [b, { q: l[i] }])), ...(path ? { position: sampleTrajectory(path.points, t), facing: path.facing } : {}) }; }
   }
   const v = src && app.views.get(src.actorId); if (!v) return;
   const saved = { view: v, bones: [] };
+  if (src.position) { saved.position = v.group.position.clone(); saved.facing = v.group.rotation.y; v.group.position.fromArray(src.position); v.group.rotation.y = src.facing; }
   for (const [bone, q] of src.rotations) {
     const b = v.model.getObjectByName(bone); if (!b) continue;
     const t = src.translations?.get(bone);

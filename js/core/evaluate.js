@@ -2,7 +2,7 @@
 // from the compiled schedule and the scene's initial conditions. Path-independent:
 // playing, seeking and scrubbing backwards all return identical results.
 import { actorStateAt } from './schedule.js';
-import { pointAlong } from './nav.js';
+import { walkPlacement } from './trajectory.js';
 
 export function placementAt(schedule, actor, t, depth = 0) {
   let position = [...(actor.position || [0, 0, 0])];
@@ -25,8 +25,7 @@ export function placementAt(schedule, actor, t, depth = 0) {
       facing = from + (to - from) * e;
       continue;
     }
-    const tt = Math.min(t, s.end) - s.start;
-    const p = pointAlong(s.path, tt * s.walkSpeed);
+    const p = walkPlacement(s, t);
     position = p.position;
     if (t < s.end) {
       walking = s.id;

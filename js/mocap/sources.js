@@ -1,5 +1,6 @@
 // Pose sources for Motion Studio: the webcam through MediaPipe Pose Landmarker (runs locally in the
 // browser; frames never leave the device) and a deterministic synthetic performance for demos/tests.
+import { BodyMarkerSource } from './marker-source.js';
 const MP_VERSION = '1.2.2';
 const MP_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
 export const POSE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
@@ -23,7 +24,7 @@ export async function listCameras() {
 
 /** Webcam + MediaPipe. onFrame(frame | null) per processed video frame. */
 export class WebcamSource {
-  constructor(video) { this.video = video; this.kind = 'webcam'; this.onFrame = () => {}; this.running = false; this.stream = null; this.delegate = null; this.inferenceMs = 0; this.stride = 1; }
+  constructor(video, markerConfig = null) { this.video = video; this.markerConfig = markerConfig; this.kind = 'webcam'; this.onFrame = () => {}; this.onMarker = () => {}; this.running = false; this.stream = null; this.delegate = null; this.inferenceMs = 0; this.stride = 1; }
   async start(deviceId) {
     const run = this.run = {};
     if (!navigator.mediaDevices?.getUserMedia) throw new Error(window.isSecureContext ? 'This browser cannot access cameras.' : 'Camera access needs HTTPS.');
@@ -32,6 +33,11 @@ export class WebcamSource {
     this.stream = stream;
     this.video.srcObject = this.stream; this.video.muted = true; this.video.playsInline = true; await this.video.play();
     if (this.run !== run) return;
+    if (this.markerConfig) {
+      this.marker = new BodyMarkerSource(this.markerConfig, (m) => { if (this.run === run) this.onMarker(m); });
+      await this.marker.start();
+      if (this.run !== run) return;
+    }
     const { landmarker, delegate } = await createLandmarker();
     if (this.run !== run) return;
     this.delegate = delegate; this.running = true;
@@ -44,10 +50,19 @@ export class WebcamSource {
         const ts = Math.max(performance.now(), lastTs + 1); lastTs = ts;
         const t0 = performance.now();
         try {
-          const r = landmarker.detectForVideo(v, ts);
+          let input = v;
+          if (this.marker) {
+            this.snapshot ||= document.createElement('canvas');
+            const width = Math.min(1280, v.videoWidth); const height = Math.round(width * v.videoHeight / v.videoWidth);
+            if (this.snapshot.width !== width || this.snapshot.height !== height) { this.snapshot.width = width; this.snapshot.height = height; }
+            this.snapshot.getContext('2d', { willReadFrequently: true }).drawImage(v, 0, 0, width, height);
+            input = this.snapshot;
+          }
+          const r = landmarker.detectForVideo(input, ts);
           const dt = performance.now() - t0; this.inferenceMs = this.inferenceMs ? this.inferenceMs * 0.9 + dt * 0.1 : dt;
           if (this.inferenceMs > 24 && this.stride < 3) this.stride++; else if (this.inferenceMs < 12 && this.stride > 1) this.stride--;
           const world = r.worldLandmarks?.[0]; const image = r.landmarks?.[0];
+          this.marker?.update(input, ts, world);
           this.onFrame(world && image ? { timestamp: ts, world, image } : null);
         } catch (e) { this.onFrame(null); this.error = e.message; }
       }
@@ -57,6 +72,8 @@ export class WebcamSource {
   }
   stop() {
     this.run = null; this.running = false;
+    this.marker?.stop(); this.marker = null;
+    if (this.snapshot) { this.snapshot.width = 0; this.snapshot.height = 0; this.snapshot = null; }
     for (const t of this.stream?.getTracks() || []) t.stop();
     if (this.video.srcObject === this.stream) this.video.srcObject = null;
     this.stream = null;

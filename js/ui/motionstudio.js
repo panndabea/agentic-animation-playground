@@ -11,6 +11,10 @@ import { Calibrator, serializeCalibration } from '../mocap/calibrate.js';
 import { motionFromSamples, processed, addMarker, findGaps, validateMotion, clipName, clipMarkersOf, MARKER_TYPES, SMOOTHING, CATEGORIES, MAX_SECONDS } from '../mocap/motion.js';
 import { motionStore, registerMotion, unregisterMotion } from '../mocap/library.js';
 import { WebcamSource, SyntheticSource, listCameras } from '../mocap/sources.js';
+import { processedRoot } from '../mocap/root-motion.js';
+import { pathForActor, motionPathReview } from './motionpath.js';
+import { printableMarkerHtml } from '../tracking/providers.js';
+import { loadAruco } from '../net/vendor.js';
 
 export function initMotionStudio(app) {
   const body = document.getElementById('motion-body');
@@ -21,6 +25,7 @@ export function initMotionStudio(app) {
     source: null, cameras: [], deviceId: '', status: 'idle', error: '', regions: null, lastFrameAt: 0,
     calibration: null, calibrating: false, calMsg: '', countdown: 3, useCountdown: true, recording: null, counting: 0,
     take: null, review: null, library: [], search: '', selectedMotion: null, msg: '', actorId: null, showSkeleton: true, quick: null,
+    marker: { enabled: false, mount: 'chest', markerMm: 150, hfovDeg: 63 }, markerLast: null,
   };
   let def = null; let retarget = null; let calibrator = null; const filter = new LandmarkFilter();
   let quickTimer = null; let recordTimer = null; let recordLimitTimer = null;
@@ -28,6 +33,8 @@ export function initMotionStudio(app) {
   const actorId = () => st.actorId || app.selectedId || app.scene.actors[0]?.id;
   const fullBody = () => st.regions && Object.values(st.regions).every(Boolean);
   const context = () => `${app.project.id}/${app.take()?.id}`;
+  const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  const markerReady = () => !st.marker.enabled || !!(st.markerLast?.position && performance.now() - st.markerLast.timestamp <= 500);
 
   motionStore.list().then((all) => { st.library = all; render(); }).catch(() => {});
 
@@ -43,9 +50,9 @@ export function initMotionStudio(app) {
     if (st.quick && st.calibrating && performance.now() - st.lastFrameAt > 500) calibrator.reset();
     st.regions = regionsVisible(bodyF.visibility, st.quick ? 0.65 : 0.5); st.lastFrameAt = performance.now();
     if (st.calibrating) {
-      const ready = !st.quick || fullBody();
+      const ready = !st.quick || (fullBody() && markerReady());
       if (!ready) calibrator.reset();
-      const r = ready ? calibrator.addFrame(bodyF) : { status: { message: 'Tritt zurück, bis dein ganzer Körper im Bild ist.', progress: 0 } };
+      const r = ready ? calibrator.addFrame(bodyF) : { status: { message: !markerReady() ? 'Marker #0 auf Brust oder Hüfte zur Kamera zeigen.' : 'Tritt zurück, bis dein ganzer Körper im Bild ist.', progress: 0 } };
       st.calMsg = r.status.message;
       if (r.result) {
         st.calibration = r.result; st.calibrating = false; st.source.holdNeutral?.(false); retarget.reset(); st.status = 'tracking';
@@ -77,10 +84,11 @@ export function initMotionStudio(app) {
 
   async function startSource({ keepQuickstart = false } = {}) {
     stopSource({ keepQuickstart }); st.error = '';
-    const source = st.sourceKind === 'synthetic' ? new SyntheticSource() : new WebcamSource(video);
+    const source = st.sourceKind === 'synthetic' ? new SyntheticSource() : new WebcamSource(video, st.marker.enabled ? st.marker : null);
     st.source = source;
     try {
       source.onFrame = (frame) => { if (st.source === source) onFrame(frame); }; st.status = 'starting'; render();
+      source.onMarker = (measurement) => { if (st.source === source) onMarker(measurement); };
       await source.start(st.deviceId || undefined);
       if (st.source !== source) { source.stop(); return false; }
       if (st.sourceKind === 'webcam') {
@@ -106,7 +114,7 @@ export function initMotionStudio(app) {
     if (st.recording) stopRecording();
     st.calibrating = false; st.calMsg = ''; st.calibration = null; calibrator?.reset(); filter.reset();
     const source = st.source; st.source = null; source?.stop();
-    app.mocapLive = null; app.mocapPlay = null; st.regions = null; st.status = 'idle';
+    app.mocapLive = null; app.mocapPlay = null; st.regions = null; st.status = 'idle'; st.markerLast = null;
   }
 
   async function quickstart(aid = actorId()) {
@@ -126,7 +134,7 @@ export function initMotionStudio(app) {
       if (run.phase === 'position' && now >= run.until) {
         run.phase = 'calibrate'; calibrate();
       } else if (run.phase === 'ready') {
-        if (!fullBody() || now - st.lastFrameAt > 500) {
+        if (!fullBody() || !markerReady() || now - st.lastFrameAt > 500) {
           run.phase = 'calibrate'; st.calibration = null; calibrate();
         } else if (now >= run.until) {
           run.phase = 'recording'; beginRecording();
@@ -148,7 +156,13 @@ export function initMotionStudio(app) {
     recordTimer = setTimeout(tick, 1000);
   }
   function beginRecording() {
+    if (!markerReady()) {
+      st.counting = 0; st.msg = 'Marker nicht sichtbar. Zeige Marker #0 zur Kamera.';
+      if (st.quick) { st.quick.phase = 'calibrate'; calibrate(); }
+      return render();
+    }
     st.counting = 0; st.recording = { t0: performance.now(), samples: [], lost: [] };
+    if (st.marker.enabled) Object.assign(st.recording, { rootOrigin: [...st.markerLast.position], rootConfig: { ...st.marker }, rootSamples: [{ time: 0, position: [0, 0, 0] }] });
     recordLimitTimer = setTimeout(stopRecording, MAX_SECONDS * 1000); render();
   }
   function stopRecording() {
@@ -163,13 +177,44 @@ export function initMotionStudio(app) {
     for (const at of rec.lost) { const t = (at - rec.t0) / 1000; if (!gaps.some((g) => t >= g.start - 0.2 && t <= g.end + 0.2)) gaps.push({ start: Math.max(0, t - 0.05), end: t + 0.05 }); }
     gaps.sort((a, b) => a.start - b.start);
     const m = motionFromSamples(s, { name: 'New recording', fps: 30, rigSignature: rigSignature(def), calibration: serializeCalibration(calibration), source: st.sourceKind, gaps: mergeGaps(gaps) });
+    if (rec.rootOrigin) {
+      const samples = [];
+      for (const point of rec.rootSamples) {
+        const time = Math.max(0, point.time - s[0].t);
+        if (time > m.duration) break;
+        const p = { time, position: point.position };
+        if (samples.length && samples[samples.length - 1].time === time) samples[samples.length - 1] = p; else samples.push(p);
+      }
+      if (samples.length < 2) samples.push({ time: m.duration, position: null });
+      m.root = { version: 1, mount: rec.rootConfig.mount, markerMm: rec.rootConfig.markerMm, hfovDeg: rec.rootConfig.hfovDeg, samples };
+      m.edit.path = { enabled: true, yawDeg: 0, scale: 1, offsetX: 0, offsetZ: 0 };
+      m.meta.needsReview ||= processedRoot(m).gaps.length > 0;
+    }
     st.review = { motion: m, raw: false, playing: false, t: 0 };
     render();
   }
   const mergeGaps = (gs) => gs.reduce((out, g) => { const l = out[out.length - 1]; if (l && g.start <= l.end + 0.1) l.end = Math.max(l.end, g.end); else out.push({ ...g }); return out; }, []);
 
+  function onMarker(measurement) {
+    st.markerLast = measurement;
+    renderStatus();
+    const rec = st.recording;
+    if (!rec?.rootOrigin) return;
+    const time = (measurement.timestamp - rec.t0) / 1000;
+    if (time <= 0 || time > MAX_SECONDS || time <= rec.rootSamples[rec.rootSamples.length - 1].time) return;
+    const delta = measurement.position?.map((v, k) => v - rec.rootOrigin[k]);
+    rec.rootSamples.push({ time, position: delta ? [delta[0], 0, -delta[2]] : null });
+  }
+
   async function save() {
     const m = st.review.motion; m.revision = (m.revision || 0) + 1;
+    // Recorded paths are snapshots in Takes. Editing a shared path asset creates a copy.
+    const existing = st.library.find((x) => x.id === m.id);
+    if (m.root && existing) {
+      m.id = `mo_${uid()}`; m.createdAt = new Date().toISOString(); m.revision = 1;
+      if (m.name === existing.name) m.name = `${m.name.slice(0, 110)} (Kopie)`;
+    }
+    const validation = validateMotion(m); if (!validation.ok) { st.msg = validation.errors.join(' '); return render(); }
     await motionStore.put(m); const r = registerMotion(app, m);
     const name = clipName(m.id);
     // assigned actions copy the markers; re-sync them and recompile with the new duration
@@ -178,9 +223,12 @@ export function initMotionStudio(app) {
   }
 
   function assign(m, aid = actorId()) {
+    const path = m.root && m.edit.path?.enabled ? pathForActor(app, m, aid) : null;
+    if (path?.error) { st.msg = path.error; return render(); }
     const r = registerMotion(app, m); if (!r.ok) { st.msg = `${app.actorName(aid)}: ${r.reason}`; return render(); }
-    const id = `${aid}_${m.id}_${Math.round(app.time * 100)}`;
-    app.edit((s) => s.actions.push({ id, actorId: aid, clip: clipName(m.id), start: Math.round(app.time * 100) / 100, speed: 1, repeats: 1, markers: clipMarkersOf(m), source: 'mocap' }), { label: `Mocap · ${app.actorName(aid)} · ${m.name}` });
+    const id = `mocap_${uid()}`;
+    app.edit((s) => s.actions.push({ id, actorId: aid, clip: clipName(m.id), start: Math.round(app.time * 100) / 100, speed: 1, repeats: 1, markers: clipMarkersOf(m), source: 'mocap',
+      ...(path ? { type: 'walk', trajectory: path.points, to: [...path.points[path.points.length - 1].position], facingDeg: path.facing * 180 / Math.PI, blockingPlanId: id } : {}) }), { label: `Mocap · ${app.actorName(aid)} · ${m.name}${path ? ' + Laufweg' : ''}` });
     st.msg = `${app.actorName(aid)} performs “${m.name}” at ${app.time.toFixed(2)} s (action ${id}).`; render();
     return id;
   }
@@ -192,6 +240,9 @@ export function initMotionStudio(app) {
   async function importMotion(text) {
     let data; try { data = JSON.parse(text); } catch { st.msg = 'Import failed: not JSON.'; return render(); }
     const v = validateMotion(data); if (!v.ok) { st.msg = `Import failed: ${v.errors.join(' ')}`; return render(); }
+    if (st.library.some((m) => m.id === v.motion.id)) {
+      v.motion.id = `mo_${uid()}`; v.motion.name = `${v.motion.name.slice(0, 110)} (Import)`; v.motion.createdAt = new Date().toISOString();
+    }
     try { const r = registerMotion(app, v.motion); if (!r.ok) throw new Error(r.reason); } catch (e) { st.msg = `Import failed: ${e.message}`; return render(); }
     try { await motionStore.put(v.motion); } catch (e) { unregisterMotion(app, v.motion.id); st.msg = `Import failed: could not save (${e.message}).`; return render(); } st.library = await motionStore.list(); st.msg = `Imported “${v.motion.name}”.`; render();
   }
@@ -208,6 +259,7 @@ export function initMotionStudio(app) {
   const STATUS = { idle: 'Camera off', starting: 'Starting…', needsCalibration: 'Calibration needed', tracking: 'Body detected', limited: 'Tracking limited', noBody: 'No body detected' };
   function statusChips() {
     const chips = [STATUS[st.status] || st.status];
+    if (st.marker.enabled) chips.push(markerReady() ? 'Marker erkannt · Laufweg bereit' : st.markerLast?.reason === 'small' ? 'Marker zu klein · größer drucken oder näher zur Kamera' : st.markerLast?.reason === 'body' ? 'Für Brustkorrektur Schultern und Hüfte sichtbar halten' : 'Marker #0 flach zur Kamera zeigen');
     if (st.recording) chips.unshift(`● Recording ${((performance.now() - st.recording.t0) / 1000).toFixed(1)} s`);
     if (st.counting) chips.unshift(`Recording in ${st.counting}…`);
     if (st.review) chips.push('Ready for review');
@@ -220,7 +272,7 @@ export function initMotionStudio(app) {
     const q = st.quick; const phase = q?.phase || 'idle';
     const seconds = q ? Math.max(1, Math.ceil((q.until - performance.now()) / 1000)) : 0;
     const elapsed = st.recording ? Math.floor((performance.now() - st.recording.t0) / 1000) : 0;
-    const title = { idle: 'Deine Bewegung aufnehmen', starting: 'Kamera wird vorbereitet …', position: `Tritt zurück · ${seconds}`, calibrate: fullBody() ? 'Steh aufrecht und halte kurz still' : 'Bring deinen ganzen Körper ins Bild', ready: `Aufnahme in ${seconds}`, recording: `● Aufnahme · ${elapsed} s` }[phase];
+    const title = { idle: 'Deine Bewegung aufnehmen', starting: 'Kamera wird vorbereitet …', position: `Tritt zurück · ${seconds}`, calibrate: !markerReady() ? 'Zeig Marker #0 zur Kamera' : fullBody() ? 'Steh aufrecht und halte kurz still' : 'Bring deinen ganzen Körper ins Bild', ready: `Aufnahme in ${seconds}`, recording: `● Aufnahme · ${elapsed} s` }[phase];
     return h('section', { id: 'mocap-quickstart-panel', class: 'mocap-quickstart', dataset: { phase }, 'aria-label': 'Motion Quickstart' },
       h('p', { class: 'eyebrow' }, `QUICKSTART · ${app.actorName(actorId())}`),
       h('p', { class: 'mocap-quick-title', role: 'status' }, title),
@@ -250,12 +302,17 @@ export function initMotionStudio(app) {
       m.gaps.length ? h('p', { class: 'note warn', id: 'mocap-gaps' }, `Tracking was lost ${m.gaps.length}× (${m.gaps.map((g) => `${g.start.toFixed(1)}–${g.end.toFixed(1)} s`).join(', ')}). The recording is flagged for review; lost bones hold their last pose.`) : null,
       h('p', { class: 'fineprint' }, `Captured ${m.duration.toFixed(2)} s · ${m.raw.times.length} samples · processed ${p.duration.toFixed(2)} s`),
       h('div', { class: 'btn-row' },
-        h('button', { type: 'button', id: 'mocap-preview', onclick: () => app.mocapPreview?.(m, { raw: r.raw, actorId: actorId() }) }, '▶ Preview on actor'),
+        h('button', { type: 'button', id: 'mocap-preview', onclick: () => {
+          const path = m.root && m.edit.path?.enabled && !r.raw ? pathForActor(app, m, actorId()) : null;
+          if (path?.error) { st.msg = path.error; return render(); }
+          app.mocapPreview?.(m, { raw: r.raw, actorId: actorId(), path });
+        } }, '▶ Preview on actor'),
         h('label', { class: 'field-inline' }, h('input', { type: 'checkbox', id: 'mocap-raw', checked: r.raw, onchange: (e) => { r.raw = e.target.checked; render(); } }), ' Show raw capture')),
       num('Trim start', m.edit.trimStart, 0, m.duration, 0.05, (v) => set({ trimStart: Math.min(v, m.edit.trimEnd - 0.1) }), 'mocap-trim-start'),
       num('Trim end', m.edit.trimEnd, 0, m.duration, 0.05, (v) => set({ trimEnd: Math.max(v, m.edit.trimStart + 0.1) }), 'mocap-trim-end'),
       h('label', { class: 'field-inline' }, 'Smoothing ', h('select', { id: 'mocap-smoothing', onchange: (e) => set({ smoothing: e.target.value }) }, options(Object.keys(SMOOTHING).map((k) => [k, k[0].toUpperCase() + k.slice(1)]), m.edit.smoothing))),
       num('Speed', m.edit.speed, 0.25, 4, 0.05, (v) => set({ speed: v }), 'mocap-speed'),
+      motionPathReview(app, m, actorId(), render),
       h('h4', {}, 'Markers'),
       h('ul', { class: 'mocap-markers' }, ...m.markers.map((k) => h('li', { 'data-marker': k.id }, `${k.type} · ${k.label} @ `,
         h('input', { type: 'number', value: k.time, step: 0.05, min: 0, max: m.duration, 'aria-label': `Time of ${k.label}`, onchange: (e) => { k.time = Math.min(m.duration, Math.max(0, Number(e.target.value))); render(); } }), ' s ',
@@ -283,9 +340,32 @@ export function initMotionStudio(app) {
         m.meta.needsReview ? h('span', { class: 'chip warn' }, 'needs review') : null,
         h('div', { class: 'btn-row' },
           h('button', { type: 'button', class: 'mocap-assign', onclick: () => assign(m) }, `Assign to ${app.actorName(actorId())} at ${app.time.toFixed(1)} s`),
-          h('button', { type: 'button', class: 'ghost', onclick: () => { st.review = { motion: structuredClone(m), raw: false }; render(); } }, 'Edit'),
+          h('button', { type: 'button', class: 'ghost', disabled: !!st.quick || !!st.recording, onclick: () => { st.review = { motion: structuredClone(m), raw: false }; render(); } }, 'Edit'),
           h('button', { type: 'button', class: 'ghost mocap-export', onclick: () => exportMotion(m) }, 'Export'),
           h('button', { type: 'button', class: 'ghost danger', onclick: () => remove(m) }, 'Delete'))))) : h('p', { class: 'fineprint' }, 'No recorded motions yet.'));
+  }
+
+  function markerSettings() {
+    const locked = !!st.source || !!st.recording || !!st.quick;
+    const number = (label, key, min, max) => h('label', { class: 'field-inline' }, `${label} `,
+      h('input', { id: `mocap-marker-${key}`, type: 'number', value: st.marker[key], min, max, disabled: locked, onchange: (e) => {
+        const n = Number(e.target.value); if (Number.isFinite(n)) st.marker[key] = Math.min(max, Math.max(min, n)); render();
+      } }));
+    return h('section', { class: 'mocap-marker-settings' },
+      h('label', { class: 'field-inline' }, h('input', { id: 'mocap-track-path', type: 'checkbox', checked: st.marker.enabled, disabled: locked || st.sourceKind !== 'webcam', onchange: (e) => { st.marker.enabled = e.target.checked; render(); } }), ' Laufweg mit ArUco-Marker aufnehmen'),
+      h('details', {}, h('summary', {}, 'Marker vorbereiten'),
+        h('p', { class: 'note' }, 'Marker #0 flach auf einer festen Karte befestigen. Kamera fest und möglichst waagerecht aufstellen; Marker sichtbar halten. Körper und Laufweg werden lokal aus demselben Kamerabild erfasst. Gelbe Kreuze werden nicht erkannt.'),
+        h('div', { class: 'btn-row' }, number('Schwarze Markerkante (mm)', 'markerMm', 50, 300), number('Horizontaler Kamerabildwinkel ° (geschätzt)', 'hfovDeg', 30, 120),
+          h('label', { class: 'field-inline' }, 'Befestigung ', h('select', { id: 'mocap-marker-mount', disabled: locked, onchange: (e) => { st.marker.mount = e.target.value; render(); } }, options([['chest', 'Brust · mit näherungsweiser Hüftkorrektur'], ['hip', 'Hüfte']], st.marker.mount)))),
+        h('p', { class: 'fineprint' }, 'Bekannte Markergröße liefert den Maßstab; ein geschätzter Bildwinkel liefert nur ungefähre Meterwerte. Brustkorrektur verringert den Einfluss von Vorbeugen. Fehlende Beine werden dadurch nicht erfasst.'),
+        h('button', { type: 'button', id: 'mocap-print-marker', onclick: async () => {
+          const { AR } = await loadAruco();
+          const paper = st.marker.markerMm <= 150 ? 'A4' : st.marker.markerMm <= 210 ? 'A3' : 'A2';
+          const html = (await printableMarkerHtml({ AR, markerMm: st.marker.markerMm })).replaceAll('Viewfinder', 'Motion')
+            .replace('@page{size:A4;margin:12mm}', `@page{size:${paper};margin:10mm}`).replace('</h1>', `</h1><p>Paper: <b>${paper}</b>. Print at 100% / actual size.</p>`);
+          const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+          const a = h('a', { href: url, download: 'motion-marker-0.html' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } }, 'Marker-Druckvorlage herunterladen')));
   }
 
   function render() {
@@ -295,10 +375,11 @@ export function initMotionStudio(app) {
       h('p', { class: 'fineprint' }, 'Perform a movement in front of your webcam; the selected actor follows live. Pose tracking runs locally in this browser (MediaPipe, ~10 MB model + runtime from Google/jsDelivr on first use). Video is never stored or uploaded.'),
       st.error ? h('p', { class: 'note error', role: 'alert', id: 'mocap-error' }, st.error) : null,
       st.msg ? h('p', { class: 'note', id: 'mocap-msg' }, st.msg) : null,
+      markerSettings(),
       quickstartPanel(),
       h('div', { class: 'btn-row' },
         h('label', { class: 'field-inline' }, 'Actor ', h('select', { id: 'mocap-actor', disabled: !!st.quick || !!st.recording || !!st.counting, onchange: (e) => { st.actorId = e.target.value; render(); } }, options(actors, actorId()))),
-        h('label', { class: 'field-inline' }, 'Source ', h('select', { id: 'mocap-source', disabled: !!st.quick, onchange: (e) => { st.sourceKind = e.target.value; stopSource(); render(); } }, options([['webcam', 'Webcam'], ['synthetic', 'Synthetic performance (demo)']], st.sourceKind))),
+        h('label', { class: 'field-inline' }, 'Source ', h('select', { id: 'mocap-source', disabled: !!st.quick, onchange: (e) => { st.sourceKind = e.target.value; if (st.sourceKind !== 'webcam') st.marker.enabled = false; stopSource(); render(); } }, options([['webcam', 'Webcam'], ['synthetic', 'Synthetic performance (demo)']], st.sourceKind))),
         st.cameras.length > 1 ? h('select', { id: 'mocap-camera', disabled: !!st.quick, onchange: (e) => { st.deviceId = e.target.value; startSource(); } }, options(st.cameras.map((c, i) => [c.deviceId, c.label || `Camera ${i + 1}`]), st.deviceId)) : null,
         st.source ? h('button', { type: 'button', id: 'mocap-stop-camera', onclick: () => { stopSource(); render(); } }, 'Stop camera') : h('button', { type: 'button', class: 'accent', id: 'mocap-start', onclick: startSource }, st.sourceKind === 'webcam' ? 'Enable camera' : 'Start')),
       statusChips(),

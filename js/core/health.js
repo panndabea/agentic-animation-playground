@@ -70,7 +70,7 @@ export function sceneHealth(scene, schedule) {
       if (b.start < a.end - EPS && a.type !== 'gesture' && b.type !== 'gesture') {
         const late = a.end - b.start;
         const res = [{ label: `Start ${b.id} after ${a.id} completes`, direction: { patches: [{ actionId: b.id, set: { anchor: { actionId: a.id, event: 'complete' } } }] } }];
-        if (a.type === 'walk') {
+        if (a.type === 'walk' && !a.trajectory) {
           const need = Math.min(2.5, (a.pathLength || 0) / Math.max(0.3, b.start - a.start));
           if (need <= 2.5 && need > a.walkSpeed) res.push({ label: `Walk faster (${need.toFixed(2)} m/s) so ${a.id} finishes in time`, direction: { patches: [{ actionId: a.id, set: { speedMps: Math.round(need * 100 + 5) / 100 } }] } });
         }
