@@ -1,15 +1,43 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-12-02
 ---
 
 # Motion Studio (v10.3)
 
 Record your own body movement with a webcam, review it and reuse it as an ordinary animation clip.
 
-Open it from the Stage toolbar: **Motion Studio**.
+Open it from **Bühne / Inszenierung → Ansicht → Motion Studio**.
 
-## Flow
+## Quickstart
+
+Select a figure in the inspector and click **Bewegung aufnehmen**, or select
+the Actor inside Motion Studio and click **Quickstart starten**.
+
+![Motion Quickstart: step-back countdown and full camera preview, using synthetic test tracking](/screenshots/motion-quickstart.png)
+
+1. Allow camera access if prompted. The preparation countdown starts only once
+   the camera and pose tracker are ready.
+2. You have **8 seconds** to step back. Keep your head, hands and feet visible.
+3. Quickstart waits for the full body, then automatically calibrates while you
+   stand upright, face the camera and hold still for about **1.5 seconds**.
+   Missing body regions or lost tracking reset this calibration attempt.
+4. **Aufnahme in 3 … 2 … 1** gives you a final cue. Losing full-body tracking
+   during this countdown returns to calibration; recording does not start blind.
+5. Perform your movement. **Aufnahme beenden** stops early; recording ends after
+   at most **30 seconds**, even when tracking is lost. The camera stops and the
+   recording opens in Review. Saving and assigning remain explicit actions.
+
+The large status stays visible while scrolling. **Abbrechen**, closing the
+drawer, hiding the page, or changing project/Take cancels the running Quickstart
+and releases the camera. Cancelling during an active recording retains usable
+samples for review. A camera request that finishes after cancellation cannot
+restart capture. The selected figure is locked for the duration of capture.
+
+Quickstart requires the full body. Use the manual flow below for upper-body-only
+capture. Neither startup, live following nor Review adds actions to the scene.
+
+## Manual flow
 
 1. Pick the **Actor** who should follow you live.
 2. **Enable camera** (needs HTTPS or localhost). With several cameras a device picker appears. **Stop camera** releases the stream.
@@ -44,6 +72,8 @@ Types: start, contact, secured, release, impact, hold, end, custom. Marker IDs c
 ## Tests and limits
 
 - Automated tests use a deterministic synthetic performance (`data/mocap/synthetic-sequence.json`, source: Motion Source "Synthetic performance (demo)", or `?mocapSource=synthetic`).
+- Quickstart browser tests cover figure selection, missing legs, loss during the
+  final countdown, cancellation/retry, and a camera stream arriving after cancellation.
 - **Not tested:** a real webcam and real MediaPipe inference. This environment has no camera; please test the webcam path manually.
 - Projects reference motions by ID only. On another browser, import the motion files first; otherwise the action is dropped on load with a warning.
 - No finger tracking, no foot locking beyond grounding, no authored root trajectory, no manual per-bone correction yet.

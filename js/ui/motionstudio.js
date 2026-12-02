@@ -20,22 +20,38 @@ export function initMotionStudio(app) {
     sourceKind: new URLSearchParams(location.search).get('mocapSource') === 'synthetic' ? 'synthetic' : 'webcam',
     source: null, cameras: [], deviceId: '', status: 'idle', error: '', regions: null, lastFrameAt: 0,
     calibration: null, calibrating: false, calMsg: '', countdown: 3, useCountdown: true, recording: null, counting: 0,
-    take: null, review: null, library: [], search: '', selectedMotion: null, msg: '', actorId: null, showSkeleton: true,
+    take: null, review: null, library: [], search: '', selectedMotion: null, msg: '', actorId: null, showSkeleton: true, quick: null,
   };
   let def = null; let retarget = null; let calibrator = null; const filter = new LandmarkFilter();
+  let quickTimer = null; let recordTimer = null; let recordLimitTimer = null;
   const ensureRig = () => { if (!def) { def = rigDefinitionFromModel(app.lib.characters.m); retarget = new Retargeter(def); calibrator = new Calibrator(def); } };
-  const actorId = () => st.actorId || app.selectedActor || app.scene.actors[0]?.id;
+  const actorId = () => st.actorId || app.selectedId || app.scene.actors[0]?.id;
+  const fullBody = () => st.regions && Object.values(st.regions).every(Boolean);
+  const context = () => `${app.project.id}/${app.take()?.id}`;
 
   motionStore.list().then((all) => { st.library = all; render(); }).catch(() => {});
 
   function onFrame(frame) {
-    if (!frame) { st.regions = null; st.status = st.source ? 'noBody' : st.status; if (st.recording) st.recording.lost.push(performance.now()); app.mocapLive = null; return draw(null); }
+    if (!frame) {
+      st.regions = null; st.status = st.source ? 'noBody' : st.status;
+      if (st.calibrating) calibrator?.reset();
+      if (st.recording) st.recording.lost.push(performance.now());
+      app.mocapLive = null; draw(null); renderStatus(); return;
+    }
     ensureRig();
     const body0 = mediaPipeToBody(frame); const bodyF = filter.apply(body0);
-    st.regions = regionsVisible(bodyF.visibility); st.lastFrameAt = performance.now();
+    if (st.quick && st.calibrating && performance.now() - st.lastFrameAt > 500) calibrator.reset();
+    st.regions = regionsVisible(bodyF.visibility, st.quick ? 0.65 : 0.5); st.lastFrameAt = performance.now();
     if (st.calibrating) {
-      const r = calibrator.addFrame(bodyF); st.calMsg = r.status.message;
-      if (r.result) { st.calibration = r.result; st.calibrating = false; st.source.holdNeutral?.(false); retarget.reset(); st.status = 'tracking'; render(); }
+      const ready = !st.quick || fullBody();
+      if (!ready) calibrator.reset();
+      const r = ready ? calibrator.addFrame(bodyF) : { status: { message: 'Tritt zurück, bis dein ganzer Körper im Bild ist.', progress: 0 } };
+      st.calMsg = r.status.message;
+      if (r.result) {
+        st.calibration = r.result; st.calibrating = false; st.source.holdNeutral?.(false); retarget.reset(); st.status = 'tracking';
+        if (st.quick) { st.quick.phase = 'ready'; st.quick.until = performance.now() + 3000; }
+        render();
+      }
       else { const el = document.getElementById('mocap-cal'); if (el) el.textContent = `${st.calMsg} ${Math.round(r.status.progress * 100)} %`; }
     }
     const dt = 1 / 30;
@@ -59,40 +75,94 @@ export function initMotionStudio(app) {
     for (const [a, b] of POSE_CONNECTIONS) { const lo = Math.min(P[a][2], P[b][2]) < 0.5; c.strokeStyle = lo ? 'rgba(255,170,60,.6)' : 'rgba(80,220,255,.9)'; c.setLineDash(lo ? [4, 4] : []); c.beginPath(); c.moveTo(P[a][0], P[a][1]); c.lineTo(P[b][0], P[b][1]); c.stroke(); }
   }
 
-  async function startSource() {
-    stopSource(); st.error = '';
+  async function startSource({ keepQuickstart = false } = {}) {
+    stopSource({ keepQuickstart }); st.error = '';
+    const source = st.sourceKind === 'synthetic' ? new SyntheticSource() : new WebcamSource(video);
+    st.source = source;
     try {
-      st.source = st.sourceKind === 'synthetic' ? new SyntheticSource() : new WebcamSource(video);
-      st.source.onFrame = onFrame; st.status = 'starting'; render();
-      await st.source.start(st.deviceId || undefined);
-      if (st.sourceKind === 'webcam') st.cameras = await listCameras();
+      source.onFrame = (frame) => { if (st.source === source) onFrame(frame); }; st.status = 'starting'; render();
+      await source.start(st.deviceId || undefined);
+      if (st.source !== source) { source.stop(); return false; }
+      if (st.sourceKind === 'webcam') {
+        const cameras = await listCameras();
+        if (st.source !== source) return false;
+        st.cameras = cameras;
+      }
       st.status = st.calibration ? 'tracking' : 'needsCalibration';
     } catch (e) {
+      if (st.source !== source) return false;
       st.error = /denied|NotAllowed/i.test(`${e.name} ${e.message}`) ? 'Camera permission was denied. Allow camera access in the browser settings and try again.' : /NotFound|Overconstrained/i.test(e.name || '') ? 'No camera was found.' : `Could not start: ${e.message}`;
       stopSource();
+      render(); return false;
     }
-    render();
+    render(); return true;
   }
-  function stopSource() { st.source?.stop(); st.source = null; app.mocapLive = null; st.status = 'idle'; if (st.recording) stopRecording(); }
+  function cancelQuickstart() {
+    clearInterval(quickTimer); quickTimer = null; st.quick = null;
+  }
+  function stopSource({ keepQuickstart = false } = {}) {
+    if (!keepQuickstart) cancelQuickstart();
+    clearTimeout(recordTimer); recordTimer = null; st.counting = 0;
+    if (st.recording) stopRecording();
+    st.calibrating = false; st.calMsg = ''; st.calibration = null; calibrator?.reset(); filter.reset();
+    const source = st.source; st.source = null; source?.stop();
+    app.mocapLive = null; app.mocapPlay = null; st.regions = null; st.status = 'idle';
+  }
+
+  async function quickstart(aid = actorId()) {
+    if (!app.actor(aid)) return;
+    app.showDrawer('motion');
+    if (st.quick || st.recording || st.counting || st.review) {
+      st.msg = st.review ? 'Prüfe zuerst deine Aufnahme: speichern oder mit „Record again“ verwerfen.' : 'Eine Aufnahme wird bereits vorbereitet oder läuft. Beende sie zuerst.';
+      return render();
+    }
+    st.actorId = aid; st.msg = ''; app.pause();
+    const run = { phase: 'starting', until: 0, context: context() }; st.quick = run;
+    if (!await startSource({ keepQuickstart: true }) || st.quick !== run) return;
+    run.phase = 'position'; run.until = performance.now() + 8000;
+    const tick = () => {
+      if (st.quick !== run) return;
+      const now = performance.now();
+      if (run.phase === 'position' && now >= run.until) {
+        run.phase = 'calibrate'; calibrate();
+      } else if (run.phase === 'ready') {
+        if (!fullBody() || now - st.lastFrameAt > 500) {
+          run.phase = 'calibrate'; st.calibration = null; calibrate();
+        } else if (now >= run.until) {
+          run.phase = 'recording'; beginRecording();
+        }
+      }
+      renderQuickstart(); renderStatus();
+    };
+    quickTimer = setInterval(tick, 100); render();
+    body.scrollTop = 0; document.getElementById('motion-drawer').scrollTop = 0;
+  }
 
   function calibrate() { ensureRig(); calibrator.reset(); st.calibrating = true; st.calMsg = 'Stand upright facing the camera and hold still…'; st.source?.holdNeutral?.(true); render(); }
 
   function record() {
     if (!st.source || !st.calibration) { st.msg = !st.source ? 'Start the camera first.' : 'Calibrate first.'; return render(); }
-    const begin = () => { st.counting = 0; st.recording = { t0: performance.now(), samples: [], lost: [] }; render(); };
-    if (!st.useCountdown) return begin();
+    if (!st.useCountdown) return beginRecording();
     st.counting = st.countdown; render();
-    const tick = () => { if (!st.counting) return; st.counting -= 1; if (st.counting <= 0) begin(); else { render(); setTimeout(tick, 1000); } };
-    setTimeout(tick, 1000);
+    const tick = () => { if (!st.counting) return; st.counting -= 1; if (st.counting <= 0) beginRecording(); else { render(); recordTimer = setTimeout(tick, 1000); } };
+    recordTimer = setTimeout(tick, 1000);
+  }
+  function beginRecording() {
+    st.counting = 0; st.recording = { t0: performance.now(), samples: [], lost: [] };
+    recordLimitTimer = setTimeout(stopRecording, MAX_SECONDS * 1000); render();
   }
   function stopRecording() {
+    const wasQuick = !!st.quick; const calibration = st.calibration;
+    cancelQuickstart(); clearTimeout(recordTimer); recordTimer = null;
+    clearTimeout(recordLimitTimer); recordLimitTimer = null;
     const rec = st.recording; st.recording = null; st.counting = 0;
+    if (wasQuick) stopSource();
     if (!rec || rec.samples.length < 5) { st.msg = 'Recording too short.'; return render(); }
     const s = rec.samples;
     const gaps = findGaps(s.map((x) => x.t), s.map((x) => [...x.confidence.values()].reduce((a, b) => a + b, 0) / x.confidence.size));
     for (const at of rec.lost) { const t = (at - rec.t0) / 1000; if (!gaps.some((g) => t >= g.start - 0.2 && t <= g.end + 0.2)) gaps.push({ start: Math.max(0, t - 0.05), end: t + 0.05 }); }
     gaps.sort((a, b) => a.start - b.start);
-    const m = motionFromSamples(s, { name: 'New recording', fps: 30, rigSignature: rigSignature(def), calibration: serializeCalibration(st.calibration), source: st.sourceKind, gaps: mergeGaps(gaps) });
+    const m = motionFromSamples(s, { name: 'New recording', fps: 30, rigSignature: rigSignature(def), calibration: serializeCalibration(calibration), source: st.sourceKind, gaps: mergeGaps(gaps) });
     st.review = { motion: m, raw: false, playing: false, t: 0 };
     render();
   }
@@ -145,6 +215,31 @@ export function initMotionStudio(app) {
     return h('div', { class: 'mocap-status', id: 'mocap-status', role: 'status' }, ...chips.map((c) => h('span', { class: `chip ${/Recording/.test(c) ? 'rec' : ''}` }, c)), lim.length && st.source ? h('span', { class: 'chip warn' }, `not visible: ${lim.join(', ')}`) : null);
   }
   function renderStatus() { const el = document.getElementById('mocap-status'); if (el) el.replaceWith(statusChips()); }
+
+  function quickstartPanel() {
+    const q = st.quick; const phase = q?.phase || 'idle';
+    const seconds = q ? Math.max(1, Math.ceil((q.until - performance.now()) / 1000)) : 0;
+    const elapsed = st.recording ? Math.floor((performance.now() - st.recording.t0) / 1000) : 0;
+    const title = { idle: 'Deine Bewegung aufnehmen', starting: 'Kamera wird vorbereitet …', position: `Tritt zurück · ${seconds}`, calibrate: fullBody() ? 'Steh aufrecht und halte kurz still' : 'Bring deinen ganzen Körper ins Bild', ready: `Aufnahme in ${seconds}`, recording: `● Aufnahme · ${elapsed} s` }[phase];
+    return h('section', { id: 'mocap-quickstart-panel', class: 'mocap-quickstart', dataset: { phase }, 'aria-label': 'Motion Quickstart' },
+      h('p', { class: 'eyebrow' }, `QUICKSTART · ${app.actorName(actorId())}`),
+      h('p', { class: 'mocap-quick-title', role: 'status' }, title),
+      h('p', { class: 'note' }, q ? (phase === 'recording' ? 'Bewege dich jetzt. Nach spätestens 30 Sekunden kannst du die Aufnahme prüfen.' : 'Kopf, Hände und Füße sichtbar halten. Kalibrierung und Aufnahmestart laufen automatisch.') : '8 Sekunden zum Zurücktreten → automatisch kalibrieren → 3 Sekunden Countdown → aufnehmen.'),
+      q ? h('button', { type: 'button', id: 'mocap-quick-cancel', class: phase === 'recording' ? 'danger' : 'ghost', onclick: () => { stopSource(); render(); } }, phase === 'recording' ? '■ Aufnahme beenden' : 'Abbrechen')
+        : h('button', { type: 'button', id: 'mocap-quickstart', class: 'accent', disabled: !!st.recording || !!st.counting || !!st.review || !app.actor(actorId()), onclick: () => quickstart() }, 'Quickstart starten'));
+  }
+  function renderQuickstart() {
+    const el = document.getElementById('mocap-quickstart-panel');
+    // Keep the cancel/stop button focused while updating the countdown.
+    if (el) {
+      const next = quickstartPanel();
+      el.dataset.phase = next.dataset.phase;
+      for (const selector of ['.mocap-quick-title', '.note']) {
+        const current = el.querySelector(selector); const value = next.querySelector(selector).textContent;
+        if (current.textContent !== value) current.textContent = value;
+      }
+    }
+  }
 
   function reviewPanel() {
     const r = st.review; const m = r.motion; const p = processed(m, { raw: r.raw });
@@ -200,16 +295,17 @@ export function initMotionStudio(app) {
       h('p', { class: 'fineprint' }, 'Perform a movement in front of your webcam; the selected actor follows live. Pose tracking runs locally in this browser (MediaPipe, ~10 MB model + runtime from Google/jsDelivr on first use). Video is never stored or uploaded.'),
       st.error ? h('p', { class: 'note error', role: 'alert', id: 'mocap-error' }, st.error) : null,
       st.msg ? h('p', { class: 'note', id: 'mocap-msg' }, st.msg) : null,
+      quickstartPanel(),
       h('div', { class: 'btn-row' },
-        h('label', { class: 'field-inline' }, 'Actor ', h('select', { id: 'mocap-actor', onchange: (e) => { st.actorId = e.target.value; render(); } }, options(actors, actorId()))),
-        h('label', { class: 'field-inline' }, 'Source ', h('select', { id: 'mocap-source', onchange: (e) => { st.sourceKind = e.target.value; stopSource(); render(); } }, options([['webcam', 'Webcam'], ['synthetic', 'Synthetic performance (demo)']], st.sourceKind))),
-        st.cameras.length > 1 ? h('select', { id: 'mocap-camera', onchange: (e) => { st.deviceId = e.target.value; startSource(); } }, options(st.cameras.map((c, i) => [c.deviceId, c.label || `Camera ${i + 1}`]), st.deviceId)) : null,
+        h('label', { class: 'field-inline' }, 'Actor ', h('select', { id: 'mocap-actor', disabled: !!st.quick || !!st.recording || !!st.counting, onchange: (e) => { st.actorId = e.target.value; render(); } }, options(actors, actorId()))),
+        h('label', { class: 'field-inline' }, 'Source ', h('select', { id: 'mocap-source', disabled: !!st.quick, onchange: (e) => { st.sourceKind = e.target.value; stopSource(); render(); } }, options([['webcam', 'Webcam'], ['synthetic', 'Synthetic performance (demo)']], st.sourceKind))),
+        st.cameras.length > 1 ? h('select', { id: 'mocap-camera', disabled: !!st.quick, onchange: (e) => { st.deviceId = e.target.value; startSource(); } }, options(st.cameras.map((c, i) => [c.deviceId, c.label || `Camera ${i + 1}`]), st.deviceId)) : null,
         st.source ? h('button', { type: 'button', id: 'mocap-stop-camera', onclick: () => { stopSource(); render(); } }, 'Stop camera') : h('button', { type: 'button', class: 'accent', id: 'mocap-start', onclick: startSource }, st.sourceKind === 'webcam' ? 'Enable camera' : 'Start')),
       statusChips(),
-      h('div', { class: 'mocap-live' }, h('div', { class: 'mocap-cam' }, video, canvas)),
+      h('div', { class: st.quick ? 'mocap-live mocap-guided' : 'mocap-live' }, h('div', { class: 'mocap-cam' }, video, canvas)),
       h('div', { class: 'btn-row mocap-recorder' },
-        h('button', { type: 'button', id: 'mocap-calibrate', disabled: !st.source, onclick: calibrate }, st.calibration ? 'Recalibrate' : 'Calibrate'),
-        st.recording || st.counting ? h('button', { type: 'button', class: 'danger', id: 'mocap-stop', onclick: () => { st.counting = 0; stopRecording(); } }, '■ Stop') : h('button', { type: 'button', class: 'accent', id: 'mocap-record', disabled: !st.source || !st.calibration || !!st.review, onclick: record }, '● Record'),
+        h('button', { type: 'button', id: 'mocap-calibrate', disabled: !st.source || !!st.quick || !!st.recording || !!st.counting, onclick: calibrate }, st.calibration ? 'Recalibrate' : 'Calibrate'),
+        st.recording || st.counting ? h('button', { type: 'button', class: 'danger', id: 'mocap-stop', onclick: stopRecording }, '■ Stop') : h('button', { type: 'button', class: 'accent', id: 'mocap-record', disabled: !st.source || !st.calibration || !!st.review || !!st.quick, onclick: record }, '● Record'),
         h('label', { class: 'field-inline' }, h('input', { type: 'checkbox', id: 'mocap-countdown', checked: st.useCountdown, onchange: (e) => { st.useCountdown = e.target.checked; } }), ' 3 s countdown'),
         h('label', { class: 'field-inline' }, h('input', { type: 'checkbox', checked: st.showSkeleton, onchange: (e) => { st.showSkeleton = e.target.checked; } }), ' Skeleton overlay')),
       st.calibrating || st.calMsg ? h('p', { class: 'fineprint', id: 'mocap-cal' }, st.calibrating ? st.calMsg : (st.calibration ? (st.calibration.legsTracked ? 'Calibrated (full body).' : 'Calibrated (upper body only).') : st.calMsg)) : null,
@@ -217,6 +313,10 @@ export function initMotionStudio(app) {
       libraryPanel());
   }
 
-  app.on('scene', () => { if (!document.getElementById('motion-drawer')?.hidden) render(); });
-  return { render, startSource, stopSource, calibrate, record, stop: stopRecording, save, assign, importMotion, exportMotion, state: st, diagnostics: () => ({ resets: calibrator?.resets, lastDeviation: calibrator?.lastDeviation, samples: calibrator?.samples.length }), library: () => st.library, close: () => { stopSource(); } };
+  app.on('scene', () => {
+    if (st.quick && (st.quick.context !== context() || !app.actor(actorId()))) stopSource();
+    if (!document.getElementById('motion-drawer')?.hidden) render();
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && st.quick) { stopSource(); render(); } });
+  return { render, quickstart, startSource, stopSource, calibrate, record, stop: stopRecording, save, assign, importMotion, exportMotion, state: st, diagnostics: () => ({ resets: calibrator?.resets, lastDeviation: calibrator?.lastDeviation, samples: calibrator?.samples.length }), library: () => st.library, close: () => { stopSource(); } };
 }

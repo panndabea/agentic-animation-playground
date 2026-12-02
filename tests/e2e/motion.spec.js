@@ -12,6 +12,7 @@ async function studio(page) {
   await clickControl(page, '#btn-scene90');
   await expect.poll(() => page.evaluate(() => window.__app.scene.actors.length)).toBe(10);
   await clickControl(page, '#tab-motion');
+  await expect(page.locator('#mocap-actor')).toBeVisible();
   await page.selectOption('#mocap-actor', 'rothier');
   await clickControl(page, '#mocap-start');
   await expect(page.locator('#mocap-status')).toContainText('Calibration needed');
@@ -93,4 +94,99 @@ test('N: leaving the frame marks a tracking gap and flags the recording for revi
   expect(m.meta.needsReview).toBe(true); expect(m.gaps.length).toBeGreaterThan(0);
   await clickControl(page, '#mocap-stop-camera');
   await expect(page.locator('#mocap-status')).toContainText('Camera off');
+});
+
+test('Quickstart follows the selected actor, waits for full-body calibration and returns to review without scene edits', async ({ page }) => {
+  const errors = await studio(page);
+  await clickControl(page, '[aria-label="Close Motion Studio"]');
+  await page.selectOption('#actor-select', 'lackner');
+  const before = await page.evaluate(() => JSON.stringify(window.__app.scene));
+  await page.locator('#actor-motion-quickstart').click();
+  const panel = page.locator('#mocap-quickstart-panel');
+  await expect(panel).toHaveAttribute('data-phase', 'position');
+  await expect(page.locator('#mocap-actor')).toHaveValue('lackner');
+  const preview = await page.locator('.mocap-cam').boundingBox();
+  const drawer = await page.locator('#motion-drawer').boundingBox();
+  expect(preview.y + preview.height).toBeLessThanOrEqual(drawer.y + drawer.height);
+  await page.screenshot({ path: 'test-results/motion-quickstart.png', fullPage: true });
+  // An upper-body capture is still allowed manually, but Quickstart must wait for legs.
+  await page.evaluate(() => {
+    const source = window.__app.motionUi.state.source; const onFrame = source.onFrame;
+    window.hideLegs = true;
+    source.onFrame = (f) => onFrame(f && window.hideLegs ? { ...f, world: f.world.map((p, i) => i >= 25 ? { ...p, visibility: 0 } : p) } : f);
+  });
+  await expect(panel).toHaveAttribute('data-phase', 'calibrate');
+  await expect(panel).toContainText('ganzen Körper');
+  await page.waitForTimeout(1800);
+  expect(await page.evaluate(() => window.__app.motionUi.state.calibration)).toBe(null);
+  expect(await page.evaluate(() => window.__app.motionUi.state.recording)).toBe(null);
+  await page.evaluate(() => { window.hideLegs = false; });
+  await expect(panel).toHaveAttribute('data-phase', 'ready');
+  // Disappearing during the final countdown requires fresh calibration.
+  await page.evaluate(() => window.__app.motionUi.state.source.leaveFrame(1500));
+  await expect(panel).toHaveAttribute('data-phase', 'calibrate');
+  expect(await page.evaluate(() => window.__app.motionUi.state.recording)).toBe(null);
+  await expect(panel).toHaveAttribute('data-phase', 'recording');
+  await expect(panel).toContainText('Bewege dich jetzt');
+  await page.waitForTimeout(1200);
+  await page.locator('#mocap-quick-cancel').click();
+  await expect(page.locator('#mocap-review')).toBeVisible();
+  await expect(page.locator('#mocap-status')).toContainText('Camera off');
+  expect(await page.evaluate(() => window.__app.motionUi.state.review.motion.raw.times.length)).toBeGreaterThan(5);
+  expect(await page.evaluate(() => JSON.stringify(window.__app.scene))).toBe(before);
+  expect(errors.filter((e) => !/favicon|503/.test(e))).toEqual([]);
+});
+
+test('Closing Quickstart cancels its countdown; retrying cannot revive the old run', async ({ page }) => {
+  await studio(page);
+  await page.locator('#mocap-quickstart').click();
+  await expect(page.locator('#mocap-quickstart-panel')).toHaveAttribute('data-phase', 'position');
+  await clickControl(page, '[aria-label="Close Motion Studio"]');
+  await clickControl(page, '#tab-motion');
+  await expect(page.locator('#mocap-status')).toContainText('Camera off');
+  await page.locator('#mocap-quickstart').click();
+  await expect(page.locator('#mocap-quickstart-panel')).toHaveAttribute('data-phase', 'position');
+  await page.locator('#mocap-quick-cancel').click();
+  await page.waitForTimeout(9000);
+  expect(await page.evaluate(() => {
+    const s = window.__app.motionUi.state;
+    return [s.quick, s.source, s.recording, s.review, s.calibrating];
+  })).toEqual([null, null, null, null, false]);
+});
+
+test('Cancelling a pending webcam permission request releases a late stream and leaves Quickstart stopped', async ({ page }) => {
+  await studio(page);
+  await page.selectOption('#mocap-source', 'webcam');
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = () => new Promise((resolve) => { window.resolveCamera = resolve; });
+  });
+  await page.locator('#mocap-quickstart').click();
+  await expect(page.locator('#mocap-quickstart-panel')).toHaveAttribute('data-phase', 'starting');
+  await page.locator('#mocap-quick-cancel').click();
+  await page.evaluate(() => {
+    window.trackStopped = false;
+    window.resolveCamera({ getTracks: () => [{ stop: () => { window.trackStopped = true; } }] });
+  });
+  await expect.poll(() => page.evaluate(() => window.trackStopped)).toBe(true);
+  await expect(page.locator('#mocap-status')).toContainText('Camera off');
+  expect(await page.evaluate(() => window.__app.motionUi.state.quick)).toBe(null);
+  expect(await page.evaluate(() => window.__app.motionUi.state.source)).toBe(null);
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied', 'NotAllowedError'); };
+  });
+  await page.locator('#mocap-quickstart').click();
+  await expect(page.locator('#mocap-error')).toContainText('permission was denied');
+  expect(await page.evaluate(() => window.__app.motionUi.state.quick)).toBe(null);
+});
+
+test('Quickstart stops after 30 seconds even if the performer leaves the frame', async ({ page }) => {
+  await studio(page);
+  await page.locator('#mocap-quickstart').click();
+  await expect(page.locator('#mocap-quickstart-panel')).toHaveAttribute('data-phase', 'recording');
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => window.__app.motionUi.state.source.leaveFrame(35000));
+  await expect(page.locator('#mocap-review')).toBeVisible({ timeout: 35000 });
+  await expect(page.locator('#mocap-status')).toContainText('Camera off');
+  expect(await page.evaluate(() => window.__app.motionUi.state.recording)).toBe(null);
+  expect(await page.evaluate(() => window.__app.motionUi.state.review.motion.meta.needsReview)).toBe(true);
 });
