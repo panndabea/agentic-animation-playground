@@ -25,10 +25,15 @@ export async function listCameras() {
 export class WebcamSource {
   constructor(video) { this.video = video; this.kind = 'webcam'; this.onFrame = () => {}; this.running = false; this.stream = null; this.delegate = null; this.inferenceMs = 0; this.stride = 1; }
   async start(deviceId) {
+    const run = this.run = {};
     if (!navigator.mediaDevices?.getUserMedia) throw new Error(window.isSecureContext ? 'This browser cannot access cameras.' : 'Camera access needs HTTPS.');
-    this.stream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    if (this.run !== run) { for (const track of stream.getTracks()) track.stop(); return; }
+    this.stream = stream;
     this.video.srcObject = this.stream; this.video.muted = true; this.video.playsInline = true; await this.video.play();
+    if (this.run !== run) return;
     const { landmarker, delegate } = await createLandmarker();
+    if (this.run !== run) return;
     this.delegate = delegate; this.running = true;
     let lastVideoTime = -1; let lastTs = 0; let n = 0;
     const v = this.video; const vfc = 'requestVideoFrameCallback' in v;
@@ -50,14 +55,21 @@ export class WebcamSource {
     };
     step();
   }
-  stop() { this.running = false; for (const t of this.stream?.getTracks() || []) t.stop(); this.stream = null; this.video.srcObject = null; }
+  stop() {
+    this.run = null; this.running = false;
+    for (const t of this.stream?.getTracks() || []) t.stop();
+    if (this.video.srcObject === this.stream) this.video.srcObject = null;
+    this.stream = null;
+  }
 }
 
 /** Replays the bundled synthetic landmark sequence in real time (no camera). */
 export class SyntheticSource {
   constructor() { this.kind = 'synthetic'; this.onFrame = () => {}; this.timer = null; this.holding = false; this.dropout = null; }
   async start() {
+    const run = this.run = {};
     this.seq ||= await fetch(new URL('../../data/mocap/synthetic-sequence.json', import.meta.url)).then((r) => r.json());
+    if (this.run !== run) return;
     const seq = this.seq; this.t0 = performance.now(); this.running = true; let lastIdx = -1;
     // driven by animation frames (like a webcam's video frames) so a busy renderer cannot starve it
     const step = () => {
@@ -77,5 +89,5 @@ export class SyntheticSource {
   holdNeutral(on) { if (this.holding && !on) this.t0 = performance.now(); this.holding = on; }
   /** Simulates the performer leaving the frame for `ms`. */
   leaveFrame(ms) { const now = performance.now(); this.dropout = { from: now, to: now + ms }; }
-  stop() { this.running = false; cancelAnimationFrame(this.timer); this.timer = null; }
+  stop() { this.run = null; this.running = false; cancelAnimationFrame(this.timer); this.timer = null; }
 }

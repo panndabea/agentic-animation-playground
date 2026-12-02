@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-12-01
+verified: 2026-12-02
 ---
 
 # Module contracts
@@ -183,6 +183,24 @@ Classes in [`js/tracking/providers.js`](https://github.com/panndabea/agentic-ani
 `TTS_PROVIDERS` in [`js/voice/tts.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/voice/tts.js): `piper` (local, `loadPiper`) and `openai`. `synthesize(…)` returns audio for one line; `clipStore` caches it in IndexedDB keyed by line, text and voice so changes mark audio outdated. Playback ([`js/ui/generated-voice.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/ui/generated-voice.js)) plays the buffer at the line offset derived from `app.time` and restarts when drift exceeds 0.15 s. Word highlighting uses [`js/core/voice.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/voice.js) (pure function of offset). Tests: `tests/unit/voice.test.js`, `tests/e2e/voices-generated.spec.js`.
 
 ## Motion asset contract
+
+`initMotionStudio(app)` in `js/ui/motionstudio.js` exposes `quickstart(actorId?)`
+in addition to the manual capture/review API. The inspector passes its selected
+actor explicitly; the drawer defaults to the current scene selection. Quickstart
+opens the drawer and pauses playback, starts the selected source, allows 8 seconds
+to step back, gates calibration on all body regions being visible, and uses the
+existing 1.5-second neutral-pose calibrator. A final 3-second countdown requires
+continued full-body tracking (last sample no older than 500 ms). Tracking loss
+returns to fresh calibration. Recording stops at 30 seconds even without samples.
+
+Quickstart state and timers stay in the UI, never the canonical scene or schedule.
+Closing/cancelling, page hiding and project/Take changes cancel the run and stop
+its source; captured samples remain available for review. Source startup rejects
+late completion after cancellation and releases late camera tracks. Camera changes
+invalidate previous calibration. Review, saving and assignment remain separate
+explicit steps. Existing motion assets, scene schema and marker semantics are
+unchanged. Browser coverage: `tests/e2e/motion.spec.js` (synthetic tracking and a
+mocked late camera permission result; real webcam inference remains unverified).
 
 `aap-motion` version 1 ([`js/mocap/motion.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/mocap/motion.js)):
 

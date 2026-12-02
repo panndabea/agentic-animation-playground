@@ -29,6 +29,7 @@ export function initInspector(app) {
       segmentSection(),
       h('div', { class: 'btn-row actor-context' },
         h('button', { type: 'button', onclick: () => document.getElementById('btn-blocking').click() }, 'Bewegung planen'),
+        h('button', { type: 'button', id: 'actor-motion-quickstart', onclick: () => app.motionUi.quickstart(a.id) }, 'Bewegung aufnehmen'),
         h('button', { type: 'button', onclick: () => app.workflow?.library(true, 'animations') }, 'Animation wählen')),
       h('details', { id: 'actor-properties' }, h('summary', {}, 'Figur bearbeiten'),
       h('div', { class: 'actor-tabs', role: 'tablist', 'aria-label': 'Actors' },
