@@ -5,15 +5,17 @@ import { openApp, clickControl } from './helpers.js';
 // v10.3 Motion Studio with the deterministic synthetic performance (no webcam in CI).
 test.describe.configure({ timeout: 300_000 });
 
-async function studio(page) {
+async function studio(page, { scene90 = true } = {}) {
   const errors = await openApp(page);
   await page.goto('./?landing=0&mocapSource=synthetic');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
-  await clickControl(page, '#btn-scene90');
-  await expect.poll(() => page.evaluate(() => window.__app.scene.actors.length)).toBe(10);
+  if (scene90) {
+    await clickControl(page, '#btn-scene90');
+    await expect.poll(() => page.evaluate(() => window.__app.scene.actors.length)).toBe(10);
+  }
   await clickControl(page, '#tab-motion');
   await expect(page.locator('#mocap-actor')).toBeVisible();
-  await page.selectOption('#mocap-actor', 'rothier');
+  if (scene90) await page.selectOption('#mocap-actor', 'rothier');
   await clickControl(page, '#mocap-start');
   await expect(page.locator('#mocap-status')).toContainText('Calibration needed');
   return errors;
@@ -128,7 +130,7 @@ test('Quickstart follows the selected actor, waits for full-body calibration and
   expect(await page.evaluate(() => window.__app.motionUi.state.recording)).toBe(null);
   await expect(panel).toHaveAttribute('data-phase', 'recording');
   await expect(panel).toContainText('Bewege dich jetzt');
-  await page.waitForTimeout(1200);
+  await expect.poll(() => page.evaluate(() => window.__app.motionUi.state.recording?.samples.length || 0)).toBeGreaterThanOrEqual(8);
   await page.locator('#mocap-quick-cancel').click();
   await expect(page.locator('#mocap-review')).toBeVisible();
   await expect(page.locator('#mocap-status')).toContainText('Camera off');
@@ -180,10 +182,12 @@ test('Cancelling a pending webcam permission request releases a late stream and 
 });
 
 test('Quickstart stops after 30 seconds even if the performer leaves the frame', async ({ page }) => {
-  await studio(page);
+  await studio(page, { scene90: false });
   await page.locator('#mocap-quickstart').click();
   await expect(page.locator('#mocap-quickstart-panel')).toHaveAttribute('data-phase', 'recording');
-  await page.waitForTimeout(1000);
+  // Software WebGL can deliver fewer than five capture frames in one second.
+  // Collect a usable recording before testing sustained tracking loss.
+  await expect.poll(() => page.evaluate(() => window.__app.motionUi.state.recording?.samples.length || 0)).toBeGreaterThanOrEqual(8);
   await page.evaluate(() => window.__app.motionUi.state.source.leaveFrame(35000));
   await expect(page.locator('#mocap-review')).toBeVisible({ timeout: 35000 });
   await expect(page.locator('#mocap-status')).toContainText('Camera off');
