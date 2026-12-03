@@ -41,8 +41,13 @@ sideways travel level using the camera heading; **Freier Flug** uses its full
 orientation, including tilt and roll. R/F always move vertically. **Horizont
 gerade** removes roll while preserving tilt and pan.
 
+Pan and tilt start gently and slow to rest within 90 ms after releasing the
+arrow keys. Their normal rate is 18°/s at 35 mm or wider, automatically reduced
+for longer lenses so close-ups are easier to frame. Mouse look is also finer
+and adapts to focal length. Option ⌥ remains available for extra precision.
+
 A held key chord or mouse drag previews the selected camera, then saves one edit
-when released. One Undo reverses that whole gesture. Clicking outside the image
+when released (after the short pan/tilt braking tail). One Undo reverses that whole gesture. Clicking outside the image
 finishes a held gesture. Camera/workspace changes, window blur and page hiding
 stop input; text and number fields retain their ordinary keyboard behavior.
 Switching Take/project or an external scene edit discards any still-uncommitted
