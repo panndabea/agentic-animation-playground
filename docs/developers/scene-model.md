@@ -146,7 +146,8 @@ Stored in the project: `project.takes = { list: [{ id, label, name, operations, 
 Desktop keyboard/mouse operation previews a pose on the render rig and commits
 the existing `position`, YXZ `rotation` and `focalLengthMm` fields once per released
 gesture through `app.edit`. Control activation, held keys, speed and ground/flight
-mode are temporary UI state. No additional scene fields or camera animation tracks
+mode, including the brief pan/tilt acceleration and braking velocities, are
+temporary UI state. No additional scene fields or camera animation tracks
 are introduced. See [desktop camera operation](./contracts#desktop-camera-operation).
 
 ## Shot

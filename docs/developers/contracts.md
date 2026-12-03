@@ -51,6 +51,15 @@ The step uses at most 0.1 seconds, normalizes diagonal travel, limits position t
 ±50 m and lens to 8–300 mm, wraps pan/roll and limits operated tilt just below
 ±90°. Ground travel uses yaw; flight uses the rig's full YXZ orientation. Height
 input is world-up. Precision (0.15×) takes priority over fast mode (4×).
+Pan/tilt use 18°/s at 35 mm or wider, scaled by `min(1, 35 / focalLengthMm)`
+for longer lenses. Mouse look uses 0.0015 rad/CSS-pixel with the same lens scale.
+Travel, roll (45°/s) and zoom rates are unchanged.
+
+`smoothLookInput(velocity, input, dt)` returns `{ velocity, input }` for pitch/yaw.
+Its normalized velocities ramp from rest to full input in 160 ms and brake to an exact
+zero within 90 ms. It integrates each ramp analytically and returns the average
+input for that frame, so frame partitioning does not change the traveled angle.
+Only the desktop controller holds these velocities; no camera field is added.
 
 `initCameraControls(app, { camera, available, preview, commit, refresh, focus })`
 in `js/ui/camera-controls.js` creates the explicit desktop operation UI and returns
@@ -59,6 +68,9 @@ canonical setup; `preview(draftOrNull)` changes only the rendered rig. `commit(i
 patch)` uses the existing `app.edit` transaction. `stop(saveDraft = true)` clears
 input and finishes the current gesture; false discards it. A gesture creates at
 most one edit/history entry, without recompilation on each preview frame.
+An arrow-key gesture commits after its brief braking tail. Explicit stops,
+focus loss, command shortcuts and context changes clear angular velocity
+immediately, preserving the existing save/discard behavior.
 
 `studio.updateControls(dt)` runs before shared scene evaluation. Internal camera
 commits retain monitor DOM/focus and refresh numeric controls in place. External

@@ -1,6 +1,6 @@
 // Explicit desktop camera operation. A held key chord / mouse drag previews a
 // pose on the rig and commits once on release through the existing edit route.
-import { navigateCamera, lookCamera } from '../core/camera-navigation.js';
+import { navigateCamera, lookCamera, smoothLookInput } from '../core/camera-navigation.js';
 import { h } from './dom.js';
 
 const AXES = {
@@ -20,6 +20,8 @@ export function initCameraControls(app, { camera, available, preview, commit, re
   let active = false; let draft = null; let drag = null;
   let fine = false; let fast = false; let committing = false;
   let speed = 1; let flight = false;
+  let lookVelocity = {};
+  const turning = () => !!(lookVelocity.pitch || lookVelocity.yaw);
 
   const toggle = h('button', { id: 'camera-drive', type: 'button', 'aria-pressed': 'false', 'aria-controls': 'camera-drive-help',
     onclick: () => { if (active) stop(); else start(); } }, 'Kamera steuern');
@@ -59,6 +61,7 @@ export function initCameraControls(app, { camera, available, preview, commit, re
   }
 
   function finish(saveDraft = true) {
+    lookVelocity = {};
     const next = draft;
     draft = null;
     if (next && saveDraft && camera()?.id === next.id) {
@@ -92,10 +95,13 @@ export function initCameraControls(app, { camera, available, preview, commit, re
   function update(dt) {
     if (!active) return;
     if (!available() || !camera()?.enabled) { stop(); return; }
-    if (!keys.size) return;
+    if (!keys.size && !turning()) return;
     const input = {};
     for (const [axis, sign] of keys.values()) input[axis] = (input[axis] || 0) + sign;
-    change(navigateCamera(draft || camera(), input, dt, { speed, flight, fine, fast }));
+    const smooth = smoothLookInput(lookVelocity, input, dt);
+    lookVelocity = smooth.velocity;
+    change(navigateCamera(draft || camera(), { ...input, ...smooth.input }, dt, { speed, flight, fine, fast }));
+    if (!keys.size && !drag && !turning()) finish();
   }
 
   function selectedView(target) {
@@ -121,7 +127,7 @@ export function initCameraControls(app, { camera, available, preview, commit, re
     fine = e.altKey; fast = e.shiftKey;
     if (!keys.delete(e.code)) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (!keys.size && !drag) finish();
+    if (!keys.size && !drag && !turning()) finish();
   }, true);
 
   monitors.addEventListener('pointerdown', (e) => {
@@ -139,7 +145,7 @@ export function initCameraControls(app, { camera, available, preview, commit, re
   });
   const endDrag = (e) => {
     if (!drag || drag.pointerId !== e.pointerId) return;
-    releaseDrag(); if (!keys.size) finish();
+    releaseDrag(); if (!keys.size && !turning()) finish();
   };
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) monitors.addEventListener(name, endDrag);
   monitors.addEventListener('contextmenu', (e) => { if (active && selectedView(e.target)) e.preventDefault(); });

@@ -5,10 +5,16 @@ const settle = (page, n = 4) => page.evaluate((count) => new Promise((resolve) =
   const off = window.__app.on('frame', () => { if (--count === 0) { off(); resolve(); } });
 }), n);
 const cameras = (page) => page.evaluate(() => structuredClone(window.__app.scene.cameras));
+const settledPose = (page) => expect.poll(() => page.evaluate(() => {
+  const app = window.__app; const c = app.scene.cameras.find((x) => x.id === app.selectedCameraId);
+  const rig = c && app.studio.rig.camera(c.id);
+  return !rig || c.rotation.every((v, i) => v === [rig.rotation.x, rig.rotation.y, rig.rotation.z][i]);
+})).toBe(true);
 const operate = async (page, keys) => {
   for (const key of keys) await page.keyboard.down(key);
   await settle(page);
   for (const key of [...keys].reverse()) await page.keyboard.up(key);
+  await settledPose(page);
 };
 const start = async (page) => {
   const errors = await openApp(page, { demo: 'group' });
@@ -29,6 +35,7 @@ test('selected camera previews a key chord, commits once, and supports Mac undo/
   const live = await page.evaluate(() => window.__app.studio.rig.camera('camera_01').position.toArray());
   expect(live).not.toEqual(before[0].position);
   await page.keyboard.up('ArrowLeft'); await page.keyboard.up('d'); await page.keyboard.up('w');
+  await settledPose(page);
   const after = await cameras(page);
   expect(after[0].position).not.toEqual(before[0].position);
   expect(after[0].rotation).not.toEqual(before[0].rotation);
@@ -40,6 +47,33 @@ test('selected camera previews a key chord, commits once, and supports Mac undo/
   await page.keyboard.press('Meta+Shift+z');
   expect(await cameras(page)).toEqual(after);
   expect(errors).toEqual([]);
+});
+
+test('pan/tilt brake into one undo step; Escape and camera changes cancel residual motion', async ({ page }) => {
+  await start(page);
+  const before = await cameras(page);
+  const history = await page.evaluate(() => window.__app.history.length);
+  await operate(page, ['ArrowRight']);
+  const stopped = await cameras(page);
+  expect(stopped[0].rotation[1]).toBeLessThan(before[0].rotation[1]);
+  expect(stopped.slice(1)).toEqual(before.slice(1));
+  expect(await page.evaluate(() => window.__app.history.length)).toBe(history + 1);
+  await settle(page, 8);
+  expect(await cameras(page)).toEqual(stopped);
+  await page.keyboard.press('Meta+z');
+  expect(await cameras(page)).toEqual(before);
+  await page.locator('#camera-drive').click();
+  await page.keyboard.down('ArrowUp'); await settle(page);
+  await page.keyboard.press('Escape'); await page.keyboard.up('ArrowUp');
+  const escaped = await cameras(page);
+  await settle(page, 8); expect(await cameras(page)).toEqual(escaped);
+  await page.locator('#camera-drive').click();
+  await page.keyboard.down('ArrowLeft'); await settle(page);
+  await page.locator('.mon[data-id="camera_02"] .mon-view').click();
+  await page.keyboard.up('ArrowLeft');
+  const switched = await cameras(page);
+  await settle(page, 8); expect(await cameras(page)).toEqual(switched);
+  expect(switched[1]).toEqual(before[1]);
 });
 
 test('height, roll, lens, ground/flight and horizon controls operate independently', async ({ page }) => {
