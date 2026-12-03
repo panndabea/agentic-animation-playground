@@ -61,16 +61,33 @@ zero within 90 ms. It integrates each ramp analytically and returns the average
 input for that frame, so frame partitioning does not change the traveled angle.
 Only the desktop controller holds these velocities; no camera field is added.
 
-`initCameraControls(app, { camera, available, preview, commit, refresh, focus })`
-in `js/ui/camera-controls.js` creates the explicit desktop operation UI and returns
-`{ update, sync, stop, active, committing }`. `camera()` returns the selected
-canonical setup; `preview(draftOrNull)` changes only the rendered rig. `commit(id,
+`initCameraControls(app, { camera, select, available, preview, commit, refresh, focus })`
+in `js/ui/camera-controls.js` creates the desktop operation UI and returns
+`{ update, sync, start, stop, active, committing }`. `camera()` returns the selected
+canonical setup; `select(id)` switches the selected setup before starting input.
+`preview(draftOrNull)` changes only the rendered rig. `commit(id,
 patch)` uses the existing `app.edit` transaction. `stop(saveDraft = true)` clears
 input and finishes the current gesture; false discards it. A gesture creates at
 most one edit/history entry, without recompilation on each preview frame.
 An arrow-key gesture commits after its brief braking tail. Explicit stops,
 focus loss, command shortcuts and context changes clear angular velocity
 immediately, preserving the existing save/discard behavior.
+
+An image pointer-down selects and activates that enabled camera immediately,
+including the first drag in a previously unselected thumbnail or wall monitor.
+Pointer capture belongs to the stable monitor grid because selecting a camera
+rebuilds its cells. Enter/Space on a focused monitor also selects and starts;
+monitor headers remain passive selection controls. Disabled cameras cannot start.
+Activation alone does not edit the scene or create an undo entry.
+
+**Tasten & Hilfe** toggles an accessible, nonmodal overlay with movement settings
+and the full key guide. Activating controls and opening help retain the monitor
+grid's bounds. The operation button keeps a stable width. Help closes on outside
+click, its close button or Escape; Escape in open help returns focus to its
+disclosure button, and a subsequent Escape stops operation. Clicking an image
+closes help and focuses the selected monitor. Open help finishes held input and
+suspends movement keys while its controls are in use. Its scrollable height fits
+the available Studio area, including after resizing. No help state is persisted.
 
 `studio.updateControls(dt)` runs before shared scene evaluation. Internal camera
 commits retain monitor DOM/focus and refresh numeric controls in place. External

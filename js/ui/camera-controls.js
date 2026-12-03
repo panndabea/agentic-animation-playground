@@ -13,7 +13,7 @@ const AXES = {
 };
 const editing = (target) => target instanceof Element && !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
 
-export function initCameraControls(app, { camera, available, preview, commit, refresh, focus }) {
+export function initCameraControls(app, { camera, select, available, preview, commit, refresh, focus }) {
   const studio = document.getElementById('studio');
   const monitors = document.getElementById('monitors');
   const keys = new Map();
@@ -23,11 +23,16 @@ export function initCameraControls(app, { camera, available, preview, commit, re
   let lookVelocity = {};
   const turning = () => !!(lookVelocity.pitch || lookVelocity.yaw);
 
-  const toggle = h('button', { id: 'camera-drive', type: 'button', 'aria-pressed': 'false', 'aria-controls': 'camera-drive-help',
+  const toggle = h('button', { id: 'camera-drive', type: 'button', 'aria-pressed': 'false',
     onclick: () => { if (active) stop(); else start(); } }, 'Kamera steuern');
+  const helpToggle = h('button', { id: 'camera-drive-help-toggle', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'camera-drive-help',
+    onclick: () => showHelp(help.hidden) }, 'Tasten & Hilfe');
   const status = h('span', { id: 'camera-drive-status', role: 'status' });
-  const help = h('div', { id: 'camera-drive-help', class: 'camera-drive-help', hidden: true },
-    h('div', { class: 'camera-drive-settings' }, status,
+  const help = h('section', { id: 'camera-drive-help', class: 'camera-drive-help', 'aria-labelledby': 'camera-drive-help-title', hidden: true },
+    h('div', { class: 'camera-drive-help-head' }, h('h3', { id: 'camera-drive-help-title' }, 'Kamera steuern'),
+      h('button', { type: 'button', class: 'ghost', 'aria-label': 'Kamerahilfe schließen', onclick: () => { showHelp(false); helpToggle.focus(); } }, '✕')),
+    status,
+    h('div', { class: 'camera-drive-settings' },
       h('label', {}, 'Bewegung ', h('select', { id: 'camera-drive-mode', 'aria-label': 'Kamerabewegung', onchange: (e) => { flight = e.target.value === 'flight'; focus(); } },
         h('option', { value: 'ground' }, 'Bodenfahrt'), h('option', { value: 'flight' }, 'Freier Flug'))),
       h('label', {}, 'Tempo ', h('select', { id: 'camera-drive-speed', 'aria-label': 'Kameratempo', onchange: (e) => { speed = Number(e.target.value); focus(); } },
@@ -36,21 +41,39 @@ export function initCameraControls(app, { camera, available, preview, commit, re
         finish(); const c = camera(); if (!c || !c.rotation[2]) return;
         save({ rotation: [c.rotation[0], c.rotation[1], 0] }); focus();
       } }, 'Horizont gerade')),
-    h('p', {}, h('strong', {}, 'W/S'), ' vor/zurück · ', h('strong', {}, 'A/D'), ' seitlich · ',
-      h('strong', {}, 'R/F'), ' hoch/runter · ', h('strong', {}, '↑ ↓ ← →'), ' neigen/schwenken · ',
-      h('strong', {}, 'Q/E'), ' rollen · ', h('strong', {}, '+/−'), ' Brennweite'),
-    h('p', {}, 'Maus im Bild ziehen: umsehen · Shift: schnell · ⌥ Option: fein · ⌘ Z: Undo · Esc: beenden. ',
+    h('dl', { class: 'camera-drive-keys' }, [
+      ['W / S', 'Vor / zurück'], ['A / D', 'Seitlich bewegen'], ['R / F', 'Hoch / runter'],
+      ['↑ ↓ ← →', 'Neigen / schwenken'], ['Q / E', 'Rollen'], ['+ / −', 'Brennweite'],
+    ].map(([key, label]) => h('div', {}, h('dt', {}, h('kbd', {}, key)), h('dd', {}, label)))),
+    h('p', {}, 'Maus im Bild ziehen: umsehen · Shift: schnell · ⌥ Option: fein · ⌘ Z: Undo · Esc: Hilfe schließen. ',
       'Eine Bewegung = ein Undo-Schritt. Position wird gespeichert; keine Fahrtaufnahme.'));
-  document.querySelector('.studio-bar').insertBefore(toggle, document.getElementById('st-clock'));
-  monitors.before(help);
+  const bar = document.querySelector('.studio-bar');
+  bar.insertBefore(h('div', { class: 'camera-drive-tools' }, toggle, helpToggle), document.getElementById('st-clock'));
+  bar.append(help);
+
+  function fitHelp() {
+    if (help.hidden) return;
+    const room = studio.getBoundingClientRect().bottom - bar.getBoundingClientRect().bottom - 14;
+    help.style.maxHeight = `${Math.max(0, Math.min(420, room))}px`;
+  }
+  new ResizeObserver(fitHelp).observe(studio);
+
+  function showHelp(show) {
+    help.hidden = !show;
+    helpToggle.setAttribute('aria-expanded', String(show));
+    if (show) {
+      keys.clear(); releaseDrag(); finish();
+      document.getElementById('studio-options').open = false; fitHelp();
+    }
+  }
 
   function sync() {
     const c = camera();
     toggle.disabled = !available() || !c?.enabled;
+    helpToggle.disabled = toggle.disabled;
     toggle.setAttribute('aria-pressed', String(active));
-    toggle.textContent = active ? 'Steuerung beenden (Esc)' : 'Kamera steuern';
-    help.hidden = !active;
-    status.textContent = active && c ? `${c.setupId || c.name} · Steuerung aktiv` : '';
+    toggle.textContent = active ? 'Steuerung aktiv · Esc' : 'Kamera steuern';
+    status.textContent = c ? `${c.setupId || c.name} · ${active ? 'Steuerung aktiv' : 'Zum Steuern ins Kamerabild klicken'}` : '';
     studio.classList.toggle('camera-driving', active);
   }
 
@@ -77,12 +100,12 @@ export function initCameraControls(app, { camera, available, preview, commit, re
 
   function stop(saveDraft = true) {
     keys.clear(); fine = false; fast = false; releaseDrag();
-    finish(saveDraft); active = false; sync();
+    finish(saveDraft); active = false; showHelp(false); sync();
   }
 
   function start() {
     if (!available() || !camera()?.enabled) return;
-    active = true; sync(); focus();
+    active = true; showHelp(false); sync(); focus();
   }
 
   function change(patch) {
@@ -110,12 +133,16 @@ export function initCameraControls(app, { camera, available, preview, commit, re
   }
 
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !help.hidden) {
+      e.preventDefault(); e.stopImmediatePropagation(); showHelp(false); helpToggle.focus(); return;
+    }
     if (!active) return;
     if (e.metaKey || e.ctrlKey) {
       keys.clear(); releaseDrag(); finish(); return; // let native/app shortcuts run
     }
     if (!studio.contains(e.target) || editing(e.target) || !available()) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); stop(); toggle.focus(); return; }
+    if (!help.hidden) return;
     fine = e.altKey; fast = e.shiftKey;
     const axis = AXES[e.code] || (['+', '='].includes(e.key) ? ['zoom', 1] : ['-', '−'].includes(e.key) ? ['zoom', -1] : null);
     if (!axis) return;
@@ -131,11 +158,16 @@ export function initCameraControls(app, { camera, available, preview, commit, re
   }, true);
 
   monitors.addEventListener('pointerdown', (e) => {
-    const el = selectedView(e.target);
-    if (!active || !available() || !el || ![0, 2].includes(e.button)) return;
-    e.preventDefault(); focus();
-    drag = { el, pointerId: e.pointerId, x: e.clientX, y: e.clientY };
-    el.setPointerCapture(e.pointerId);
+    const view = e.target instanceof Element ? e.target.closest('.mon-view') : null;
+    const id = view?.parentElement.dataset.id;
+    if (!available() || !id || ![0, 2].includes(e.button)) return;
+    if (id !== camera()?.id) select(id);
+    if (!camera()?.enabled) return;
+    e.preventDefault(); start();
+    // Selection may rebuild monitor cells. Capture on the stable grid so the
+    // very first drag also works when it starts in a different camera's image.
+    drag = { el: monitors, pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+    monitors.setPointerCapture(e.pointerId);
   });
   monitors.addEventListener('pointermove', (e) => {
     if (!drag || drag.pointerId !== e.pointerId) return;
@@ -148,16 +180,18 @@ export function initCameraControls(app, { camera, available, preview, commit, re
     releaseDrag(); if (!keys.size && !turning()) finish();
   };
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) monitors.addEventListener(name, endDrag);
-  monitors.addEventListener('contextmenu', (e) => { if (active && selectedView(e.target)) e.preventDefault(); });
+  monitors.addEventListener('contextmenu', (e) => { if (active && (drag || selectedView(e.target))) e.preventDefault(); });
   monitors.addEventListener('dblclick', (e) => {
     if (active && selectedView(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   document.addEventListener('focusin', (e) => {
+    if (!help.hidden && !studio.contains(e.target)) showHelp(false);
     if (!active || committing) return;
     if (!studio.contains(e.target)) stop();
     else if (editing(e.target)) { keys.clear(); releaseDrag(); finish(); }
   });
   document.addEventListener('pointerdown', (e) => {
+    if (!help.hidden && !help.contains(e.target) && e.target !== helpToggle) showHelp(false);
     if (!active || committing || selectedView(e.target)) return;
     keys.clear(); releaseDrag(); finish();
     if (!studio.contains(e.target)) stop();
@@ -168,5 +202,5 @@ export function initCameraControls(app, { camera, available, preview, commit, re
   // External scene edits/undo, imports and Take changes invalidate a live preview.
   app.on('scene', () => { if (!committing) stop(false); });
   sync();
-  return { update, sync, stop, get active() { return active; }, get committing() { return committing; } };
+  return { update, sync, start, stop, get active() { return active; }, get committing() { return committing; } };
 }

@@ -17,9 +17,18 @@ On the stage, open **Ansicht** to reveal **+ Camera from view**, **Move** and **
 
 ### Operate a camera with keyboard and mouse
 
-Select a camera monitor, then click **Kamera steuern** above the monitors. The
-selected monitor receives keyboard focus and a control guide appears. This works
-with a compact Mac keyboard, including a German layout; no trackpad is needed.
+Click directly inside a camera image to select it and start steering immediately.
+You can drag to look around on that first press, including in a thumbnail or the
+four-camera wall. The selected monitor receives keyboard focus. **Steuerung aktiv
+· Esc** indicates that movement keys are ready. **Kamera steuern** remains available
+as an alternative; keyboard users can focus a monitor and press Enter or Space.
+Clicking a monitor header only selects it. Use its maximize button to enlarge it.
+
+**Tasten & Hilfe** opens movement settings and the complete guide over the images;
+the monitor layout keeps its size and position. Close help with ✕, Escape or a
+click back into an image. Escape first closes open help; another Escape ends
+steering. This works with a compact Mac keyboard, including a German layout;
+no trackpad is needed.
 
 | Input | Control |
 |---|---|
@@ -36,7 +45,7 @@ with a compact Mac keyboard, including a German layout; no trackpad is needed.
 | Esc | End camera operation |
 
 Hold multiple movement keys together. Diagonal movement keeps the same maximum
-travel speed. **Tempo** selects 0.25, 1 or 3 m/s. **Bodenfahrt** keeps forward and
+travel speed. In **Tasten & Hilfe**, **Tempo** selects 0.25, 1 or 3 m/s. **Bodenfahrt** keeps forward and
 sideways travel level using the camera heading; **Freier Flug** uses its full
 orientation, including tilt and roll. R/F always move vertically. **Horizont
 gerade** removes roll while preserving tilt and pan.
@@ -48,8 +57,10 @@ and adapts to focal length. Option ⌥ remains available for extra precision.
 
 A held key chord or mouse drag previews the selected camera, then saves one edit
 when released (after the short pan/tilt braking tail). One Undo reverses that whole gesture. Clicking outside the image
-finishes a held gesture. Camera/workspace changes, window blur and page hiding
-stop input; text and number fields retain their ordinary keyboard behavior.
+finishes a held gesture. Clicking another image finishes the previous camera's
+gesture and starts control of the new camera without carrying held keys across.
+Workspace changes, window blur and page hiding stop input; text and number
+fields retain their ordinary keyboard behavior.
 Switching Take/project or an external scene edit discards any still-uncommitted
 preview. The existing camera-edit scope applies: shared cameras by default, or
 **Camera edits → Take … only** in the Takes drawer for an isolated variation.
@@ -58,7 +69,7 @@ This authors a static camera setup. It does not record camera paths or add
 keyframes. Scene playback and seeking retain their shared deterministic clock.
 Cameras can pass through set geometry; this control has no collision detection.
 
-![Camera 90B with keyboard and mouse controls active above the focused monitor](/screenshots/camera-keyboard-control.png)
+![Camera control with help open over the monitors without changing their layout](/screenshots/camera-keyboard-control.png)
 
 ## 12. Use the iPhone viewfinder
 

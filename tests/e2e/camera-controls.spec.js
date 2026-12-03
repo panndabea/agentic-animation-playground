@@ -24,6 +24,106 @@ const start = async (page) => {
   return errors;
 };
 
+test('clicking an image immediately enables keys and the first drag on another camera', async ({ page }) => {
+  const errors = await openApp(page, { demo: 'group' });
+  await clickControl(page, '#tab-studio');
+  const before = await cameras(page);
+  const history = await page.evaluate(() => window.__app.history.length);
+  await page.locator('.focus-main .mon-view').click();
+  await expect(page.locator('#camera-drive')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#camera-drive-help')).toBeHidden();
+  expect(await cameras(page)).toEqual(before);
+  expect(await page.evaluate(() => window.__app.history.length)).toBe(history);
+  await operate(page, ['w']);
+  const moved = await cameras(page);
+  expect(moved[0].position).not.toEqual(before[0].position);
+  expect(moved.slice(1)).toEqual(before.slice(1));
+
+  await page.keyboard.press('Escape');
+  const view = await page.locator('.mon[data-id="camera_02"] .mon-view').boundingBox();
+  await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(view.x + view.width / 2 + 40, view.y + view.height / 2 - 15, { steps: 4 });
+  await page.mouse.up();
+  const dragged = await cameras(page);
+  expect(dragged[1].rotation).not.toEqual(moved[1].rotation);
+  expect(dragged[0]).toEqual(moved[0]);
+  expect(dragged.slice(2)).toEqual(moved.slice(2));
+  await expect(page.locator('.focus-main')).toHaveAttribute('data-id', 'camera_02');
+  await expect(page.locator('.focus-main')).toBeFocused();
+  await page.keyboard.press('Meta+z');
+  expect(await cameras(page)).toEqual(moved);
+  expect(errors).toEqual([]);
+});
+
+test('camera help and activation preserve monitor bounds in both layouts and narrow windows', async ({ page }, testInfo) => {
+  await openApp(page, { demo: 'group' });
+  await clickControl(page, '#tab-studio');
+  const bounds = () => page.locator('#monitors').boundingBox();
+  for (const width of [1440, 1000, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const layout of ['focus', 'wall']) {
+      const before = await bounds();
+      await page.locator('#camera-drive').click();
+      expect(await bounds()).toEqual(before);
+      await page.locator('#camera-drive-help-toggle').click();
+      await expect(page.locator('#camera-drive-help')).toBeVisible();
+      expect(await bounds()).toEqual(before);
+      const panel = await page.locator('#camera-drive-help').boundingBox();
+      expect(panel.x).toBeGreaterThanOrEqual(0);
+      expect(panel.x + panel.width).toBeLessThanOrEqual(width);
+      expect(panel.y + panel.height).toBeLessThanOrEqual(900);
+      const studio = await page.locator('#studio').boundingBox();
+      expect(panel.y + panel.height).toBeLessThanOrEqual(studio.y + studio.height);
+      if (layout === 'wall' && width !== 1000) {
+        const path = testInfo.outputPath(`camera-help-overlay-${width}.png`);
+        await page.screenshot({ path });
+        await testInfo.attach('camera-help-overlay', { path, contentType: 'image/png' });
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#camera-drive-help-toggle')).toBeFocused();
+      await expect(page.locator('#camera-drive-help-toggle')).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('#camera-drive')).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Escape');
+      expect(await bounds()).toEqual(before);
+      await page.locator('#st-focus-layout').click();
+    }
+  }
+});
+
+test('help dismisses on image click; header selection stays passive; keyboard and maximized views can operate', async ({ page }) => {
+  await openApp(page, { demo: 'group' });
+  await clickControl(page, '#tab-studio');
+  await page.locator('.mon[data-id="camera_02"] .mon-head').click();
+  await expect(page.locator('#camera-drive')).toHaveAttribute('aria-pressed', 'false');
+  await page.locator('#camera-drive-help-toggle').click();
+  const image = page.locator('.focus-main .mon-view');
+  const view = await image.boundingBox();
+  await image.click({ position: { x: view.width - 20, y: 200 } });
+  await expect(page.locator('#camera-drive-help')).toBeHidden();
+  await expect(page.locator('#camera-drive')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#camera-drive-help-toggle').click();
+  const reading = await cameras(page);
+  await operate(page, ['w', 'ArrowUp']);
+  expect(await cameras(page)).toEqual(reading);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.locator('.mon[data-id="camera_03"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#camera-drive')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.focus-main')).toHaveAttribute('data-id', 'camera_03');
+  await page.keyboard.press('Escape');
+  await page.locator('.focus-main .mon-max').click();
+  await page.locator('.mon.max .mon-view').click();
+  const before = await cameras(page);
+  await operate(page, ['r']);
+  expect((await cameras(page))[2].position[1]).toBeGreaterThan(before[2].position[1]);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__app.edit((s) => { s.cameras[2].enabled = false; }));
+  await page.locator('.mon.max .mon-view').click();
+  await expect(page.locator('#camera-drive')).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('selected camera previews a key chord, commits once, and supports Mac undo/redo', async ({ page }) => {
   const errors = await start(page);
   const before = await cameras(page);
@@ -83,9 +183,12 @@ test('height, roll, lens, ground/flight and horizon controls operate independent
   const lifted = (await cameras(page))[0];
   expect(lifted.position[1]).toBeGreaterThan(before.position[1]);
   expect(lifted.rotation[2]).toBeGreaterThan(before.rotation[2]);
+  await page.locator('#camera-drive-help-toggle').click();
   await page.locator('#camera-drive-level').click();
+  await page.keyboard.press('Escape');
   expect((await cameras(page))[0].rotation[2]).toBe(0);
-  // Return keyboard focus to the monitor after a toolbar action.
+  // Return keyboard focus to the monitor after closing help.
+  await page.locator('.focus-main').focus();
   await operate(page, ['=']);
   const zoomed = (await cameras(page))[0];
   expect(zoomed.focalLengthMm).toBeGreaterThan(lifted.focalLengthMm);
@@ -95,8 +198,11 @@ test('height, roll, lens, ground/flight and horizon controls operate independent
   const pitched = (await cameras(page))[0];
   await operate(page, ['w']);
   expect((await cameras(page))[0].position[1]).toBe(pitched.position[1]);
+  await page.locator('#camera-drive-help-toggle').click();
   await page.locator('#camera-drive-mode').selectOption('flight');
   await page.locator('#camera-drive-speed').selectOption('3');
+  await page.keyboard.press('Escape');
+  await page.locator('.focus-main').focus();
   const ground = (await cameras(page))[0];
   await operate(page, ['w']);
   expect((await cameras(page))[0].position[1]).not.toBe(ground.position[1]);
@@ -144,15 +250,14 @@ test('text fields, inactive mode and Escape do not move cameras or steal arrow k
   expect(await cameras(page)).toEqual(stopped);
 });
 
-test('camera selection, window blur and workspace changes stop held input', async ({ page }) => {
+test('image selection transfers control while blur and workspace changes stop input', async ({ page }) => {
   await start(page);
   await page.keyboard.down('w'); await settle(page);
   await page.locator('.mon[data-id="camera_02"] .mon-view').click();
   await page.keyboard.up('w');
-  await expect(page.locator('#camera-drive')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#camera-drive')).toHaveAttribute('aria-pressed', 'true');
   const selected = await cameras(page);
   await settle(page); expect(await cameras(page)).toEqual(selected);
-  await page.locator('#camera-drive').click();
   await page.keyboard.down('r'); await settle(page);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await page.keyboard.up('r');
