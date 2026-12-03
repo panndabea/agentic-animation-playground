@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-12-02
+verified: 2026-12-03
 ---
 
 # Module contracts
@@ -39,6 +39,37 @@ No new scene schema, export fields or persistent UI model are introduced.
 
 Browser coverage: `tests/e2e/workflow.spec.js`, `tests/e2e/scene90.spec.js`,
 `tests/e2e/cameras.spec.js` and `tests/e2e/script-to-stage.spec.js`.
+
+## Desktop camera operation
+
+`navigateCamera(camera, input, dt, options)` and `lookCamera(camera, dx, dy, fine)`
+in `js/core/camera-navigation.js` are pure authoring helpers. Navigation returns
+`{ position, rotation, focalLengthMm }`; mouse look returns `{ rotation }`.
+Signed input axes are `forward`, `right`, `up`, `pitch`, `yaw`, `roll`, `zoom`.
+Options are `speed` (m/s, default 1), `flight`, `fine` and `fast` (default false).
+The step uses at most 0.1 seconds, normalizes diagonal travel, limits position to
+±50 m and lens to 8–300 mm, wraps pan/roll and limits operated tilt just below
+±90°. Ground travel uses yaw; flight uses the rig's full YXZ orientation. Height
+input is world-up. Precision (0.15×) takes priority over fast mode (4×).
+
+`initCameraControls(app, { camera, available, preview, commit, refresh, focus })`
+in `js/ui/camera-controls.js` creates the explicit desktop operation UI and returns
+`{ update, sync, stop, active, committing }`. `camera()` returns the selected
+canonical setup; `preview(draftOrNull)` changes only the rendered rig. `commit(id,
+patch)` uses the existing `app.edit` transaction. `stop(saveDraft = true)` clears
+input and finishes the current gesture; false discards it. A gesture creates at
+most one edit/history entry, without recompilation on each preview frame.
+
+`studio.updateControls(dt)` runs before shared scene evaluation. Internal camera
+commits retain monitor DOM/focus and refresh numeric controls in place. External
+scene edits, undo, imports and Take changes invalidate a pending preview; selection
+and workspace changes finish it before switching. Blur/page hiding finish and
+stop operation. Form fields retain normal input; command shortcuts first finish
+the gesture, then reach the existing undo/redo handler. No control state, paths or
+computed times are serialized. Existing camera scope and autosave remain in force.
+
+Tests: `tests/unit/camera-navigation.test.js`,
+`tests/e2e/camera-controls.spec.js` and existing camera/workflow browser specs.
 
 ## Schedule and evaluation
 

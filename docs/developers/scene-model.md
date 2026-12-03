@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-12-02
+verified: 2026-12-03
 ---
 
 # Canonical scene model
@@ -142,6 +142,12 @@ Stored in the project: `project.takes = { list: [{ id, label, name, operations, 
 ## Camera Setup
 
 `{ id, name, position, rotation, focalLengthMm (35), sensorWidthMm, sensorHeightMm, near, far, enabled }` plus setup ID and note ([`js/core/camera.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/camera.js), `makeCamera`, `sanitizeCamera`). Cameras are shared by all takes unless overridden per take.
+
+Desktop keyboard/mouse operation previews a pose on the render rig and commits
+the existing `position`, YXZ `rotation` and `focalLengthMm` fields once per released
+gesture through `app.edit`. Control activation, held keys, speed and ground/flight
+mode are temporary UI state. No additional scene fields or camera animation tracks
+are introduced. See [desktop camera operation](./contracts#desktop-camera-operation).
 
 ## Shot
 

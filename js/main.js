@@ -613,6 +613,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  app.studio.updateControls(dt);
   if (app.playing) {
     const prev = app.time;
     app.time += dt;
