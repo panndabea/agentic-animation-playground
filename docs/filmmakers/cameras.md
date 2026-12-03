@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-12-01
+verified: 2026-12-03
 ---
 
 # Cameras and the iPhone viewfinder
@@ -15,7 +15,45 @@ Switch to **Kamera** in the top bar. A large monitor shows the selected setup, w
 
 On the stage, open **Ansicht** to reveal **+ Camera from view**, **Move** and **Rotate**. Enable **Cameras** to reveal the camera icons before using transform tools. They start hidden and never appear in captured images.
 
-![Camera 90B in the focused workspace with four thumbnails](/screenshots/workflow-scene90-camera.png)
+### Operate a camera with keyboard and mouse
+
+Select a camera monitor, then click **Kamera steuern** above the monitors. The
+selected monitor receives keyboard focus and a control guide appears. This works
+with a compact Mac keyboard, including a German layout; no trackpad is needed.
+
+| Input | Control |
+|---|---|
+| W / S | Dolly forward / backward |
+| A / D | Travel left / right relative to the camera heading |
+| R / F | Raise / lower in world coordinates |
+| Arrow keys | Tilt up/down and pan left/right |
+| Q / E | Roll left / right |
+| + (or =) / − | Increase / decrease focal length without moving |
+| Shift held | Four times the normal speed |
+| Option ⌥ held | Precision: 15% speed, including mouse look; takes priority over Shift |
+| Mouse drag in the selected image (left or right button) | Look around |
+| ⌘ Z / ⇧ ⌘ Z | Undo / redo (Ctrl equivalents also work) |
+| Esc | End camera operation |
+
+Hold multiple movement keys together. Diagonal movement keeps the same maximum
+travel speed. **Tempo** selects 0.25, 1 or 3 m/s. **Bodenfahrt** keeps forward and
+sideways travel level using the camera heading; **Freier Flug** uses its full
+orientation, including tilt and roll. R/F always move vertically. **Horizont
+gerade** removes roll while preserving tilt and pan.
+
+A held key chord or mouse drag previews the selected camera, then saves one edit
+when released. One Undo reverses that whole gesture. Clicking outside the image
+finishes a held gesture. Camera/workspace changes, window blur and page hiding
+stop input; text and number fields retain their ordinary keyboard behavior.
+Switching Take/project or an external scene edit discards any still-uncommitted
+preview. The existing camera-edit scope applies: shared cameras by default, or
+**Camera edits → Take … only** in the Takes drawer for an isolated variation.
+
+This authors a static camera setup. It does not record camera paths or add
+keyframes. Scene playback and seeking retain their shared deterministic clock.
+Cameras can pass through set geometry; this control has no collision detection.
+
+![Camera 90B with keyboard and mouse controls active above the focused monitor](/screenshots/camera-keyboard-control.png)
 
 ## 12. Use the iPhone viewfinder
 

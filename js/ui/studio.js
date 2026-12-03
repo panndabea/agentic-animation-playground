@@ -7,6 +7,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { CameraRig } from '../engine/cameras.js';
 import { MAX_CAMERAS, MONITOR_SLOTS, LENS_PRESETS, SHOT_PRESETS, SENSOR, fovFromFocal, focalFromVerticalFov, cueTime, cameraLive, lookAtRotation, makeCamera, nextCameraId, presetCamera } from '../core/camera.js';
 import { h, options, replaceKeepFocus, fmt } from './dom.js';
+import { initCameraControls } from './camera-controls.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -32,6 +33,7 @@ export function initStudio(app) {
   let quality = 1;
   let lastViews = [];
   let focusLayout = true;
+  let navigation;
   app.selectedCameraId = null;
 
   const cams = () => app.scene.cameras || [];
@@ -92,10 +94,12 @@ export function initStudio(app) {
 
   // ---- selection, tabs and tools -----------------------------------------
   function selectCamera(id) {
+    if (id !== app.selectedCameraId) navigation?.stop();
     app.selectedCameraId = camData(id) ? id : null;
     rig.sync(cams(), app.selectedCameraId);
     attachTc();
     renderAll();
+    navigation?.sync();
   }
 
   function attachTc() {
@@ -104,6 +108,7 @@ export function initStudio(app) {
   }
 
   function setMode(m) {
+    if (m !== mode) navigation?.stop();
     mode = m;
     if (m === 'studio' && !camData(app.selectedCameraId) && cams().length) app.selectedCameraId = cams()[0].id;
     app.emit('mode');
@@ -117,6 +122,7 @@ export function initStudio(app) {
     stage.setQuality(m === 'studio' ? quality : 1);
     attachTc();
     renderAll();
+    navigation?.sync();
   }
 
   function showPanel(p) {
@@ -335,6 +341,7 @@ export function initStudio(app) {
     const main = focused && selected ? monitorCell(selected, list.indexOf(selected)) : null;
     if (main) { main.classList.remove('mon'); main.classList.add('focus-preview', 'focus-main'); }
     grid.replaceChildren(...[main, ...Array.from({ length: MONITOR_SLOTS }, (_, i) => (shown[i] ? monitorCell(shown[i], list.indexOf(shown[i])) : emptyCell(i)))].filter(Boolean));
+    if (navigation?.active) grid.querySelector('.focus-main, .mon.sel')?.focus({ preventScroll: true });
     $('st-focus-layout').setAttribute('aria-pressed', String(!focusLayout));
     $('st-focus-layout').textContent = focusLayout ? 'Vier Kameras' : 'Einzelbild';
     lastTc = ''; // new cells start with empty timecodes
@@ -465,12 +472,37 @@ export function initStudio(app) {
     if (app.selectedCameraId && !camData(app.selectedCameraId)) app.selectedCameraId = null;
     rig.sync(cams(), app.selectedCameraId);
     attachTc();
-    renderAll();
+    if (!navigation?.committing) renderAll();
   });
   app.on('select', () => { renderInspector(); });
 
+  navigation = initCameraControls(app, {
+    camera: () => camData(app.selectedCameraId),
+    available: () => mode === 'studio' && !app.phoneMode && !app.board?.open && !app.viewfinder?.open && !app.compare?.open && !app.workspace?.landingOpen,
+    preview: (draft) => rig.sync(cams().map((c) => c.id === draft?.id ? draft : c), app.selectedCameraId),
+    commit: (id, patch) => setCam(id, patch),
+    refresh: () => {
+      // Keep controls and monitor nodes stable across release and focus changes.
+      const c = camData(app.selectedCameraId);
+      if (c) {
+        const values = { 'camera-lens': c.focalLengthMm, 'cam-focal': c.focalLengthMm };
+        ['x', 'y', 'z'].forEach((ax, i) => { values[`cam-p${ax}`] = c.position[i]; });
+        ['pitch', 'yaw', 'roll'].forEach((ax, i) => { values[`cam-r${ax}`] = c.rotation[i] / DEG; });
+        for (const [id, value] of Object.entries(values)) if ($(id)) $(id).value = String(Math.round(value * 1000) / 1000);
+        const fov = fovFromFocal(c.focalLengthMm);
+        if ($('cam-fov')) $('cam-fov').textContent = `${fmt(fov.horizontal, 1)}° H × ${fmt(fov.vertical, 1)}° V`;
+        for (const chip of inspector.querySelectorAll('.chip.lens')) chip.setAttribute('aria-pressed', String(Number(chip.textContent.split(' ')[0]) === c.focalLengthMm));
+      }
+      if (c) for (const cell of $('monitors').children) {
+        if (cell.dataset.id === c.id) cell.querySelector('.mon-lens')?.replaceChildren(...lensOptions(c.focalLengthMm));
+      }
+    },
+    focus: () => ($('monitors').querySelector('.focus-main, .mon.sel'))?.focus({ preventScroll: true }),
+  });
+
   rig.sync(cams(), null);
   return {
+    updateControls: (dt) => navigation.update(dt),
     get mode() { return mode; },
     get maximized() { return maximized; },
     rig, render, pointerDown, editorObjects, viewCamera, heads, setMode, selectCamera, showPanel,
