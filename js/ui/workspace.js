@@ -25,6 +25,11 @@ export function initWorkspace(app) {
   const startBlank = () => { app.newProject({ title: 'Empty stage', kind: 'blank' }, blankScene(), 'Empty stage — add a room, actors and props from the Library.'); closeLanding(); app.workflow?.setStep('stage'); app.library.show('library'); };
   const startExample = () => { app.openExample({ assembled: false }); closeLanding(); show('script'); };
   const rehearseExample = () => { app.openExample(); closeLanding(); app.workflow?.setStep('scene'); $('overview-open-stage')?.focus(); };
+  const startGroupDemo = () => {
+    const scene = demoScene('group');
+    app.newProject({ title: scene.meta.title, kind: 'example' }, scene, 'Demo B geladen — mit ▶ abspielen und die Reaktionen erkunden.');
+    closeLanding(); app.workflow?.setStep('stage'); $('tab-stage').focus();
+  };
   const startImport = (text, name) => {
     const p = createProject({ title: name || 'Imported screenplay', kind: 'import', text, scene: blankScene() });
     app.openProject(p, blankScene(), `Imported ${name || 'screenplay'} (${parseScreenplay(text).scenes.length} scene(s)).`);
@@ -53,6 +58,7 @@ export function initWorkspace(app) {
           h('p', { class: 'muted' }, 'Mit vorbereiteter Bühne, Bewegungen und vier Kameras direkt loslegen.'),
           h('button', { type: 'button', class: 'accent', id: 'start-scene90', onclick: rehearseExample }, 'Szene 90 öffnen →')),
         h('div', { class: 'landing-sequence', 'aria-label': 'Ablauf' }, ['Szene', 'Bühne', 'Inszenierung', 'Kamera'].map((name, i) => h('div', {}, h('span', {}, `0${i + 1}`), name)))),
+      h('p', {}, h('button', { type: 'button', class: 'ghost', id: 'start-group', onclick: startGroupDemo }, 'Demo B · Group Reaction öffnen →')),
       h('details', { class: 'landing-alternatives' }, h('summary', {}, 'Eigenes Drehbuch oder leere Bühne'),
       h('div', { class: 'landing-choices' },
         h('button', { type: 'button', class: 'choice', id: 'start-example', onclick: startExample },
