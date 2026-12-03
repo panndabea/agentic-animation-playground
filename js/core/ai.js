@@ -1,3 +1,6 @@
+import { STEP_TYPES } from './blocking.js';
+import { REACTION_TYPES } from './schedule.js';
+
 // Provider-independent AI service: one entry point (aiService.generate) for every
 // LLM feature, provider adapters for OpenAI-compatible Chat Completions and the
 // OpenAI Responses API, profiles (non-secret, localStorage) and keys (memory by
@@ -323,7 +326,14 @@ export function parseModelJson(text) {
 /** Loose top-level schemas used where a provider supports JSON Schema output. Real validation stays in validate.js / breakdown.js. */
 export const SCHEMAS = {
   direction: { type: 'object', properties: {
-    summary: { type: 'string' }, note: { type: 'object' }, rules: { type: 'array' }, actions: { type: 'array' }, patches: { type: 'array' }, blocking: { type: 'array' }, emotions: { type: 'array' }, cameras: { type: 'array' },
+    summary: { type: 'string' }, note: { type: 'object' },
+    rules: { type: 'array', items: { type: 'object', required: ['trigger', 'reaction'], properties: {
+      trigger: { type: 'object' }, reaction: { type: 'object', required: ['type'], properties: { type: { type: 'string', enum: REACTION_TYPES } } },
+    } } },
+    blocking: { type: 'array', items: { type: 'object', required: ['actorId', 'steps'], properties: {
+      actorId: { type: 'string' }, steps: { type: 'array', minItems: 1, items: { type: 'object', required: ['type'], properties: { type: { type: 'string', enum: STEP_TYPES } } } },
+    } } },
+    actions: { type: 'array' }, patches: { type: 'array' }, emotions: { type: 'array' }, cameras: { type: 'array' },
     removeRules: { type: 'array', items: { type: 'string' } }, constraints: { type: 'array' }, notes: { type: 'array', items: { type: 'string' } }, scope: { type: 'string', enum: ['take', 'base'] },
     newTake: { type: 'object', properties: { name: { type: 'string', maxLength: 80 } } },
   } },

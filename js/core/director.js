@@ -2,7 +2,7 @@
 // scene structure (ids, clip names, markers) — never the API key — and must
 // answer with the structured direction format checked by validate.js.
 import { REACTION_TYPES, locationsOf } from './schedule.js';
-import { STYLES } from './blocking.js';
+import { STYLES, STEP_TYPES } from './blocking.js';
 import { EMOTION_IDS } from './catalog.js';
 import { capabilitiesOf } from './props.js';
 import { spatialOf } from './spatial.js';
@@ -52,7 +52,7 @@ export const DIRECTION_SCHEMA = `{
   "notes": [ "limitations, e.g. a requested motion that does not exist in the library" ]
 }`;
 
-export function buildMessages(scene, clips, clipMarkers, instruction, { events = [], take = null } = {}) {
+export function buildMessages(scene, clips, clipMarkers, instruction, { events = [], take = null, repair = null } = {}) {
   const actors = scene.actors.map((a) => ({ id: a.id, name: a.name, personality: a.personality, emotion: a.emotion, idleClip: a.currentAnimation }));
   const actions = scene.actions.map((a) => ({ id: a.id, actorId: a.actorId, ...(a.type ? { type: a.type, gesture: a.gesture, to: a.to, phases: a.phases?.map((p) => p.id) } : { clip: a.clip, start: a.start }), markers: (a.markers || []).map((m) => m.id) }));
   const rules = scene.rules.map((r) => ({ id: r.id, trigger: r.trigger, targetActorId: r.targetActorId, targetGroup: r.targetGroup, onlyIf: r.onlyIf, reaction: r.reaction, delayMs: r.offsetMs ?? r.delayMs ?? 0 }));
@@ -64,9 +64,10 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     '- Respond with ONE JSON object only, matching the schema below. No prose, no code, no markdown.',
     '- Only reference actor ids, action ids, marker ids and clip names that exist in the scene context. Clip names are case-sensitive.',
     `- Supported reaction types: ${REACTION_TYPES.join(', ')}. Supported events: start, complete, or a marker id of the trigger action.`,
-    '- Reactions to an event must be rules (never hard-coded start times), so they follow the source action when it moves.',
-    '- Do NOT add timed actions for actors who only react. Every reaction is a rule; only add an action when the direction asks for a new initiating performance.',
-    '- "Then"/"afterwards" chains: trigger the next rule on the previous reaction, i.e. trigger.actionId = "rx:<previous rule id>" with event "complete" (give the previous rule an explicit id).',
+    '- Choose ONE representation per requested performance: an ordered movement/posture/wait sequence belongs in "blocking"; an isolated event reaction belongs in "rules"; a new initiating clip belongs in "actions".',
+    '- A blocking plan may start at a dialogue or action event: put that cue in the plan "anchor". The compiler chains its steps automatically. Do NOT duplicate a blocking sequence in "rules" or "actions", even when the user says "when", "then" or "afterwards".',
+    '- Isolated event reactions must be rules (never hard-coded start times), so they follow the source action when it moves. Do NOT add timed actions for actors who only react.',
+    '- For chains represented ONLY as rules: trigger the next rule on the previous reaction, i.e. trigger.actionId = "rx:<previous rule id>" with event "complete" (give the previous rule an explicit id). Every referenced rule must actually exist. "wait", "standUp", "sitDown" and "moveTo" are blocking step types, NOT reaction types.',
     '- lookAt is a head/chest overlay that runs together with the body clip; to make an actor look at someone AND gesture, add two rules on the same trigger.',
     '- If a reaction should be triggered by a moment inside an action that has no suitable marker, add/update that action with a marker; normalizedTime is 0..1 of the action.',
     '- Category "mocap" holds motions the user recorded in Motion Studio ("my recorded hesitant phone reach"). When the direction names one, add an action with that exact clip name and copy its markers; never substitute a different recording.',
@@ -80,6 +81,7 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     '- Retiming an existing performance (e.g. "hesitate before reaching") is a patch on its phases; lengthening a phase before the contact moves the contact, phases after it do not.',
     '- Props: pickUp/putDown/pointAt/business steps only for props whose capabilities allow it (see props[].capabilities). Ownership changes at the "secured" marker of a pick-up and the "released" marker of a put-down. A looping business needs an "until" cue. "Reach more slowly" means a longer reachMs (pre-contact phase). If an actor would need to walk, pickUp adds the approach itself; never invent prop ids.',
     '- Blocking (where actors go, turn, look, wait, sit or stand) is a "blocking" plan per actor: ordered steps, each starting when the previous one completes. The plan "anchor" says when the first step starts. "wait" with "until" holds until a dialogue line or event; "speak" makes one of the actor\'s lines begin when the previous step completes. "lookAt" with "parallel": true runs on the head while the previous body step continues (e.g. look at someone while walking).',
+    `- Supported blocking step types: ${STEP_TYPES.join(', ')}. Walking to a location/chair is {"type":"moveTo","target":"<existing destination id>"}; never use "walk" or "playAnimation" as a blocking step type. Waiting is {"type":"wait","durationMs":3000}. sitDown already includes returning to its target chair; do not add another moveTo to that chair immediately before it.`,
     '- When one actor should go to, approach, join or move beside another actor, use approachActor with that actor id. distanceM is 0.6–3.0 m (default 1.0); faceTarget defaults to true. Never turn an actor destination into guessed coordinates.',
     '- Only use location ids, chair ids, actor ids and prop ids from the scene context. If the direction names no resolvable destination ("move over there"), do NOT guess: return no blocking and ask in "notes" which location is meant, listing a few candidates.',
     `- Movement styles are speeds only: ${Object.keys(STYLES).join(', ')}. Any other style is unavailable — say so in "notes" and offer the closest available one.`,
@@ -89,6 +91,10 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     'Example: "When A punches, B flinches and then looks at A" with action a_punch (marker impact) becomes rules',
     '[{"id":"b_flinch","trigger":{"actorId":"a","actionId":"a_punch","event":"impact"},"targetActorId":"b","reaction":{"type":"playAnimation","animation":"Hit_Chest"}},',
     ' {"id":"b_stare","trigger":{"actorId":"b","actionId":"rx:b_flinch","event":"complete"},"targetActorId":"b","reaction":{"type":"lookAt","targetActorId":"a","durationMs":2500}}]',
+    '',
+    'Example: "When line L starts, A stands, walks to location M, waits three seconds and returns to chair C" becomes ONLY a blocking plan (substitute real scene ids):',
+    '{"blocking":[{"actorId":"a","anchor":{"lineId":"L","edge":"start"},"steps":[{"type":"standUp"},{"type":"moveTo","target":"M"},{"type":"wait","durationMs":3000},{"type":"sitDown","target":"C"}]}]}',
+    'No rules or rx: ids are needed for that blocking sequence.',
     '',
     'Schema:',
     DIRECTION_SCHEMA,
@@ -108,8 +114,13 @@ export function buildMessages(scene, clips, clipMarkers, instruction, { events =
     defaultClipMarkers: Object.fromEntries(Object.entries(clipMarkers).map(([k, v]) => [k, v.map((m) => ({ id: m.id, normalizedTime: m.normalizedTime }))])),
     clipsByCategory: byCat,
   };
-  return [
+  const messages = [
     { role: 'system', content: system },
-    { role: 'user', content: `Scene context:\n${JSON.stringify(context)}\n\nDirection:\n${instruction}\n\nReminder: actors who react get rules, not new actions. Emotion tags must be one of: ${EMOTION_IDS.join(', ')}.${take ? `\n\nActive take: Take ${take.label} — ${take.name} (${take.id}). Changes apply to this take only. Use "scope": "base" only when the direction explicitly asks to change the base scene / all takes; use "newTake" when it asks for a new variation or another version.` : ''}` },
+    { role: 'user', content: `Scene context:\n${JSON.stringify(context)}\n\nDirection:\n${instruction}\n\nReminder: ordered movement, posture and waits use one anchored blocking plan; do not also emit rules/actions for its steps. Isolated event reactions use rules. Emotion tags must be one of: ${EMOTION_IDS.join(', ')}.${take ? `\n\nActive take: Take ${take.label} — ${take.name} (${take.id}). Changes apply to this take only. Use "scope": "base" only when the direction explicitly asks to change the base scene / all takes; use "newTake" when it asks for a new variation or another version.` : ''}` },
   ];
+  if (repair) messages.push(
+    { role: 'assistant', content: repair.raw },
+    { role: 'user', content: `The previous proposal was rejected; nothing from it was applied. Correct it against the current scene context above. Preserve the user's requested performance and fix ALL validation errors:\n- ${repair.errors.join('\n- ')}\nFor a movement/posture/wait sequence, return only the anchored blocking plan, without duplicate rules/actions or rx: references for its steps. Use moveTo for a walk and wait for a pause inside blocking.steps. Keep separate rules only for distinct requested reactions. Return ONE corrected JSON object only.` },
+  );
+  return messages;
 }

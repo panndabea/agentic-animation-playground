@@ -209,6 +209,21 @@ Blocking/Viewfinder regression specs.
 
 ## AI provider contract
 
+`buildMessages(scene, clips, clipMarkers, instruction, { events, take, repair })`
+in `js/core/director.js` builds a complete system prompt and current scene context
+for each Director request. Optional `repair: { raw, errors }` appends only the last
+rejected assistant answer and a correction request containing all validation
+errors; it does not reuse an earlier scene snapshot or accumulate retry history.
+Ordered blocking sequences must not be duplicated as reaction rules. The provider
+JSON Schema in `SCHEMAS.direction` constrains blocking step/reaction type names;
+local `validateDirection` remains authoritative in every output mode.
+
+The Director shows request status both above and beside its proposal. A pending
+repair disables proposal controls and changes its button to **Fixing proposal…**.
+Rejection and provider errors leave the scene unchanged; applying a valid repair
+still requires the user's confirmation. Temperature 0 reduces generation variation
+but is not a determinism guarantee; approved scene evaluation remains deterministic.
+
 | | |
 |---|---|
 | Responsibility | One entry point for every AI feature; provider selection; key handling |

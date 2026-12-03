@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-12-03
 ---
 
 # AI Provider Manager (v10.1)
@@ -64,6 +64,33 @@ only when the provider reports support, otherwise JSON mode. When the provider r
 existing schema checks. Invalid output shows an error with retry (*Ask model to fix*); nothing is
 applied and the scene is never touched.
 
+### Director blocking and repairs
+
+Ordered movement, posture and waits use one event-anchored `blocking` plan. Its
+steps are expanded by the compiler; the model must not also duplicate them as
+reaction rules. Within a plan, walking uses `moveTo` and a pause uses `wait`.
+`sitDown` includes the walk back to its target chair. The JSON Schema output mode
+constrains blocking step and reaction type names to the compiler's supported lists;
+JSON mode and text fallbacks still rely on local validation.
+
+**Ask model to fix** sends the full system prompt, the current scene and Take,
+the last rejected response and all its validation errors. It starts a single new
+request; it does not automatically retry or apply anything. The button changes to
+**Fixing proposal…**, becomes disabled while the request runs, and shows progress
+or errors beside the proposal. Edit, Discard and Apply are disabled until that
+request finishes. A rejected correction remains rejected; a valid correction
+still needs **Apply & replay**.
+
+![Repair request running beside a rejected Director proposal](/screenshots/director-repair-pending.png)
+
+Browser test with a simulated provider response; no live model is used in this screenshot.
+
+Director requests use temperature 0 (omitted if the provider rejects that
+parameter). This reduces variation but does not guarantee identical model output
+or a valid proposal. Deterministic playback starts with the approved scene and its
+compiled schedule. Replay an approved Take to repeat a demo without another model
+request.
+
 ## Test connection
 
 Real, minimal requests: `GET /models` (skipped if the endpoint has none) and one tiny completion
@@ -92,4 +119,9 @@ provider reports a cost (OpenRouter), never estimated.
   test connection, switch, generate and apply via Director, invalid JSON and invalid key leave the
   scene unchanged, no Nebius fallback, export/storage/console contain no key, key gone after reload,
   remember opt-in warning, HTTPS check for custom endpoints.
-- `tests/e2e/director.spec.js` live round trip with `NEBIUS_API_KEY` (Nebius regression).
+- `tests/unit/director.test.js`: the reported invalid blocking/rule variants are
+  rejected without scene changes; repair context stays current; the corrected
+  Rothier plan evaluates identically on forward/backward seeking.
+- `tests/e2e/director.spec.js`: simulated multi-step repair, full system prompt on
+  every request, visible pending/rejection/provider-error feedback, explicit
+  apply; live round trip only with `NEBIUS_API_KEY` (Nebius regression).
