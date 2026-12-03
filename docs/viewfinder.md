@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-12-01
+verified: 2026-12-03
 ---
 
 # iPhone Virtual Viewfinder (PRD v5.0)
@@ -109,11 +109,33 @@ No API key, no Nebius credentials and no project storage go to the phone.
 
 ## Synchronisation
 
+### See the phone perspective on the desktop
+
+Choose **Switch to Viewfinder** beside **Ansicht** in the desktop workspace
+toolbar. The main viewport follows the connected iPhone camera, including its
+position, orientation, focal length and sensor aspect ratio. **Zurück zur Ansicht**
+or Escape restores the previous desktop view. Navigation to another workspace
+also leaves the live monitor. With no phone connected, the monitor offers
+**iPhone verbinden** to open the existing pairing dialog.
+
+![Desktop viewport following the connected phone, simulated in Chromium](/screenshots/viewfinder-desktop-live.png)
+
+The phone sends transient camera samples at most 20 times per second over the
+existing encrypted data channel. The desktop renders its own scene using these
+samples; no phone screen recording or rear-camera video is transmitted. Samples
+must match the current scene revision. Camera movement is smoothed while samples
+arrive; after two seconds without one, the monitor labels the last perspective
+as stale. A lost connection holds that perspective, while a new pairing or scene
+revision clears it until fresh samples arrive. An explicit disconnect clears it.
+Playback still uses the shared desktop clock. Monitoring never edits the scene,
+saved cameras, undo history or Takes. **Drop Camera** remains the explicit save.
+
 | Desktop → phone | Phone → desktop |
 | --- | --- |
 | `scene` (serialized scene + revision) on connect and every scene change | `drop` (setup, `dropId`, revision) |
 | `time` (scene time, playing, sender clock) on play/pause/seek and every 2 s | `ack` replies come from the desktop |
 | ping/pong every second (clock offset from the fastest round trips, loss detection after 4 s) | |
+| | `pose` (revision, position, quaternion, focal length, sensor size), at most 20 Hz |
 
 The phone computes scene time as `t + (now + offset − sentAt)` while playing
 and re-seeks when it drifts by more than 50 ms. Reactions and cues are
@@ -172,7 +194,7 @@ sensor, aspect, horizontal FOV, height, framing target, tracking state, time.
 
 | What | How |
 | --- | --- |
-| Pairing, Connected only after a round trip, Scene 90 mirrored, seek sync, Drop Camera → 90E with ack, duplicate drop, disconnect | `tests/e2e/viewfinder-link.spec.js`: two Chromium contexts, real WebRTC, STUN off |
+| Pairing, Connected only after a round trip, Scene 90 mirrored, live desktop camera/lens, stale-pose indicator, revision rejection, desktop view restoration, seek sync, Drop Camera → 90E with ack, duplicate drop, disconnect | `tests/e2e/viewfinder-link.spec.js`: two Chromium contexts, real WebRTC, STUN off |
 | Permanent Home Screen entry and icons, portrait/landscape controls, denied scanner permission, real QR decoding from synthetic camera frames, camera release, fresh pairing after reload | `tests/e2e/viewfinder-phone.spec.js`: Chromium phone simulation, not iOS installation |
 | Marker detection, calibration without jump, translation from marker size, marker lost holds position | `tests/e2e/viewfinder-marker.spec.js`: canvas stream with the printed marker as camera |
 | Pose maths, calibration, reprojection error, protocol validation, clock offset, pairing codes | `tests/unit/tracking.test.js`, `tests/unit/link.test.js` |

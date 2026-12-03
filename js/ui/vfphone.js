@@ -25,6 +25,10 @@ export function initPhoneLink(app) {
   $('vf-phone-actions').append(dropBtn);
   document.body.append(bar, dialog);
   app.phoneLink = link;
+  app.on('viewfinderpose', (pose) => {
+    // Do not queue old camera samples behind a congested reliable channel.
+    if (link.state === 'connected' && revision && link.dc.bufferedAmount < 16384) link.send('pose', { ...pose, revision });
+  });
 
   link.addEventListener('state', (e) => {
     detail = answering && link.state === 'pairing' ? 'Preparing your answer…' : e.detail.detail;

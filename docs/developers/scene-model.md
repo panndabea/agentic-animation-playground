@@ -22,6 +22,11 @@ The one data model every feature shares ([ADR 0001](/decisions/0001-canonical-sc
 
 **Lifecycle:** created by a demo (`demoScene`), `blankScene`, assembly from a breakdown, or import; validated on every load; autosaved to `localStorage`. **Invariant:** the scene never contains computed times.
 
+The desktop's live iPhone Viewfinder camera is transient UI state. Its pose,
+lens and sensor are not additional scene fields and never enter Takes, undo
+history or exports. Only **Drop Camera** creates a canonical `CameraSetup`.
+See [Viewfinder](/viewfinder#see-the-phone-perspective-on-the-desktop).
+
 ## Actor
 
 Fields (`ACTOR_KEYS`): `id`, `name`, `personality`, `emotion`, `character` (`'m'`/`'f'` mannequin), `currentAnimation`, `speed`, `loop`, `position` [x,y,z], `rotation` [x,y,z], `role`, `posture`, `chair`, `business`. **Owner:** scene. **Invariant:** IDs are stable and unique; references to unknown actors are validation errors.

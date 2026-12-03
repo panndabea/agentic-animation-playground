@@ -28,6 +28,18 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 #workflow-hint { margin-left: 16px; font-size: 12px; }
 .workflow-actions { display: flex; gap: 8px; align-items: center; }
 .workflow-actions button { padding: 7px 12px; }
+#workflow-viewfinder { white-space: nowrap; }
+#workflow-viewfinder[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+.vf-live { position: absolute; inset: 0; z-index: 8; color: var(--text); }
+.vf-live-bar { position: absolute; top: 16px; left: 16px; right: 16px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 14px; background: #202123eb; border: 1px solid var(--line-2); border-radius: 6px; font-size: 12px; pointer-events: none; }
+.vf-live-tag { font-weight: 600; }
+#vf-live-status { color: var(--muted); }
+.vf-live[data-state="live"] #vf-live-status { color: var(--accent); }
+#vf-live-lens { margin-left: auto; font-size: 11px; }
+.vf-live-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 70px 24px 24px; text-align: center; background: #191a1c; color: var(--muted); }
+.vf-live-frame { position: absolute; border: 1px solid #ffffff38; pointer-events: none; }
+.vf-live-open :is(.labels, .cam-labels, .pip, .stage-tools, .clip-player, .blocking-panel, #studio) { display: none !important; }
+.vf-live-open .viewport { bottom: 0; }
 .workflow-ui .layout { height: calc(100dvh - 128px); grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: minmax(0, 1fr) 112px; }
 .workflow-ui .stage { grid-column: 1; background: #191a1c; }
 .workflow-ui .inspector { grid-column: 2; padding: 24px 20px; background: #222325; }
@@ -137,6 +149,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
   .workflow-nav { gap: 0; }
   .workflow-nav button { padding: 0 12px; font-size: 14px; }
   #workflow-hint { display: none; }
+  .workflow-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .workflow-toolbar { height: auto; min-height: 60px; padding-top: 6px; padding-bottom: 6px; }
   .workflow-ui .take-indicator { max-width: 90px; }
   .workflow-ui.library-open .layout { grid-template-columns: 220px minmax(0, 1fr) 290px; }
 }

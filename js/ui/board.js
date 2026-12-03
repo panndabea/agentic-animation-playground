@@ -552,6 +552,7 @@ export function initBoard(app) {
   }
   function setOpen(on) {
     if (app.boardRemote && !on) return;
+    if (on) app.vflinkUi?.live.setOpen(false);
     open = on; root.hidden = !on; button.setAttribute('aria-pressed', String(on));
     document.body.classList.toggle('board-open', on);
     if (on) { if (app.viewfinder.open) app.viewfinder.setOpen(false); app.blocking.setOn(false); renderControls(); renderMap(); renderSessions(); }

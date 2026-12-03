@@ -7,6 +7,7 @@ import { loadQrEncoder, loadQrDecoder } from '../net/vendor.js';
 import { serialize } from '../core/scene.js';
 import { sceneRevision } from '../core/validate.js';
 import { MAX_CAMERAS, makeCamera, nextCameraId, nextSetupId, sanitizeCamera } from '../core/camera.js';
+import { initLiveViewfinder } from './vflive.js';
 
 const $ = (id) => document.getElementById(id);
 const STATE_LABEL = { idle: 'Not connected', pairing: 'Pairing', connecting: 'Connecting', connected: 'Connected', lost: 'Connection lost', reconnecting: 'Reconnecting', failed: 'Failed' };
@@ -23,9 +24,17 @@ export function initViewfinderLink(app) {
   const link = new ViewfinderLink({ role: 'desktop' });
   const dlg = $('vf-link');
   let detail = ''; let offerCode = ''; let scanStop = null; let setupOpen = true; let renderToken = 0;
+  let sceneGeneration = 0; let sentRevision = '';
   app.vfLink = link;
+  const live = initLiveViewfinder(app, { link, revision: () => sentRevision, connect: () => open(true) });
 
-  const sendScene = () => link.send('scene', { revision: revisionOf(app.scene), sceneJson: JSON.stringify(serialize(app.scene)) });
+  const sendScene = () => {
+    live.reset();
+    // Two Takes can have the same numeric revision. Bind poses/drops to this
+    // exact transmitted snapshot, including after undo or a project switch.
+    sentRevision = `${revisionOf(app.scene)}:${++sceneGeneration}`;
+    return link.send('scene', { revision: sentRevision, sceneJson: JSON.stringify(serialize(app.scene)) });
+  };
   const sendTime = () => link.send('time', { t: app.time, playing: app.playing, at: Date.now() });
   link.addEventListener('state', (e) => {
     detail = e.detail.detail;
@@ -40,6 +49,7 @@ export function initViewfinderLink(app) {
   setInterval(() => { if (link.state === 'connected') sendTime(); }, 2000);
 
   function onMessage(m) {
+    if (m.type === 'pose') return live.receive(m);
     if (m.type === 'control') { if (m.action === 'play') app.play(); if (m.action === 'pause') app.pause(); if (m.action === 'seek') app.seek(m.t); return; }
     if (m.type === 'drop') return link.send('ack', saveDrop(m));
   }
@@ -48,7 +58,7 @@ export function initViewfinderLink(app) {
     const cams = app.scene.cameras || [];
     const dup = cams.find((c) => c.dropId === m.dropId);
     if (dup) return { dropId: m.dropId, ok: true, setupId: dup.setupId, cameraId: dup.id, duplicate: true };
-    if (m.revision !== revisionOf(app.scene)) return { dropId: m.dropId, ok: false, error: 'The scene changed on the desktop. The phone has been updated — drop the camera again.' };
+    if (link.state !== 'connected' || !sentRevision || m.revision !== sentRevision) return { dropId: m.dropId, ok: false, error: 'The scene changed on the desktop. The phone has been updated — drop the camera again.' };
     if (cams.length >= MAX_CAMERAS) return { dropId: m.dropId, ok: false, error: `This scene already has ${MAX_CAMERAS} saved cameras. Remove one in Camera Studio.` };
     const eu = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().fromArray(m.setup.quaternion).normalize(), 'YXZ');
     const prefix = app.scene.meta?.demo === 'scene90' ? '90' : '';
@@ -159,5 +169,5 @@ export function initViewfinderLink(app) {
   const open = (on) => { dlg.hidden = !on; if (on) render(); else scanStop?.(); };
   $('btn-vf-link').onclick = () => open(dlg.hidden);
   $('vf-link-close').onclick = () => open(false);
-  return { link, open, saveDrop, render };
+  return { link, open, saveDrop, render, live };
 }

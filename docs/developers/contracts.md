@@ -223,6 +223,33 @@ Adding a provider: add a preset in [`js/core/ai.js`](https://github.com/panndabe
 
 ## Tracking provider contract
 
+The desktop toolbar's **Switch to Viewfinder** toggles the main viewport's
+transient iPhone monitor. `initLiveViewfinder(app, { link, revision, connect })`
+in `js/ui/vflive.js` returns `{ setOpen, reset, receive, render, camera, open }`.
+It renders the shared evaluated scene with a separate Three.js camera and never
+edits canonical camera data. The main render loop gives it precedence over
+other camera views; exiting restores the desktop orbit controls and view.
+Opening the Board, local Viewfinder, Take comparison or another workspace
+closes the monitor. Saved-camera keyboard navigation is disabled while monitoring.
+
+On the phone, `viewfinderpose` events sample the rendered camera after tracking
+and movement, at most 20 Hz while visible. `initPhoneLink` sends those samples
+only when connected with a validated scene revision, skipping samples when the
+data channel has 16 KiB or more buffered. Link-v1 `pose` requires `revision`
+(string, at most 200 characters), finite `position[3]` (each within ±10,000 m),
+`quaternion[4]` (norm greater than 0.000001 and at most 2), `focalLengthMm`
+(8–300), and `sensorWidthMm`/`sensorHeightMm` (1–100). The desktop normalizes
+quaternions and rejects poses for another revision. These stricter requirements
+extend the previously unused `pose` message; older phone clients do not send
+the required samples and show a waiting state in the monitor.
+Samples are memory-only; scene/revision changes, new pairing and disconnect
+clear them. Connection loss or a two-second sample gap shows a stale indication
+and holds the last perspective. Rendering continues on the desktop's clock.
+Each transmitted scene has a session-local snapshot generation appended to its
+revision token. Poses and camera drops must echo that token, so switching Takes,
+undoing or loading another project cannot accept an older snapshot's camera
+merely because its numeric revision is the same. Repeated drop IDs remain idempotent.
+
 The phone entry is `?viewfinder=phone`, also the permanent manifest start URL.
 `phoneUrl(code?)` in `js/ui/vflink.js` returns this project-relative absolute
 entry URL without a fragment when no code is supplied, or with the temporary

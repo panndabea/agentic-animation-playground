@@ -479,7 +479,7 @@ export function initStudio(app) {
   navigation = initCameraControls(app, {
     camera: () => camData(app.selectedCameraId),
     select: selectCamera,
-    available: () => mode === 'studio' && !app.phoneMode && !app.board?.open && !app.viewfinder?.open && !app.compare?.open && !app.workspace?.landingOpen,
+    available: () => mode === 'studio' && !app.phoneMode && !app.board?.open && !app.viewfinder?.open && !app.vflinkUi?.live.open && !app.compare?.open && !app.workspace?.landingOpen,
     preview: (draft) => rig.sync(cams().map((c) => c.id === draft?.id ? draft : c), app.selectedCameraId),
     commit: (id, patch) => setCam(id, patch),
     refresh: () => {

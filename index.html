@@ -87,6 +87,7 @@
       <button id="workflow-script" type="button">Drehbuch</button>
       <button id="workflow-board" type="button">Grundriss</button>
       <button id="workflow-more" type="button" aria-expanded="false" aria-controls="stage-options">Ansicht</button>
+      <button id="workflow-viewfinder" type="button" aria-pressed="false" aria-controls="vf-live" title="Aktuelle iPhone-Perspektive in der großen Ansicht anzeigen">Switch to Viewfinder</button>
       <button id="workflow-next" type="button" class="accent">Szene inszenieren →</button>
     </div>
   </div>
@@ -153,6 +154,11 @@
 
     <section class="stage" aria-label="3D viewport">
       <div id="viewport" class="viewport"></div>
+      <section id="vf-live" class="vf-live" aria-label="iPhone Viewfinder live" hidden>
+        <div class="vf-live-bar"><span class="vf-live-tag">iPhone · Viewfinder</span><span id="vf-live-status" role="status"></span><span id="vf-live-lens" class="mono"></span></div>
+        <div id="vf-live-empty" class="vf-live-empty"><p id="vf-live-message"></p><button id="vf-live-connect" type="button">iPhone verbinden</button></div>
+        <div id="vf-live-frame" class="vf-live-frame" aria-hidden="true"></div>
+      </section>
       <div id="compare" class="compare" role="dialog" aria-label="Compare takes" tabindex="-1" hidden></div>
       <div id="labels" class="labels" aria-hidden="true"></div>
       <div id="subtitles" class="subtitles" aria-live="polite" hidden></div>

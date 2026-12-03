@@ -5,8 +5,35 @@ import { clickControl } from './helpers.js';
 
 const ready = (page) => page.waitForSelector('body[data-ready="true"]', { timeout: 60_000 });
 
+test('main viewport offers pairing without a phone and returns to the previous camera workspace', async ({ page }) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./?landing=0'); await ready(page);
+  await page.click('#workflow-viewfinder');
+  await expect(page.locator('#vf-live')).toBeVisible();
+  await expect(page.locator('#vf-live-status')).toHaveText('Kein iPhone verbunden');
+  await page.click('#vf-live-connect');
+  await expect(page.locator('#vf-link')).toBeVisible();
+  await page.click('#vf-link-close');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#vf-live')).toBeHidden();
+  await expect(page.locator('#workflow-viewfinder')).toBeFocused();
+  await page.click('#tab-studio');
+  const scene = await page.evaluate(() => JSON.stringify(window.__app.scene));
+  await page.click('#workflow-viewfinder');
+  await expect(page.locator('#studio')).toBeHidden();
+  await page.click('#workflow-viewfinder');
+  await expect(page.locator('#studio')).toBeVisible();
+  expect(await page.evaluate(() => window.__app.stage.controls.enabled)).toBe(false);
+  expect(await page.evaluate(() => JSON.stringify(window.__app.scene))).toBe(scene);
+  await page.click('#workflow-viewfinder');
+  await page.click('#workflow-direct');
+  await expect(page.locator('#vf-live')).toBeHidden();
+  expect(await page.evaluate(() => window.__app.stage.controls.enabled)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('desktop ↔ phone pairing, scene sync, drop camera with ack, disconnect', async ({ browser }, testInfo) => {
-  test.setTimeout(180_000); // two full Scene 90 renderers under CI software GL already take 1.2–1.4 min on main
+  test.setTimeout(240_000); // two full Scene 90 renderers plus live camera checks under software GL
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const desk = await ctx.newPage();
   await desk.goto('./?landing=0'); await ready(desk);
@@ -63,6 +90,48 @@ test('desktop ↔ phone pairing, scene sync, drop camera with ack, disconnect', 
   await expect.poll(() => phone.evaluate(() => window.__app.scene.meta.demo)).toBe('scene90');
   expect(await phone.evaluate(() => window.__app.scene.actors.length)).toBe(10);
 
+  // The main viewport follows the phone without editing any scene camera.
+  await desk.click('#vf-link-close');
+  await desk.click('#workflow-direct');
+  const sceneBeforeLive = await desk.evaluate(() => JSON.stringify(window.__app.scene));
+  const orbitBeforeLive = await desk.evaluate(() => window.__app.stage.camera.position.toArray());
+  await desk.click('#workflow-viewfinder');
+  await expect(desk.locator('#vf-live')).toBeVisible();
+  await expect(desk.locator('#vf-live')).toHaveAttribute('data-state', 'live');
+  await expect(desk.locator('#workflow-viewfinder')).toHaveAttribute('aria-pressed', 'true');
+  await expect(desk.locator('.workflow-toolbar')).toBeVisible();
+  await desk.screenshot({ path: testInfo.outputPath('viewfinder-desktop-live.png') });
+  await phone.selectOption('#vf-phone-lens', '85');
+  await phone.evaluate(() => window.__app.viewfinder.goTo('in_front_of_screen'));
+  await expect(desk.locator('#vf-live-lens')).toContainText('85 mm');
+  const phonePosition = await phone.evaluate(() => window.__app.viewfinder.camera.position.toArray());
+  await expect.poll(() => desk.evaluate((p) => window.__app.vflinkUi.live.camera.position.distanceTo({ x: p[0], y: p[1], z: p[2] }), phonePosition)).toBeLessThan(0.01);
+  const phoneRotation = await phone.evaluate(() => window.__app.viewfinder.camera.quaternion.toArray());
+  await expect.poll(() => desk.evaluate((q) => Math.abs(window.__app.vflinkUi.live.camera.quaternion.toArray().reduce((sum, v, i) => sum + v * q[i], 0)), phoneRotation)).toBeCloseTo(1, 4);
+  expect(await desk.evaluate(() => JSON.stringify(window.__app.scene))).toBe(sceneBeforeLive);
+  expect(await desk.evaluate(() => window.__app.stage.controls.enabled)).toBe(false);
+  await phone.click('#vf-settings');
+  await phone.selectOption('#vf-sensor', 's35');
+  await phone.getByRole('button', { name: 'Close camera settings', exact: true }).click();
+  await expect(desk.locator('#vf-live-lens')).toContainText('27.99 × 19.22 mm');
+  await expect.poll(() => desk.evaluate(() => window.__app.vflinkUi.live.camera.aspect)).toBeCloseTo(27.99 / 19.22, 5);
+  const phoneFov = await phone.evaluate(() => window.__app.viewfinder.camera.fov);
+  await expect.poll(() => desk.evaluate(() => window.__app.vflinkUi.live.camera.fov)).toBeCloseTo(phoneFov, 5);
+
+  // Missing camera samples must become visibly stale even if ping/pong is alive.
+  await phone.evaluate(() => { const link = window.__app.phoneLink; window.__sendBeforeLiveTest = link.send.bind(link); link.send = (type, payload) => type === 'pose' ? false : window.__sendBeforeLiveTest(type, payload); });
+  await expect(desk.locator('#vf-live')).toHaveAttribute('data-state', 'stale');
+  const heldPose = await desk.evaluate(() => window.__app.vflinkUi.live.camera.position.toArray());
+  await phone.evaluate(() => window.__sendBeforeLiveTest('pose', { revision: 'old-scene@1', position: [99, 99, 99], quaternion: [0, 0, 0, 1], focalLengthMm: 35, sensorWidthMm: 36, sensorHeightMm: 24 }));
+  await expect(desk.locator('#vf-live-status')).toContainText('letzte Perspektive');
+  expect(await desk.evaluate(() => window.__app.vflinkUi.live.camera.position.toArray())).toEqual(heldPose);
+  await phone.evaluate(() => { window.__app.phoneLink.send = window.__sendBeforeLiveTest; });
+  await expect(desk.locator('#vf-live')).toHaveAttribute('data-state', 'live');
+  await desk.click('#workflow-viewfinder');
+  await expect(desk.locator('#vf-live')).toBeHidden();
+  expect(await desk.evaluate(() => window.__app.stage.camera.position.toArray())).toEqual(orbitBeforeLive);
+  expect(await desk.evaluate(() => window.__app.stage.controls.enabled)).toBe(true);
+
   await desk.evaluate(() => { window.__app.pause(); window.__app.seek(187.8); }); // paused: a playing clock moves on while the sync message is in flight
   await expect.poll(() => phone.evaluate(() => window.__app.time), { timeout: 15_000 }).toBeCloseTo(187.8, 1);
 
@@ -78,7 +147,10 @@ test('desktop ↔ phone pairing, scene sync, drop camera with ack, disconnect', 
   expect(dup).toMatchObject({ ok: true, duplicate: true, setupId: '90E' });
 
   await phone.click('#vfp-open-pair');
+  await desk.click('#workflow-viewfinder');
   await phone.click('#vfp-disconnect');
+  await expect(desk.locator('#vf-live-status')).toHaveText('Kein iPhone verbunden');
+  await desk.click('#vf-live-connect');
   await expect(desk.locator('#vf-link-state')).toContainText('Not connected', { timeout: 10_000 });
   await ctx.close(); await phoneCtx.close();
 });

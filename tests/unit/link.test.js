@@ -21,6 +21,16 @@ test('clock offset uses the fastest round trips', () => {
   assert.equal(sceneTimeAt({ t: 10, playing: true, at: 2000 }, 1500, 1000), 10.5);
   assert.equal(sceneTimeAt({ t: 10, playing: false, at: 2000 }, 9999, 0), 10);
 });
+test('live viewfinder poses require a revision, usable lens/sensor and nonzero orientation', () => {
+  const pose = { revision: 'scene@1', position: [1, 1.6, -2], quaternion: [0, 0, 0, 1], focalLengthMm: 35, sensorWidthMm: 36, sensorHeightMm: 24 };
+  const valid = (payload) => parseMessage(makeMessage(S, 'pose', payload), S).ok;
+  assert.equal(valid(pose), true);
+  for (const patch of [{ revision: undefined }, { position: [0, Infinity, 0] }, { position: [0, 10001, 0] },
+    { quaternion: [0, 0, 0, 0] }, { quaternion: [0, 0, 0, 100] }, { focalLengthMm: 0 }, { focalLengthMm: 301 },
+    { sensorWidthMm: 0 }, { sensorHeightMm: -1 }, { sensorHeightMm: 101 }, { sensorWidthMm: NaN }]) {
+    assert.equal(valid({ ...pose, ...patch }), false, JSON.stringify(patch));
+  }
+});
 test('board requests require a Take context, bounded command and reviewed findings', () => {
   const edit = { requestId: 'req_abcd', action: 'edit', context: 'project/take_a', resource: 'actor:falk', signature: '{}', command: { kind: 'route' }, reviewedHealth: [] };
   const valid = (payload) => parseMessage(makeMessage(S, 'boardRequest', payload), S).ok;
