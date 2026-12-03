@@ -302,7 +302,7 @@ export function initStudio(app) {
     const sel = c.id === app.selectedCameraId; const max = maximized === c.id;
     const stop = (e) => e.stopPropagation();
     return h('div', { class: `mon${sel ? ' sel' : ''}${c.enabled ? '' : ' off'}${max ? ' max' : ''}`, dataset: { id: c.id }, role: 'group',
-      'aria-label': `CAM ${i + 1} ${c.name}`, tabindex: 0, onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectCamera(c.id); } }, onclick: () => { if (!sel) selectCamera(c.id); } },
+      'aria-label': `CAM ${i + 1} ${c.name}`, tabindex: 0, onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectCamera(c.id); navigation?.start(); } }, onclick: () => { if (!sel) selectCamera(c.id); } },
     h('div', { class: 'mon-head' },
       h('span', { class: 'mon-num' }, c.setupId || `CAM ${i + 1}`),
       h('span', { class: 'mon-live', title: 'Inside this setup\'s in/out range' }, ''),
@@ -311,7 +311,7 @@ export function initStudio(app) {
       h('button', { type: 'button', class: 'ghost mon-cap', title: 'Capture frame (PNG)', 'aria-label': `Capture frame from ${c.name}`, onclick: (e) => { stop(e); captureOne(c.id); } }, '◉'),
       h('button', { type: 'button', class: 'ghost mon-max', 'aria-pressed': String(max), title: max ? 'Back to 2×2' : 'Maximize',
         'aria-label': max ? 'Back to 2×2 layout' : `Maximize ${c.name}`, onclick: (e) => { stop(e); toggleMax(c.id); } }, max ? '⊟' : '⛶')),
-    h('div', { class: 'mon-view', ondblclick: () => toggleMax(c.id) },
+    h('div', { class: 'mon-view', title: 'Klicken & ziehen: umsehen · W/A/S/D: bewegen · Esc: beenden', ondblclick: () => toggleMax(c.id) },
       h('div', { class: 'mon-frame' },
         h('span', { class: 'mon-tc mono' }),
         !c.enabled && h('span', { class: 'mon-off' }, 'Camera disabled'))));
@@ -478,6 +478,7 @@ export function initStudio(app) {
 
   navigation = initCameraControls(app, {
     camera: () => camData(app.selectedCameraId),
+    select: selectCamera,
     available: () => mode === 'studio' && !app.phoneMode && !app.board?.open && !app.viewfinder?.open && !app.compare?.open && !app.workspace?.landingOpen,
     preview: (draft) => rig.sync(cams().map((c) => c.id === draft?.id ? draft : c), app.selectedCameraId),
     commit: (id, patch) => setCam(id, patch),
