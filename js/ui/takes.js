@@ -199,6 +199,7 @@ export function initTakes(app, { stage }) {
     show(a, b) {
       const list = app.takes();
       if (list.length < 2) return app.toast('Create a second take first.', true);
+      app.vflinkUi?.live.setOpen(false);
       const act = app.take();
       cmp.b = b || act.id;
       cmp.a = a || (act.baseTakeId && list.some((t) => t.id === act.baseTakeId) ? act.baseTakeId : list.find((t) => t.id !== cmp.b).id);

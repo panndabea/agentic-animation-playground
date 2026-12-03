@@ -14,7 +14,12 @@ const SCHEMA = {
   scene: (m) => typeof m.revision === 'string' && typeof m.sceneJson === 'string' && m.sceneJson.length <= MAX_SCENE_BYTES,
   time: (m) => isNum(m.t) && m.t >= 0 && typeof m.playing === 'boolean' && isNum(m.at),
   control: (m) => ['play', 'pause', 'seek'].includes(m.action) && (m.action !== 'seek' || (isNum(m.t) && m.t >= 0)),
-  pose: (m) => vec(m.position, 3) && vec(m.quaternion, 4) && isNum(m.focalLengthMm),
+  pose: (m) => typeof m.revision === 'string' && m.revision.length <= 200
+    && vec(m.position, 3) && m.position.every((v) => Math.abs(v) <= 10000)
+    && vec(m.quaternion, 4) && Math.hypot(...m.quaternion) > 0.000001 && Math.hypot(...m.quaternion) <= 2
+    && isNum(m.focalLengthMm) && m.focalLengthMm >= 8 && m.focalLengthMm <= 300
+    && isNum(m.sensorWidthMm) && m.sensorWidthMm >= 1 && m.sensorWidthMm <= 100
+    && isNum(m.sensorHeightMm) && m.sensorHeightMm >= 1 && m.sensorHeightMm <= 100,
   drop: (m) => typeof m.dropId === 'string' && ID.test(m.dropId) && typeof m.revision === 'string' && m.setup && vec(m.setup.position, 3) && vec(m.setup.quaternion, 4)
     && isNum(m.setup.focalLengthMm) && m.setup.focalLengthMm >= 8 && m.setup.focalLengthMm <= 300
     && isNum(m.setup.sensorWidthMm) && isNum(m.setup.sensorHeightMm) && isNum(m.setup.sceneTime),

@@ -630,8 +630,8 @@ function frame(now) {
   applyMocapOverride();
   app.dialogue?.update(app.time, app.playing);
   if (!app.board?.open) {
-    if (app.studio.mode === 'stage' && !app.viewfinder.open && !app.compare?.open) updateLabels();
-    if (!app.compare?.render() && !app.viewfinder.render()) app.studio.render();
+    if (app.studio.mode === 'stage' && !app.viewfinder.open && !app.compare?.open && !app.vflinkUi?.live.open) updateLabels();
+    if (!app.vflinkUi?.live.render() && !app.compare?.render() && !app.viewfinder.render()) app.studio.render();
   }
   if (app.compare?.open) for (const v of app.views.values()) v.group.visible = true;
   app.emit('frame');

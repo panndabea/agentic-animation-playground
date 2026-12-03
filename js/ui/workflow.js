@@ -36,6 +36,7 @@ export function initWorkflow(app) {
   function closeDrawers() { app.workspace.closeDrawers(); }
   function setStep(next, { keepDrawers = false } = {}) {
     if (!STEPS[next] || changing) return;
+    app.vflinkUi?.live.setOpen(false);
     changing = true;
     step = next;
     menu.open = false;

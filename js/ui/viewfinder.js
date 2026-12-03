@@ -139,6 +139,7 @@ export function initViewfinder(app, { stage, studio }) {
   }
 
   function setOpen(v) {
+    if (v) app.vflinkUi?.live.setOpen(false);
     open = v;
     root.hidden = !v;
     document.body.classList.toggle('vf-open', v);
@@ -333,7 +334,7 @@ export function initViewfinder(app, { stage, studio }) {
     }
     return best ? app.actorName(best) : '–';
   }
-  let hudT = 0;
+  let hudT = 0; let poseT = -Infinity;
   function render() {
     if (!open) return false;
     updateOrientation();
@@ -346,6 +347,12 @@ export function initViewfinder(app, { stage, studio }) {
     const fr = $('vf-frame'); fr.style.left = `${x}px`; fr.style.top = `${y}px`; fr.style.width = `${Math.round(w)}px`; fr.style.height = `${Math.round(hh)}px`;
     stage.render({ main: false, views: [{ id: 'viewfinder', camera: cam, x, y, w: Math.round(w), h: Math.round(hh) }], hide: studio.editorObjects() });
     const now = performance.now();
+    // Sample the rendered camera after tracking and pad movement, at most 20 Hz.
+    if (phoneOnly && !document.hidden && now - poseT >= 50) {
+      poseT = now;
+      app.emit('viewfinderpose', { position: cam.position.toArray(), quaternion: cam.quaternion.toArray(),
+        focalLengthMm: focal, sensorWidthMm: sensor().width, sensorHeightMm: sensor().height });
+    }
     if (now - hudT > 150) { hudT = now; hud(Math.round(w), Math.round(hh)); }
     return true;
   }
