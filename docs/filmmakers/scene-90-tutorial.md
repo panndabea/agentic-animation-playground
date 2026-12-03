@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-12-01
+verified: 2026-12-03
 ---
 
 # Scene 90 tutorial (KREUZZUG)
@@ -14,6 +14,10 @@ Each step says whether it is fully implemented. Where it is not, the step says s
 Open the app and choose **Szene 90 öffnen** on the start screen. The **Szene** overview shows the original screenplay excerpt beside the live crisis room, with ten figures and cameras 90A–90D. Choose **Bühne öffnen** to continue. The four top tabs—**Szene**, **Bühne**, **Inszenierung**, **Kamera**—can be revisited freely. Imports and empty stages are under **Eigenes Drehbuch oder leere Bühne**; existing projects appear below the example. **Load Scene 90** is also available in the **•••** project menu.
 
 ![Scene 90 preparation: screenplay and live stage](/screenshots/workflow-scene90-preparation.png)
+
+For a smaller example to experiment with, choose **Demo B · Group Reaction öffnen**
+on the start screen. It opens the existing three-actor reaction demo directly on
+the stage, ready to play with **▶**.
 
 ## 2. Identify Lackner, Falk and Rothier (implemented)
 

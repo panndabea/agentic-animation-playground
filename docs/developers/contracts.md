@@ -9,6 +9,10 @@ The interfaces other code relies on. Names are the real exports; signatures are 
 
 ## Workspace and disclosure
 
+The start screen also offers **Demo B · Group Reaction öffnen** (`#start-group`).
+It loads the existing `demoScene('group')` as a new example project, closes the
+landing and opens the stage workspace with keyboard focus on its tab.
+
 `initWorkflow(app)` in `js/ui/workflow.js` returns the desktop UI controller
 `{ setStep, library, preview, step }`, or null for phone/companion entry.
 `setStep('scene' | 'stage' | 'direct' | 'camera')` selects the preparation
