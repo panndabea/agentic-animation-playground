@@ -27,7 +27,8 @@ export class Stage {
     this.controls.maxDistance = 20;
     this.resetCamera();
 
-    this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x20242a, 1.4));
+    this.hemisphere = new THREE.HemisphereLight(0xdfe8ff, 0x20242a, 1.4);
+    this.scene.add(this.hemisphere);
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
     sun.position.set(3, 6, 4);
     sun.castShadow = true;
@@ -59,13 +60,16 @@ export class Stage {
     if (this.env === kind) return;
     this.env = kind;
     const set = kind === 'set';
-    this.ground.visible = !set;
-    this.grid.visible = !set && this.gridWanted !== false;
-    this.scene.fog = set ? null : new THREE.Fog(0x0e1116, 14, 30);
-    this.scene.background = set ? new THREE.Color(0xa9bdd1) : null;
+    const hall = kind === 'banquet_hall';
+    this.ground.visible = !set && !hall;
+    this.grid.visible = !set && !hall && this.gridWanted !== false;
+    this.scene.fog = set ? null : new THREE.Fog(hall ? 0x0a1020 : 0x0e1116, hall ? 18 : 14, hall ? 40 : 30);
+    this.scene.background = set ? new THREE.Color(0xa9bdd1) : hall ? new THREE.Color(0x070b16) : null;
+    this.hemisphere.intensity = hall ? .8 : 1.4;
+    this.sun.color.set(hall ? 0x9ebcff : 0xffffff); this.sun.intensity = hall ? 1.4 : 2.2;
     const s = this.sun.shadow.camera;
-    Object.assign(s, set ? { left: -13, right: 13, top: 9, bottom: -9, near: 0.5, far: 50 } : { left: -6, right: 6, top: 6, bottom: -6, near: 0.5, far: 20 });
-    this.sun.position.set(...(set ? [4, 14, 9] : [3, 6, 4]));
+    Object.assign(s, set || hall ? { left: -13, right: 13, top: 9, bottom: -9, near: 0.5, far: 50 } : { left: -6, right: 6, top: 6, bottom: -6, near: 0.5, far: 20 });
+    this.sun.position.set(...(set ? [4, 14, 9] : hall ? [-5, 9, -7] : [3, 6, 4]));
     s.updateProjectionMatrix();
     this.camera.far = set ? 600 : 100; this.camera.updateProjectionMatrix();
     this.controls.maxDistance = set ? 40 : 20;
@@ -73,6 +77,9 @@ export class Stage {
   }
 
   resetCamera() {
+    if (this.env === 'banquet_hall') {
+      this.camera.position.set(0, 4, 12.5); this.controls.target.set(0, 2, -.5); this.controls.update(); return;
+    }
     if (this.env === 'set') {
       this.camera.position.set(6.5, 6.5, 9.5);
       this.controls.target.set(0, 0.8, -2.6);

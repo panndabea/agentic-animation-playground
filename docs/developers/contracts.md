@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-12-11
+verified: 2026-12-12
 ---
 
 # Module contracts
@@ -33,6 +33,34 @@ identity across a direction, without converting that direction into dialogue.
 `visibility` source actions persist from their start without taking over the body.
 
 Evidence: `tests/unit/macbeth.test.js`, `tests/e2e/macbeth.spec.js`.
+
+## Reusable banquet hall and candles
+
+`banquetHallPreset()` (`js/core/banquet-hall.js`) returns fresh ordinary
+`setPieces` and `props`; it owns no live state. `HALL_PARTS` is the shared source
+for architectural meshes and navigation solids. `builtInLocations` derives hall
+marks from the canonical shell transform. `flameIntensity(id, t)` is a bounded,
+deterministic visual variation, with no wall-clock or random input.
+
+The `banquet_hall` piece and both candle types are available in the asset library.
+The candle inspector edits initial `lit`, placement and height. Lighting cues at
+the playhead are passed through normal direction validation and preview before
+Apply. The new `propState` source action supports a candle `propId` and boolean
+`lit`; evaluated state drives flames and PointLights together. Body freezes do
+not suppress these lighting cues. No ignition or pick-up animation is claimed.
+
+Macbeth Take A contains the shell, six fixtures (twelve flames), furniture and
+original dialogue. Take B adds a separately labelled Director Note that
+extinguishes `banquo_candle` at the first ghost appearance. Disabling that note
+restores normal candle state. Existing source revisions are untouched. Older
+saved Macbeth scenes without the shell retain coordinate-based staging support.
+
+`Stage.setEnvironment('banquet_hall')` applies moonlit ambient/directional
+lighting and a dark background; other environments restore their usual settings.
+The candle geometry and lighting live in `js/engine/candles.js`; the hall renderer
+is `js/engine/banquet-hall.js`. All meshes are procedural original work.
+
+Evidence: `tests/unit/banquet-hall.test.js`, `tests/e2e/banquet-hall.spec.js`.
 
 ## Workspace and disclosure
 

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ROOM, TABLE, GALLERY, STAIRS, DOOR, CHAIRS, OBSTACLES, SCREEN_DEFAULT } from '../core/set90.js';
 import { gripOf } from '../core/props.js';
 import { SCREEN_PARTS, presetFurniture } from '../core/spatial.js';
+import { buildCandles, updateCandles } from './candles.js';
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
 function box(w, h, d, m, x = 0, y = 0, z = 0) {
@@ -145,7 +146,7 @@ export function syncCrisisRoom(set, scene) {
 }
 
 function propMesh(p) {
-  const g = new THREE.Group(); g.name = `prop:${p.id}`;
+  const g = ['candle', 'candelabrum'].includes(p.kind) ? buildCandles(p.kind, p.mount) : new THREE.Group(); g.name = `prop:${p.id}`;
   const dark = mat(0x15171a, { roughness: 0.4 });
   if (p.kind === 'phone') g.add(box(0.075, 0.012, 0.15, dark, 0, 0.006, 0));
   else if (p.kind === 'radio') { g.add(box(0.065, 0.17, 0.04, dark, 0, 0.085, 0)); g.add(box(0.012, 0.09, 0.012, dark, 0.02, 0.215, 0)); }
@@ -197,6 +198,7 @@ export class PropsView {
         const g = this.grips.get(id); // calibrated grip in the hand bone's frame
         m.quaternion.copy(q).multiply(g.rot); m.position.add(g.offset.clone().applyQuaternion(q));
       } else { m.position.fromArray(p.position); m.rotation.set(0, p.rotationY || 0, 0); }
+      updateCandles(m, p);
     }
     // laser: a beam while someone holding the pointer is in a point gesture
     let beam = null;
@@ -297,4 +299,4 @@ export function applyGesture(view, st, propRest) {
 }
 
 /** Rebuild key for PropsView: kinds and calibrated grips. */
-export const propsKey = (props) => props.map((p) => `${p.id}:${p.kind}:${JSON.stringify(p.grip || null)}`).join('|');
+export const propsKey = (props) => props.map((p) => `${p.id}:${p.kind}:${p.mount || ''}:${JSON.stringify(p.grip || null)}`).join('|');

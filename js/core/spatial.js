@@ -1,6 +1,7 @@
 // Derived floor geometry, never a second scene model. Renderer, navigation and
 // editor footprints read the same local shapes and canonical object transforms.
 import { ROOM, TABLE, OBSTACLES, GALLERY, STAIRS, CHAIRS, chairSeat, SCREEN_DEFAULT, LOCATIONS } from './set90.js';
+import { HALL_PARTS, HALL_MARKS } from './banquet-hall.js';
 
 export const STAGE_GROUND = { radius: 12, gridSize: 20, bounds: { minX: -13, maxX: 13, minZ: -13, maxZ: 13 } };
 const b = (size, position, material = 'body') => ({ size, position, material });
@@ -53,6 +54,11 @@ export function tableOf(scene) {
 
 /** Preset landmarks exist only with that set; screen marks follow its actual pose. */
 export function builtInLocations(scene) {
+  const hall = scene?.setPieces?.find((p) => p.kind === 'banquet_hall');
+  if (hall) return Object.fromEntries(Object.entries(HALL_MARKS).map(([id, mark]) => {
+    const [x, z] = floorTransform([mark.position[0], mark.position[2]], hall);
+    return [id, { ...mark, position: [x, hall.position[1], z], facing: mark.facing + (hall.rotationY || 0) }];
+  }));
   if (!hasCrisisRoom(scene)) return {};
   const out = { ...LOCATIONS }; const screen = scene.props?.find((p) => p.kind === 'screen');
   for (const [locationId, furnitureId] of [['head_of_table', 'table'], ['side_table', 'side_table']]) {
@@ -86,6 +92,14 @@ export function spatialOf(scene) {
   const display = [...obstacles];
   for (const p of scene?.setPieces || []) {
     if (p.kind === 'preset_placement') continue;
+    if (p.kind === 'banquet_hall') {
+      for (const part of HALL_PARTS) {
+        const shape = projectedBox(part, p, `${p.id}_${part.id}`, p.name || 'Festsaal');
+        if (part.material === 'floor') floors.push(shape);
+        else if (part.position[1] - part.size[1] / 2 < .4) { obstacles.push(shape); display.push({ ...shape, pieceId: p.id }); }
+      }
+      continue;
+    }
     const parts = PIECE_PARTS[p.kind]; const label = p.name || p.label || p.kind;
     if (!parts) {
       display.push({ ...projectedBox(b([PLACEHOLDER_SIZE, 0, PLACEHOLDER_SIZE], [0, 0, 0]), p, p.id, label), placeholder: true }); continue;

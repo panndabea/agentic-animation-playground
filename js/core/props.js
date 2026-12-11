@@ -1,10 +1,12 @@
 // Smart props: what each kind of prop can do, how it is held and where it may rest.
 // Capabilities list only interactions the scheduler and renderer actually implement.
 import { TABLE, OBSTACLES, SCREEN_DEFAULT } from './set90.js';
-import { tableOf, spatialOf } from './spatial.js';
+import { tableOf, spatialOf, insideFootprint, PIECE_PARTS } from './spatial.js';
 
 /** Interactions per prop kind. Every capability maps to a gesture or business below. */
 export const PROP_KINDS = {
+  candle: { type: 'fixture', capabilities: ['light', 'extinguish'], business: [] },
+  candelabrum: { type: 'fixture', capabilities: ['light', 'extinguish'], business: [] },
   phone: { type: 'handheld', capabilities: ['reach', 'pickUp', 'hold', 'putDown', 'checkPhone'], business: ['checkPhone'] },
   radio: { type: 'handheld', capabilities: ['reach', 'pickUp', 'hold', 'putDown', 'checkPhone'], business: ['checkPhone'] },
   laser: { type: 'handheld', capabilities: ['pickUp', 'hold', 'point', 'putDown'], business: [] },
@@ -44,6 +46,16 @@ export const gripOf = (prop) => ({ ...(GRIPS[prop?.kind] || { offset: [0, 0, 0],
 export function surfaceAt(p, scene) {
   const table = scene ? tableOf(scene) : TABLE;
   const [x, y, z] = p;
+  if (scene) {
+    const geometry = spatialOf(scene);
+    for (const piece of scene.setPieces || []) {
+      if (!['table', 'side_table'].includes(piece.kind)) continue;
+      const shape = geometry.obstacles.find((o) => o.id === piece.id);
+      if (!shape || !insideFootprint(shape, x, z)) continue;
+      const top = piece.position[1] + Math.max(...PIECE_PARTS[piece.kind].map((s) => s.position[1] + s.size[1] / 2)) * (piece.scale?.[1] ?? 1);
+      return Math.abs(y - top) < .06 ? { id: piece.id, y: top } : null;
+    }
+  }
   if ((!scene || scene.meta?.set === 'eibsee_crisis_room') && x >= table.minX && x <= table.maxX && z >= table.minZ && z <= table.maxZ) return Math.abs(y - table.topY) < 0.06 ? { id: 'table', y: table.topY } : null;
   const side = (scene ? spatialOf(scene).obstacles : OBSTACLES).find((o) => o.id === 'side_table' && o.kind === 'rect');
   if (side) {

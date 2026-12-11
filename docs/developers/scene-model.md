@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-12-11
+verified: 2026-12-12
 ---
 
 # Canonical scene model
@@ -15,7 +15,7 @@ from Project Gutenberg #1533; the revision note records attribution and source.
 Historical `SCENE IV.` headings, `NAME.` cues, indented stage directions and
 continued speeches are parsed with exact character offsets and verse line breaks.
 The runtime source constant is tested against `data/scripts/macbeth-act-3-scene-4.txt`.
-Take A contains the source-derived dialogue and a neutral rehearsal setup. The
+Take A contains the source-derived dialogue and a candlelit fortress banquet hall. The
 optional authored staging creates Take B through normal overlay operations,
 including its four cameras. See [Macbeth walkthrough](/filmmakers/macbeth).
 
@@ -47,6 +47,39 @@ Fields (`ACTOR_KEYS`): `id`, `name`, `personality`, `emotion`, `character` (`'m'
 { "id": "rothier", "name": "Rothier", "character": "m", "currentAnimation": "Idle_Loop", "speed": 1, "loop": true,
   "position": [1.2, 0, -0.6], "rotation": [0, 3.14, 0], "posture": "sitting", "chair": "chair_w3" }
 ```
+
+## Candle fixtures and lighting cues
+
+Props of kind `candle` or `candelabrum` accept optional `lit: boolean` (default
+true); single candles may specify `mount: 'wall'`. Positions and `rotationY`
+remain ordinary canonical prop transforms. These fixtures implement `light` and
+`extinguish`; they have no actor pick-up or simulated ignition capability.
+
+A source action `{ id, actorId, type: 'propState', propId, lit: boolean,
+start?, anchor?, noteId? }` changes the candle's state at its scheduled start.
+`actorId` associates the cue with a timeline track; no hand animation or ownership
+change is implied. The latest enabled cue persists until another cue. Import and
+direction validation reject unsupported targets and non-boolean states. The 1 ms
+segment is an event carrier, independent of body freezes and path constraints.
+`evaluateSceneAt` returns `props[id].lit` and a deterministic `flameIntensity`
+derived from the stable prop ID and scene time. Neither derived field is written
+back into authored data. The renderer uses the same state for flames and lighting.
+
+## Banquet hall architecture
+
+A normal set piece `{ id, kind: 'banquet_hall', position, rotationY, scale }`
+instantiates the reusable 14 × 12 × 6 m shell. `HALL_PARTS` in
+`js/core/banquet-hall.js` defines wall, floor, beam and hearth solids shared by
+rendering and navigation. The open portal is represented by a gap below its
+lintel, not by an invisible full-room collider. The front wall is an inward-facing
+cutaway for the stage camera and remains an obstacle for blocking.
+
+`builtInLocations(scene)` derives `hall_portal`, `hall_niche`, `hall_service` and
+`hall_exit` from the shell's actual transform. The exit is marked offstage. Seats
+remain ordinary chair pieces, so the existing chair-side walk planning is used.
+Library table support surfaces respect position, rotation and vertical scale.
+Furniture, wall-mounted candles and actors are independent editable objects;
+moving the architecture does not silently reposition the cast or dressing.
 
 ## Prop
 

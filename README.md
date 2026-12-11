@@ -18,7 +18,7 @@ language into the same structured rules you can also build by hand.
 
 ## Script-to-Stage (v4)
 
-On first launch choose **Mit Macbeth anfangen**. Read Shakespeare's complete English Act III, Scene IV, build its neutral 3D rehearsal set in Take A, then create the authored staging in Take B. The source stays unchanged. See the [Macbeth walkthrough](docs/filmmakers/macbeth.md). Imports, empty stages and recent projects remain available.
+On first launch choose **Mit Macbeth anfangen**. Read Shakespeare's complete English Act III, Scene IV, build its candlelit fortress banquet hall in Take A, then create the authored staging in Take B. The source stays unchanged. See the [Macbeth walkthrough](docs/filmmakers/macbeth.md). Imports, empty stages and recent projects remain available.
 
 In **Inszenierung**, select a moment such as **Tischschlag** to jump to its actual compiled event. The inspector shows the selected action, its dialogue cue, editable offset and linked reactions. **Moment abspielen** rehearses a short range. In **Kamera**, select a thumbnail to fill the main monitor, adjust **Brennweite**, or choose **Shot anlegen**. **Vier Kameras** restores the four-monitor wall. All views share the same scene and clock.
 

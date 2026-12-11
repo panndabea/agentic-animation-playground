@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-12-11
+verified: 2026-12-12
 ---
 
 # Macbeth: vom Original zur Inszenierung
@@ -43,7 +43,11 @@ Kostümentwürfe einer Verfilmung übernommen.
 - Alle 56 Sprechblöcke werden mit Verweisen auf ihre Originalstellen übernommen.
 - Neun neutrale Mannequins vertreten Macbeth, Lady Macbeth, Ross, Lennox,
   den ersten Mörder, Banquos Geist, zwei Lords und einen Attendant.
-- Zwei Tischmodule und sechs Stühle bilden das Bankett; eine Kamera zeigt die Bühne.
+- Ein nächtlicher Festsaal mit hohen Steinwänden, spitzen Fenstern, Balken,
+  roten Stoffbahnen und Kamin bildet die Location. Zwei Tischmodule und sechs
+  Stühle bilden das Bankett; eine Kamera zeigt die Bühne.
+- Drei Tischleuchter mit je drei Kerzen, die Kerze an Banquos Platz und zwei
+  Wandkerzen geben warmes Licht. Kaltes Mondlicht ergänzt die Beleuchtung.
 - Es gibt noch keine Bewegungsregie. Mörder und Geist stehen an ihren Marken,
   sind zunächst aber ausgeblendet.
 
@@ -52,6 +56,19 @@ Lords und ein Attendant sind unsere ausdrücklich gekennzeichnete Einrichtung;
 Lord 1 spricht stellvertretend den gemeinsamen Lords-Text. Der Quellen-Breakdown
 führt die ursprünglichen Gruppen weiterhin mit offener Anzahl. Er wurde von Hand
 erstellt, ist mit überprüften Textbelegen versehen und benötigt keinen API-Key.
+
+Der Saal ist unsere Interpretation des im Original genannten Staatsraums. Seine
+Architektur und Kerzen werden als eigene Einrichtung ausgewiesen. Portal,
+Türnische, Bedienungsbereich und Korridor sind benannte Spielorte; die Gäste
+verlassen den Saal durch die tatsächliche Portalöffnung. Der Festsaal kann auch
+anderen Szenen aus der Architektur-Bibliothek hinzugefügt werden.
+
+Kerzen in **Besetzung & Objekte → Scene → Props** auswählen. Position, Höhe und
+Drehung sind veränderbar. **Zu Beginn angezündet** legt ihren Ausgangszustand
+fest. Lichtänderungen am Abspielkopf werden zuerst zur Vorschau geöffnet und
+anschließend mit Apply übernommen.
+
+![Festsaal mit Kerzen, Mondlicht und Kamin](/screenshots/banquet-hall.png)
 
 ## 3. Eine eigene Inszenierung anlegen
 
@@ -73,12 +90,18 @@ nicht auf Banquo ausgerichtet. Die Momentknöpfe springen unter anderem zu
 Sichtbarkeit wird aus dem Schedule ausgewertet und funktioniert auch beim
 direkten Springen oder Rückwärtsscrubben.
 
+Eine separate Director Note kennzeichnet unsere zusätzliche Lichtregie: Bei
+Banquos erster Erscheinung erlischt die Kerze neben seinem Platz. Diese Note
+kann deaktiviert werden; sie verändert Shakespeares Text nicht. Zurückspulen
+stellt den früheren Flammenzustand wieder her. Auch das Flackern ist an die
+Szenenzeit gebunden und bleibt beim Pausieren stehen.
+
 In **Kamera & Shots** stehen vier Einstellungen für Bankett, Macbeth,
 Lady Macbeth und Banquos Platz bereit. Diese Kameras gehören zu Take B;
 Take A behält seine einzelne Übersicht. Das Projekt lässt sich einschließlich
 Original, Takes und Inszenierung als JSON exportieren und wieder importieren.
 
-![Banquo erscheint im Probenset](/screenshots/macbeth-stage.png)
+![Banquo erscheint im kerzenbeleuchteten Festsaal](/screenshots/macbeth-stage.png)
 
 ![Vier Kameras der eigenen Inszenierung](/screenshots/macbeth-cameras.png)
 
@@ -88,9 +111,12 @@ Der vollständige Text dauert mit dem Standard-Sprechtempo ungefähr acht Minute
 das ist keine gekürzte Demo. Die Dauer wird aus dem Schedule berechnet und ändert
 sich bei Sprechtempo- oder Timingänderungen. Die erste Inszenierung benutzt
 vorhandene Geh-, Sitz- und Blickfunktionen. Der Geist erscheint als normaler
-Mannequin ohne Transparenzeffekt. Historisches Schloss, Kostüme, Speisen, Wein,
-Blut und differenzierte Gesichtsmimik fehlen noch. Der letzte Abgang wird durch
-Ausblenden dargestellt. Für geänderte Textrevisionen gelten die vorbereiteten
+Mannequin ohne Transparenzeffekt. Der Saal ist ein eigener, stilisierter Entwurf,
+keine historische Rekonstruktion. Kostüme, Speisen, Wein, Blut und differenzierte
+Gesichtsmimik fehlen noch. Kerzen werden als Lichtcue geschaltet, ohne
+Anzündanimation. Die Kaminflammen sind stilisierte, statische Geometrie. Leuchter
+werfen aus Leistungsgründen keine eigenen dynamischen Schatten. Die letzten
+Abgänge werden durch Ausblenden dargestellt. Für geänderte Textrevisionen gelten die vorbereiteten
 Bühnen- und Regieoperationen nicht automatisch; sie müssen neu abgeleitet werden.
 
 Der frühere kopierte moderne Beispieltext ist aus den ausgelieferten
