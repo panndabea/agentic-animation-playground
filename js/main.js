@@ -459,7 +459,7 @@ function syncSet() {
   if (want && !app.setView) { app.setView = buildCrisisRoom(); stage.scene.add(app.setView); }
   if (want) syncCrisisRoom(app.setView, app.scene);
   if (!want && app.setView) { stage.scene.remove(app.setView); app.setView.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); app.setView = null; }
-  stage.setEnvironment(want ? 'set' : 'studio');
+  stage.setEnvironment(want ? 'set' : app.scene.setPieces?.some((p) => p.kind === 'banquet_hall') ? 'banquet_hall' : 'studio');
   const props = app.scene.props || [];
   const key = propsKey(props);
   if (app.propsView && (app.propsView.key !== key || !props.length)) { app.propsView.dispose(); app.propsView = null; }

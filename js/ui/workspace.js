@@ -44,8 +44,8 @@ export function initWorkspace(app) {
     app.commit(macbethScene(), { label: 'Macbeth: Originaltext in ein Probenset übertragen' });
     app.updateTake(app.take().id, { name: '3D-Grundszene', description: 'Originaldialog, Besetzung und Probenset; noch keine Bewegungsregie.' });
     app.seek(0); app.select('macbeth'); app.workflow?.setStep('stage');
-    app.stage.camera.position.set(0, 5, 12);
-    app.stage.controls.target.set(0, 1, 0); app.stage.controls.update();
+    app.stage.camera.position.set(0, 4, 12.5);
+    app.stage.controls.target.set(0, 2, -.5); app.stage.controls.update();
   };
   app.stageMacbeth = () => {
     if (app.project.template !== 'macbeth' || app.scene.meta?.demo !== 'macbeth') return;

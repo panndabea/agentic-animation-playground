@@ -19,6 +19,7 @@ export const CONDITIONS = ['reaching', 'busy', 'walking'];
 export const MAX_ACTORS = 12;
 export const BLOCKING_TYPES = ['turn', 'lookAt', 'hold'];
 export const VISIBILITY_TYPE = 'visibility';
+export const PROP_STATE_TYPE = 'propState';
 export const FADE_S = 0.25;
 export const DEFAULT_LOOKAT_S = 2.5;
 export const DEFAULT_FREEZE_S = 1.5;
@@ -324,6 +325,12 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
   // In-place blocking steps: turn the body, look at something, or hold the current pose.
   function buildBlocking(spec, base) {
     const c = chain.get(base.actorId);
+    if (spec.type === PROP_STATE_TYPE) {
+      const prop = scene.props?.find((p) => p.id === spec.propId);
+      if (!prop || !can(prop, 'light') || typeof spec.lit !== 'boolean') { warnings.push(`${base.id}: propState needs a candle prop and boolean lit`); return null; }
+      return { ...base, type: PROP_STATE_TYPE, propId: spec.propId, lit: spec.lit, markers: [], duration: .001,
+        semantic: base.semantic || (spec.lit ? 'light' : 'extinguish') };
+    }
     if (spec.type === VISIBILITY_TYPE) {
       if (typeof spec.visible !== 'boolean') { warnings.push(`${base.id}: visibility needs a boolean visible`); return null; }
       return { ...base, type: VISIBILITY_TYPE, visible: spec.visible, markers: [], duration: 0.001,
@@ -427,7 +434,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
       anchor: action.anchor || null, anchorEvent: cause, noteId: action.noteId || null, patchedBy: action.patchedBy || null,
       semantic: action.semantic || null, label: action.label || null,
       startTime: anchorTime !== null ? anchorTime : Number(action.start) || 0 };
-    const seg = BLOCKING_TYPES.includes(action.type) || action.type === VISIBILITY_TYPE ? buildBlocking(action, base) : buildBody(action, action.actorId, base);
+    const seg = BLOCKING_TYPES.includes(action.type) || [VISIBILITY_TYPE, PROP_STATE_TYPE].includes(action.type) ? buildBlocking(action, base) : buildBody(action, action.actorId, base);
     if (!seg) return true;
     delete seg.startTime;
     if (anchorTime !== null) seg.start = action.anchor.align === 'end' ? anchorTime - seg.duration : anchorTime;
@@ -483,7 +490,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
     const active = segments.filter((s) => s.actorId === actorId && s.start <= t + 1e-9 && t < s.end - 1e-9);
     if (cond === 'reaching') return active.some((s) => s.type === 'gesture' && s.gesture === 'reach');
     if (cond === 'walking') return active.some((s) => s.type === 'walk');
-    if (cond === 'busy') return active.some((s) => s.type !== 'lookAt' && s.type !== 'freeze' && s.type !== VISIBILITY_TYPE) || isBusyBase(actorId);
+    if (cond === 'busy') return active.some((s) => !['lookAt', 'freeze', VISIBILITY_TYPE, PROP_STATE_TYPE].includes(s.type)) || isBusyBase(actorId);
     return true;
   }
   const isBusyBase = (actorId) => !!actors.get(actorId)?.business;
@@ -619,7 +626,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
         delete seg.after;
         seg.end = seg.start + seg.duration;
         addSegment(seg);
-        const overlap = segments.filter((s) => s.actorId === c.actorId && s !== seg && s.type !== 'lookAt' && s.type !== VISIBILITY_TYPE && s.start < seg.end && s.end > seg.start && s.type !== 'walk');
+        const overlap = segments.filter((s) => s.actorId === c.actorId && s !== seg && !['lookAt', VISIBILITY_TYPE, PROP_STATE_TYPE].includes(s.type) && s.start < seg.end && s.end > seg.start && s.type !== 'walk');
         for (const s of overlap) { s.plannedDuration ??= s.duration; s.plannedEnd ??= s.end; s.interruptedAt = Math.max(s.start, seg.start); s.end = Math.max(s.start, seg.start); s.duration = s.end - s.start; }
       }
     }
@@ -658,7 +665,7 @@ function compileOnce(sceneIn, clipDuration, clipMarkers, hints, navigation) {
         if (until < natural - 1e-9) { f.releasedBy = later.find((s) => s.start === until)?.id || null; f.holdUntilReleased = false; }
         else if (f.releasedBy && !f.open) { f.releasedBy = null; f.holdUntilReleased = f.configured >= 1e6; }
         for (const s of segments) {
-          if (s.actorId !== f.actorId || s === f || s.type === 'lookAt' || s.type === VISIBILITY_TYPE || s.type === 'freeze' || s.type === 'release') continue;
+          if (s.actorId !== f.actorId || s === f || ['lookAt', VISIBILITY_TYPE, PROP_STATE_TYPE, 'freeze', 'release'].includes(s.type)) continue;
           if (s.start < f.start - 1e-9 && s.end > f.start + 1e-9) {
             s.interruptedAt = f.start; s.interruptedBy = f.id; s.plannedEnd ??= s.end; s.plannedDuration ??= s.duration; s.end = f.start; s.duration = s.end - s.start;
             for (const e of events) if (e.segmentId === s.id && e.time > f.start + 1e-9 && e.kind !== 'state') removed.add(e.id);

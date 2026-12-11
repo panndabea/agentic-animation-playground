@@ -2,6 +2,7 @@
 // screenplay elements without an asset. Placeholders are deliberately crude.
 import * as THREE from 'three';
 import { PIECE_PARTS, PLANTER_LEAF, PLACEHOLDER_SIZE } from '../core/spatial.js';
+import { buildBanquetHall } from './banquet-hall.js';
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
 const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; };
@@ -19,6 +20,7 @@ function label(text) {
 }
 
 const BUILD = {
+  banquet_hall: buildBanquetHall,
   placeholder: (p) => {
     const g = new THREE.Group();
     const m = new THREE.Mesh(new THREE.BoxGeometry(PLACEHOLDER_SIZE, PLACEHOLDER_SIZE, PLACEHOLDER_SIZE), new THREE.MeshBasicMaterial({ color: 0xf0a14a, wireframe: true }));
@@ -38,7 +40,7 @@ for (const [kind, parts] of Object.entries(PIECE_PARTS)) BUILD[kind] = () => {
   }
   return g;
 };
-export const PIECE_KINDS = [...Object.keys(PIECE_PARTS), 'placeholder'];
+export const PIECE_KINDS = [...Object.keys(PIECE_PARTS), 'banquet_hall', 'placeholder'];
 
 export class SetPiecesView {
   constructor(scene3d) { this.root = new THREE.Group(); this.root.name = 'set-pieces'; scene3d.add(this.root); this.objs = new Map(); }

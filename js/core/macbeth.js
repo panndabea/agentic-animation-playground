@@ -3,6 +3,7 @@
 import { MACBETH_SOURCE, MACBETH_TITLE } from './macbeth-source.js';
 import { parseScreenplay } from './screenplay.js';
 import { makeCamera, lookAtRotation } from './camera.js';
+import { banquetHallPreset, HALL_MARKS } from './banquet-hall.js';
 
 const CAST = [
   ['macbeth', 'Macbeth', [0, 0, 2.5], null, Math.PI],
@@ -12,12 +13,13 @@ const CAST = [
   ['lord_1', 'Lord 1 · Sprecher der Lords', [-1.4, 0, -1.3], 'chair_lord_1', 0],
   ['lord_2', 'Lord 2', [1.4, 0, -1.3], 'chair_lord_2', 0],
   ['attendant', 'Attendant · Stellvertretung', [-4.3, 0, -2.6], null, Math.PI / 2],
-  ['murderer', 'First Murderer', [-4.6, 0, 3], null, Math.PI / 2],
+  ['murderer', 'First Murderer', HALL_MARKS.hall_portal.position, null, Math.PI / 2],
   ['banquo_ghost', 'Ghost of Banquo', [3.2, 0, 0], 'chair_macbeth', -Math.PI / 2],
 ];
 const SPEAKERS = { MACBETH: 'macbeth', 'LADY MACBETH': 'lady_macbeth', ROSS: 'ross', LENNOX: 'lennox', LORDS: 'lord_1', MURDERER: 'murderer' };
 
 export function macbethScene() {
+  const hall = banquetHallPreset();
   const parsed = parseScreenplay(MACBETH_SOURCE).scenes[0];
   const dialogue = parsed.elements.filter((e) => e.type === 'dialogue').map((e, i) => {
     if (!SPEAKERS[e.speaker]) throw new Error(`Unknown Macbeth speaker: ${e.speaker}`);
@@ -25,20 +27,21 @@ export function macbethScene() {
       sourceStart: e.start, sourceEnd: e.end };
   });
   const scene = {
-    meta: { title: MACBETH_TITLE, demo: 'macbeth', template: 'macbeth', set: 'studio',
-      description: 'Ungekürzter Originaltext · Shakespeare, III.4. Schlichtes Probenset; Positionen und Gruppengrößen sind eigene Einrichtung.' },
-    actors: CAST.map(([id, name, position, chair, yaw]) => ({ id, name, position, rotation: [0, yaw, 0],
+    meta: { title: MACBETH_TITLE, demo: 'macbeth', template: 'macbeth', set: 'banquet_hall',
+      description: 'Ungekürzter Originaltext · Shakespeare, III.4. Nächtlicher Festsaal; Architektur, Kerzen, Positionen und Gruppengrößen sind eigene Einrichtung.' },
+    actors: CAST.map(([id, name, position, chair, yaw]) => ({ id, name, position: [...position], rotation: [0, yaw, 0],
       character: id === 'lady_macbeth' ? 'f' : 'm', emotion: 'neutral', personality: '',
       currentAnimation: 'Idle_Loop', speed: 1, loop: true, posture: chair ? 'sitting' : 'standing',
       ...(chair ? { chair } : {}), ...(['murderer', 'banquo_ghost'].includes(id) ? { visible: false } : {}) })),
-    dialogue, actions: [], rules: [], props: [],
+    dialogue, actions: [], rules: [], props: hall.props,
     setPieces: [
+      ...hall.setPieces,
       ...[-1.2, 1.2].map((x, i) => ({ id: `banquet_table_${i}`, kind: 'table', name: 'Banketttisch', position: [x, 0, 0], rotationY: 0 })),
       ...CAST.filter((c) => c[3]).map(([, , position, id, rotationY]) => ({ id, kind: 'chair', name: id === 'chair_macbeth' ? 'Macbeths Platz' : 'Stuhl', position: [...position], rotationY })),
     ],
     groups: { guests: ['ross', 'lennox', 'lord_1', 'lord_2'], attendants: ['attendant'] },
-    notes: [{ id: 'mb_setup', text: 'Eigene Einrichtung: zwei unbenannte Lords und ein Attendant vertreten die Gruppen des Originals (Anzahl dort offen). Lords-Text spricht Lord 1. Neutrale Mannequins, kein historisches Kostüm. Wein, Speisen und Blut sind noch nicht dargestellt.', enabled: true, source: 'manual' }],
-    cameras: [camera('camera_01', 'Bühnenübersicht', [8, 6, 10], [0, 1, 0], 35)],
+    notes: [{ id: 'mb_setup', text: 'Eigene Einrichtung: nächtlicher Festsaal mit Portal, Kamin und Kerzen. Zwei Lords und ein Attendant vertreten die Gruppen des Originals (Anzahl offen). Lords-Text spricht Lord 1. Neutrale Mannequins, kein historisches Kostüm. Wein, Speisen und Blut sind noch nicht dargestellt.', enabled: true, source: 'manual' }],
+    cameras: [camera('camera_01', 'Bühnenübersicht', [5.8, 4.8, 5.4], [0, 1, 0], 35)],
   };
   return scene;
 }
@@ -50,6 +53,7 @@ function camera(id, name, position, target, focalLengthMm) {
 /** Adds the author's interpretation to a copy; callers choose when to apply it. */
 export function stageMacbeth(base) {
   const scene = structuredClone(base);
+  const hall = scene.setPieces?.some((p) => p.kind === 'banquet_hall');
   const parsed = parseScreenplay(MACBETH_SOURCE).scenes[0].elements;
   const line = (excerpt) => {
     const l = scene.dialogue.find((x) => x.text.includes(excerpt));
@@ -69,11 +73,16 @@ export function stageMacbeth(base) {
   const walk = (id, actorId, to, anchor, label) => action(id, actorId, { type: 'walk', to, anchor, speedMps: 1, label });
   const look = (id, actorId, target, anchor, durationMs = 5000) => action(id, actorId, { type: 'lookAt', lookAtActorId: target, anchor, durationMs });
   show('murderer_enter', 'murderer', true, sourceCue('Enter first Murderer'), 'Mörder an der Tür');
-  walk('private_report', 'macbeth', [-3.5, 0, 2.5], cue('Be large in mirth'), 'Macbeth nimmt den Mörder beiseite');
+  walk('private_report', 'macbeth', hall ? 'hall_niche' : [-3.5, 0, 2.5], cue('Be large in mirth'), 'Macbeth nimmt den Mörder beiseite');
   look('report', 'macbeth', 'murderer', cue('There’s blood upon thy face.'), 15000);
   show('murderer_exit', 'murderer', false, sourceCue('Exit Murderer'), 'Mörder geht');
   walk('return', 'macbeth', [3.2, 0, 1.5], cue('My royal lord,'), 'Macbeth kehrt an seinen Platz zurück');
   show('ghost_appears', 'banquo_ghost', true, sourceCue('The Ghost of Banquo rises'), 'Banquo erscheint');
+  if (scene.props?.some((p) => p.id === 'banquo_candle')) {
+    scene.notes.push({ id: 'mb_candle_direction', text: 'Eigene optionale Regieidee: Bei Banquos erster Erscheinung erlischt die Kerze neben seinem Platz. Diese Lichtregie steht nicht im Originaltext. Zum Abschalten diese Note deaktivieren.', enabled: true, source: 'manual' });
+    action('candle_extinguishes', 'macbeth', { type: 'propState', propId: 'banquo_candle', lit: false, noteId: 'mb_candle_direction',
+      anchor: { actionId: 'mb_ghost_appears', event: 'start' }, label: 'Kerze an Banquos Platz erlischt' });
+  }
   look('recognition', 'macbeth', 'banquo_ghost', cue('The table’s full.'), 18000);
   walk('recoil', 'macbeth', [4.1, 0, 2.8], cue('Which of you have done this?'), 'Macbeth weicht zurück');
   for (const id of scene.groups.guests) {
@@ -92,16 +101,16 @@ export function stageMacbeth(base) {
   for (const [i, id] of [...scene.groups.guests, 'attendant'].entries()) {
     const actor = scene.actors.find((a) => a.id === id);
     if (actor.chair) action(`leave_seat_${id}`, id, { clip: 'Sitting_Exit', posture: 'standing', anchor: cue('A kind good night to all!', 'end', i * 150), semantic: 'stand_up' });
-    walk(`exit_${id}`, id, [i * .8 - 1.6, 0, 5], actor.chair ? { actionId: `mb_leave_seat_${id}`, event: 'complete' } : cue('A kind good night to all!', 'end'), 'Gäste verlassen das Bankett');
+    walk(`exit_${id}`, id, hall ? 'hall_exit' : [i * .8 - 1.6, 0, 5], actor.chair ? { actionId: `mb_leave_seat_${id}`, event: 'complete' } : cue('A kind good night to all!', 'end'), 'Gäste verlassen das Bankett');
     show(`offstage_${id}`, id, false, { actionId: `mb_exit_${id}`, event: 'complete' }, 'Abgang');
   }
   look('aftermath', 'macbeth', 'lady_macbeth', cue('It will have blood,'), 20000);
   for (const id of ['macbeth', 'lady_macbeth']) show(`final_${id}`, id, false, sourceCue('[_Exeunt._]'), 'Schlussabgang');
   scene.cameras = [
-    camera('camera_01', 'MB-A · Bankett / Totale', [8, 5, 9], [0, 1, 0], 35),
-    camera('camera_02', 'MB-B · Macbeth / Kontrollverlust', [7.6, 2.1, 6.3], [3.8, 1.45, 2.4], 50),
+    camera('camera_01', 'MB-A · Bankett / Totale', [5.8, 4.8, 5.4], [0, 1, 0], 35),
+    camera('camera_02', 'MB-B · Macbeth / Kontrollverlust', [6.1, 2.1, 4.4], [3.8, 1.45, 2.4], 50),
     camera('camera_03', 'MB-C · Lady Macbeth / Fassade', [1, 2.1, 4], [-3.2, 1.3, 0], 50),
-    camera('camera_04', 'MB-D · Banquos Platz', [6.8, 2.1, 3.8], [3.2, 1.2, 0], 50),
+    camera('camera_04', 'MB-D · Banquos Platz', [5.8, 2.1, 3.4], [3.2, 1.2, 0], 50),
   ];
   return scene;
 }

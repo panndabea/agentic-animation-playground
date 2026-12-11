@@ -3,6 +3,8 @@
 // playing, seeking and scrubbing backwards all return identical results.
 import { actorStateAt } from './schedule.js';
 import { walkPlacement } from './trajectory.js';
+import { can } from './props.js';
+import { flameIntensity } from './banquet-hall.js';
 
 export function placementAt(schedule, actor, t, depth = 0) {
   let position = [...(actor.position || [0, 0, 0])];
@@ -49,7 +51,8 @@ export function postureAt(schedule, actor, t) {
 }
 
 export function propsAt(schedule, scene, t) {
-  const props = new Map((scene.props || []).map((p) => [p.id, { id: p.id, kind: p.kind, owner: null, hand: null, position: [...p.position], rotationY: p.rotationY || 0 }]));
+  const props = new Map((scene.props || []).map((p) => [p.id, { id: p.id, kind: p.kind, owner: null, hand: null, position: [...p.position], rotationY: p.rotationY || 0,
+    ...(can(p, 'light') ? { lit: p.lit !== false } : {}) }]));
   for (const e of schedule.events) {
     if (e.time > t + 1e-9) break;
     if (!e.prop || e.rejected) continue;
@@ -58,6 +61,10 @@ export function propsAt(schedule, scene, t) {
     if (e.prop.op === 'attach') Object.assign(p, { owner: e.prop.actorId, hand: e.prop.hand || 'r', since: e.time });
     else if (e.prop.op === 'place') Object.assign(p, { owner: null, hand: null, position: [...e.prop.position] });
   }
+  for (const s of schedule.segments.filter((s) => s.type === 'propState' && s.start <= t).sort((a, b) => a.start - b.start)) {
+    const p = props.get(s.propId); if (p && can(p, 'light')) p.lit = s.lit;
+  }
+  for (const p of props.values()) if (p.lit !== undefined) p.flameIntensity = p.lit ? flameIntensity(p.id, t) : 0;
   return props;
 }
 

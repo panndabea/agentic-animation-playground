@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-12-12
 ---
 
 # Smart Props & Physical Business (v7)
@@ -21,11 +21,34 @@ physics engine is involved.
 | laptop | approach, typeLaptop |
 | cable | holdEndpoint, cableWork |
 | screen | lookAtTarget, pointTarget |
+| candle, candelabrum | light, extinguish (scheduled lighting; placement in the editor) |
 | table / chair (set) | supportSurface, contactTarget, tableSlam / sit, stand, occupancy |
 
 The prop inspector (select a prop in Scene → Props) shows its kind, its capabilities, the
 owner and hand at the playhead, the actions that use it and their notes. It only offers
 buttons for capabilities the prop has. Each button opens the normal Director proposal.
+
+## Candles and banquet-hall placement
+
+Macbeth's hall includes three three-armed table leuchters, a single candle beside
+Banquo's place and two wall candles. Select a candle in **Besetzung & Objekte →
+Scene → Props**. **Zu Beginn angezündet** edits its initial state; position,
+height and rotation move the fixture. **Am Abspielkopf anzünden/löschen** opens a
+validated cue preview; nothing changes until Apply.
+
+Lighting is evaluated from the schedule. Rewinding restores a flame that has not
+yet been extinguished, and a Take-local change leaves Take A untouched. Flame
+variation depends only on prop ID and scene time, so paused frames and exported
+scene replay do not drift. The optional Banquo cue is our own direction, carried
+by a separate Director Note that can be disabled. These fixtures do not advertise
+actor pick-up or an ignition clip.
+
+The hall itself is an **Architecture** library asset. It has an open side portal,
+solid walls, a hearth and derived named marks. Tables and chairs remain movable
+canonical objects. Architectural transforms update the same footprints used by
+the renderer, navigation and Blocking Board. Library tables are support surfaces,
+including after rotation and scaling. The shell's front wall is visually cut
+away from the exterior stage view; it still blocks actor paths.
 
 ## Phases and events
 

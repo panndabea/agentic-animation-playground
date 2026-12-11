@@ -84,7 +84,7 @@ export function initLibrary(app) {
     const item = (text, on, onclick, extra) => h('li', {}, h('button', { type: 'button', class: `tree-item${sel(on)}`, onclick }, text, extra));
     fill($('scene-tree'), h('ul', { class: 'tree', 'aria-label': 'Scene hierarchy' },
       h('li', {}, h('strong', {}, s.meta?.title || app.project?.title || 'Scene')),
-      group('Location', [item(s.meta?.set === 'eibsee_crisis_room' ? 'Eibsee crisis room' : 'Neutral studio', false, () => show('library'))]),
+      group('Location', [item(s.setPieces?.some((p) => p.kind === 'banquet_hall') ? 'Nächtlicher Festsaal' : s.meta?.set === 'eibsee_crisis_room' ? 'Eibsee crisis room' : 'Neutral studio', false, () => show('library'))]),
       group('Characters', s.actors.map((a) => item(a.name, a.id === app.selectedId, () => app.select(a.id), h('span', { class: 'dot', style: { background: app.actorColor(a.id) } })))),
       group('Props', (s.props || []).map((p) => item(p.label || p.id, p.id === app.selectedPiece, () => app.selectPiece(p.id)))),
       group('Set pieces', (s.setPieces || []).filter((p) => p.kind !== 'preset_placement').map((p) => item(p.kind === 'placeholder' ? `⚠ ${p.label || p.name}` : p.name, p.id === app.selectedPiece, () => app.selectPiece(p.id)))),
@@ -99,6 +99,16 @@ export function initLibrary(app) {
     const acts = app.scene.actions.filter((a) => a.propId === it.id);
     const notes = (app.scene.notes || []).filter((n) => acts.some((a) => a.noteId === n.id));
     const actorSel = h('select', { id: 'prop-actor', 'aria-label': 'Actor' }, app.scene.actors.map((a) => h('option', { value: a.id, selected: a.id === (st.owner || app.selectedId) }, a.name)));
+    if (caps.includes('light')) {
+      const cue = (lit) => app.proposeDirection({ summary: `${it.label || it.id}: ${lit ? 'anzünden' : 'löschen'}`,
+        actions: [{ id: `candle_${Date.now().toString(36)}`, actorId: actorSel.value, type: 'propState', propId: it.id, lit, start: Math.round(app.time * 100) / 100, label: `${it.label || it.id} ${lit ? 'anzünden' : 'löschen'}` }] }, 'json');
+      return h('div', { class: 'prop-info' }, h('p', { id: 'candle-state' }, (st.lit ?? it.lit !== false) ? 'Kerze brennt' : 'Kerze ist aus'),
+        h('label', { class: 'field-inline' }, h('input', { id: 'candle-initial-lit', type: 'checkbox', checked: it.lit !== false, onchange: (e) => app.edit((s) => { s.props.find((p) => p.id === it.id).lit = e.target.checked; }) }), 'Zu Beginn angezündet'),
+        h('p', { class: 'note' }, 'Leuchter über Position und Höhe umstellen. Lichtänderungen am Abspielkopf werden zuerst zur Vorschau geöffnet.'),
+        actorSel, h('div', { class: 'btn-row' },
+          h('button', { id: 'prop-light', type: 'button', disabled: !app.scene.actors.length, onclick: () => cue(true) }, 'Am Abspielkopf anzünden'),
+          h('button', { id: 'prop-extinguish', type: 'button', disabled: !app.scene.actors.length, onclick: () => cue(false) }, 'Am Abspielkopf löschen')));
+    }
     const propose = (label, steps) => {
       const actorId = actorSel.value; const name = app.actorName(actorId);
       app.proposeDirection({ summary: `${name}: ${label}.`, note: { text: `${name}: ${label}.`, scope: { actors: [actorId] } },
@@ -146,7 +156,7 @@ export function initLibrary(app) {
       it.kind === 'placeholder' ? h('p', { class: 'note warn' }, 'Asset not found. This placeholder only marks the position of a screenplay element and supports no interactions. Pick an asset in Breakdown.') : null,
       prop ? propInfo(it) : null,
       it.sourceId ? h('p', { class: 'note' }, `From the screenplay element “${it.sourceId}”.`) : null,
-      h('div', { class: 'row' }, num('X', it.position[0], (v) => setNum('position', 0, v)), num('Z', it.position[2], (v) => setNum('position', 2, v)), num('Rot °', (it.rotationY || 0) * 180 / Math.PI, (v) => setNum('rotationY', 0, v))),
+      h('div', { class: 'row' }, num('X', it.position[0], (v) => setNum('position', 0, v)), prop ? num('Höhe', it.position[1], (v) => setNum('position', 1, v)) : null, num('Z', it.position[2], (v) => setNum('position', 2, v)), num('Rot °', (it.rotationY || 0) * 180 / Math.PI, (v) => setNum('rotationY', 0, v))),
       !prop ? h('div', { class: 'row' }, num('Scale', (it.scale || [1, 1, 1])[0], (v) => app.edit((s) => { s.setPieces.find((y) => y.id === it.id).scale = [v, v, v].map((x) => Math.max(0.1, x)); }))) : null,
       h('div', { class: 'btn-row', role: 'toolbar', 'aria-label': 'Transform' },
         ['translate', 'rotate', ...(prop ? [] : ['scale'])].map((m) => h('button', { type: 'button', 'aria-pressed': String(tool === m), onclick: () => { tool = m; renderPiece(); } }, { translate: 'Move', rotate: 'Rotate', scale: 'Scale' }[m]))),
@@ -169,6 +179,12 @@ export function initLibrary(app) {
   app.on('scene', () => { if (pane === 'scene') renderTree(); if (app.selectedPiece && !findItem(app.selectedPiece)) app.selectPiece(null); else renderPiece(); });
   app.on('select', () => { if (pane === 'scene') renderTree(); });
   app.on('piece', () => { renderPiece(); if (pane === 'scene') renderTree(); });
+  app.on('frame', () => {
+    const el = $('candle-state'); const state = app.sceneState?.props?.[app.selectedPiece];
+    if (!el || state?.lit === undefined) return;
+    const text = state.lit ? 'Kerze brennt' : 'Kerze ist aus';
+    if (el.textContent !== text) el.textContent = text;
+  });
   app.on('mode', renderPiece);
   show(app.scene.actors.length || !app.project || app.project.kind !== 'blank' ? 'animations' : 'library');
   return { show, gizmoBusy: () => tc.dragging || (tc.object && tc.axis !== null), renderPiece };

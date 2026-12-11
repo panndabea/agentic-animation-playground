@@ -43,7 +43,7 @@ test('staging preserves original dialogue, source offsets, and the base Take A',
   for (const l of directed.dialogue) assert.equal(l.text, MACBETH_SOURCE.slice(l.sourceStart, l.sourceEnd));
   const { scene, stale } = applyOverlay(base, diffScenes(base, directed));
   assert.deepEqual(stale, []); assert.deepEqual(scene, directed);
-  assert.ok(directed.actions.every((a) => a.noteId === 'mb_direction'));
+  assert.ok(directed.actions.every((a) => directed.notes.some((n) => n.id === a.noteId && n.source === 'manual')));
   assert.ok(directed.actions.filter((a) => base.groups.guests.includes(a.actorId)).every((a) => a.lookAtActorId !== 'banquo_ghost'));
 });
 
