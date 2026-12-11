@@ -5,6 +5,12 @@ verified: 2026-11-18
 
 # Scene 90 (KREUZZUG) — requirement traceability
 
+> Historical acceptance record. The original screenplay sample has been removed.
+> The public example is now [Macbeth](/filmmakers/macbeth). Regression tests retain
+> their historical IDs with independently written equipment-rehearsal dialogue;
+> original-text and public-loading requirements below are superseded.
+
+
 Sources: PRD v2 addendum "Scene 90", *Agentic Previs Detailed Brief* (M. Weigert,
 v002) and *UX- und Systemarchitektur für eine agentische Film-Previsualisierung*.
 Status: ✅ done and verified · ◐ partial (see note) · ✗ not done.

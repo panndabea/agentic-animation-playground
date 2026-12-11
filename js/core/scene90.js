@@ -1,6 +1,6 @@
-// Scene 90 — INT. EIBSEE HOTEL CRISIS ROOM — DAY (KREUZZUG, current draft).
-// Dialogue is verbatim from the screenplay page in the Agentic Previs Detailed Brief,
-// in original order. Business follows the action lines; director notes add to it.
+// Legacy mechanical regression fixture. Original synthetic rehearsal dialogue.
+// Stable IDs preserve existing timeline, prop and navigation regression coverage.
+// The former screenplay sample has been removed; Macbeth is the public example.
 import { CHAIRS, TABLE, LOCATIONS, SCREEN_DEFAULT } from './set90.js';
 import { lookAtRotation } from './camera.js';
 
@@ -63,63 +63,56 @@ export function scene90() {
 
   const L = (id, speaker, text, o = {}) => ({ id, speaker, text, ...o });
   const dialogue = [
-    L('l01', 'lackner', 'Gentlemen. Sit. Name tags are prepped. You know who I am. This is now our communications hub. I’m taking command of the crisis team.',
+    L('l01', 'lackner', "Welcome to the equipment rehearsal. Please check the labels beside your seats. We will run the same sequence twice and compare the results together.",
       { anchor: { actionId: 'lackner_enter', event: 'complete', offsetMs: 300 } }),
-    L('l02', 'lackner', 'We need a situation overview. Falk— the map. Get everyone up to speed.', { gap: 1.2 }),
-    L('l03', 'falk', 'The cogwheel train tunnel. Splits here. At 2,525 meters, the new Rosi Tunnel breaks off. That’s the last nine hundred meters of the track. Skiers go straight to the Platt. The old line keeps going up to the Schneefernerhaus at 2,650. Used to be a hotel, it\'s a climate lab now.', { gap: 1.0 }),
-    L('l04', 'lackner', 'I know it. We held our climate summit there.', { parenthetical: 'proud of himself' }),
-    L('l05a', 'falk', 'Right. Our train’s buried in siding four. Just before the Rosi split.', { parenthetical: 'not impressed' }),
-    L('l05b', 'falk', 'Worst possible spot. Tunnel’s blocked. If it’d happened in the other tunnel, we could still run the railway, get people down. But now? Only two cable cars are operational. We locked down ours for the rescue op. Everyone\'s evacuating via the Austrian cable car. But to get there, the skiers first need to use the Glacier cable car up to the summit station. That\'s the first bottleneck. Can only transport 90 persons at once and 1,000 per hour. That’s the situation.',
+    L('l02', 'lackner', "Falk, begin with the display check. Describe the test route before we move any equipment.", { gap: 1.2 }),
+    L('l03', 'falk', "The diagram is a rehearsal layout. The blue route connects the entrance to the display. The green route passes behind the chairs and continues to the side desk. Keep both routes clear throughout the exercise. This is a timing test rather than a real incident. Nobody needs to hurry. We will measure each movement against the same reference cue.", { gap: 1.0 }),
+    L('l04', 'lackner', "I can see the diagram from here. Let us use that as the reference for this run.", { parenthetical: 'proud of himself' }),
+    L('l05a', 'falk', "The first check measures how long it takes each operator to identify the marked station on the display.", { parenthetical: 'not impressed' }),
+    L('l05b', 'falk', "For the second check we use a slower sequence. Each person waits for the previous cue before beginning. The technician follows the outer route with the cable. The seated operators remain at their stations. We need enough time to see the beginning, contact and completion of every individual movement. If a cue overlaps another task, write it down instead of trying to correct it during the rehearsal. After the run we will compare the recorded schedule with the diagram and make a separate revision. Please keep the original version available so that we can repeat the comparison later.",
       { parenthetical: 'a beat', gap: 0.8 }),
-    L('l06', 'lackner', 'Before we talk about calling in the military, which is always a nightmare, tell me this, Falk: How in the hell did this happen?', { gap: 2.0 }),
-    L('l07a', 'falk', 'It can\'t. The entire mountain is constantly scanned for georisks. Last time was November. No signs of water ingress, no seismic activity today. Environment Ministry confirmed.', { gap: 1.0 }),
-    L('l07b', 'falk', 'However -- The measuring station at Schneefernerhaus recorded two highly unusual spikes.', { parenthetical: 'a beat', gap: 0.8 }),
-    L('l08', 'falk', 'The Schneefernerhaus curve shows two little blips around 12:20. Other twenty-six Bavarian stations? Flat as Kansas.', { gap: 1.2 }),
-    L('l09', 'falk', 'Herr Ministerpräsident, we have to assume one or more explosions caused the rockfall.', { gap: 1.6 }),
-    L('l10', 'lackner', 'Explosions? You’re saying someone blew up the tunnel?', { gap: 1.0 }),
-    L('l11', 'falk', 'Exactly. And since it wasn’t us...it was somebody else.'),
-    L('l12', 'lackner', 'That\'s insane! You can\'t come in here with that!', { parenthetical: 'erupting' }),
-    L('l13', 'falk', 'It\'s the only explanation -- that tunnel doesn\'t just collapse.'),
-    L('l14', 'lackner', 'I\'d say that too if I built it and was responsible for its stability.'),
-    L('l15', 'falk', 'But in this case, it\'s also true. I didn\'t build it, the Tunnel’s eighty years old.'),
-    L('l16', 'bierpriegl', 'Explosion or collapse, doesn’t matter. There are two hundred-plus people trapped up there. We need to get them out.', { gap: 3.0 }),
-    L('l17', 'rothier', 'Hold on. If it was an explosion... it’s an attack. There could be more.', { gap: 1.0 }),
-    L('l18', 'lackner', 'STOP! Phones on the table. Hands off radios. I’m imposing a full media blackout. No one leaves. No one sends a message.',
+    L('l06', 'lackner', "Before the second run, tell us whether the display and the laptop show the same version of the rehearsal plan.", { gap: 2.0 }),
+    L('l07a', 'falk', "They currently show different labels. The laptop has the revised names, but the display still has the earlier diagram. I will record both versions and identify the changed labels before we start the comparison.", { gap: 1.0 }),
+    L('l07b', 'falk', "The measurement file contains two sample groups. Each group belongs to a separate equipment check from this morning.", { parenthetical: 'a beat', gap: 0.8 }),
+    L('l08', 'falk', "This graph compares the two sample groups. The first is a baseline reading and the second includes the revised cable route. Please compare their shapes before deciding which one belongs in the report.", { gap: 1.2 }),
+    L('l09', 'falk', "The values are synthetic. We deliberately added a difference so that the comparison tool has a visible change to report.", { gap: 1.6 }),
+    L('l10', 'lackner', "Does that difference affect the sequence, or can we continue with the planned equipment check?", { gap: 1.0 }),
+    L('l11', 'falk', "We can continue. The change belongs to the report and has no effect on the equipment sequence."),
+    L('l12', 'lackner', "Then keep the comparison visible. I want to review the different versions after everyone has finished the first run.", { parenthetical: 'erupting' }),
+    L('l13', 'falk', "I will leave both files open and label the baseline clearly. That should make the later review easier."),
+    L('l14', 'lackner', "Please include the file names in the notes as well. We need to be able to repeat the comparison tomorrow."),
+    L('l15', 'falk', "The file names and revision labels are already in the report. I will check them again when we finish."),
+    L('l16', 'bierpriegl', "The equipment is ready. Let us run the hand movements now and check whether each operator can reach their assigned device comfortably.", { gap: 3.0 }),
+    L('l17', 'rothier', "Ready for the reach test. On the next cue, move toward your assigned device and wait for the stop signal.", { gap: 1.0 }),
+    L('l18', 'lackner', "STOP! Keep your current pose for the measurement. Leave every device exactly where it is until we finish checking the reference positions.",
       { anchor: { actionId: 'lackner_table_slam', event: 'impact', offsetMs: 80 } }),
-    L('l19', 'lackner', 'This is speculation — and I emphasize: speculation. You understand the consequences if this leaks?', { gap: 1.6 }),
-    L('l20', 'lackner', 'Kleinkirchner — get me Berlin. Defense Ministry. Their Minister’s skiing, but he needs to know. Then the Chancellor. Go — and use a secure line!', { gap: 2.2 }),
+    L('l19', 'lackner', "The pause is part of the exercise. We are checking whether a direct jump to this moment reproduces the same hands, poses and device positions.", { gap: 1.6 }),
+    L('l20', 'lackner', "Kleinkirchner, take the checklist to the desk outside and record the results. The rest of us will prepare the comparison run while you finish the report.", { gap: 2.2 }),
   ];
 
   const A = (id, actorId, o) => ({ id, actorId, ...o });
   const actions = [
-    // "LACKNER strides in like he owns the mountain, Dr. KLEINKIRCHNER in tow."
-    A('lackner_enter', 'lackner', { type: 'walk', to: 'head_of_table', speedMps: 1.6, start: 0.5, clip: 'Walk_Formal_Loop', script: 'LACKNER strides in like he owns the mountain' }),
-    A('kk_follow', 'kleinkirchner', { type: 'walk', to: 'chair_r1', speedMps: 1.5, anchor: { actionId: 'lackner_enter', event: 'start', offsetMs: 700 }, script: 'Dr. KLEINKIRCHNER in tow' }),
+    A('lackner_enter', 'lackner', { type: 'walk', to: 'head_of_table', speedMps: 1.6, start: 0.5, clip: 'Walk_Formal_Loop', script: 'Synthetic equipment rehearsal cue' }),
+    A('kk_follow', 'kleinkirchner', { type: 'walk', to: 'chair_r1', speedMps: 1.5, anchor: { actionId: 'lackner_enter', event: 'start', offsetMs: 700 }, script: 'Synthetic equipment rehearsal cue' }),
     A('kk_sit', 'kleinkirchner', { clip: 'Sitting_Enter', seat: 'chair_r1', posture: 'sitting', anchor: { actionId: 'kk_follow', event: 'complete' } }),
-    // "FALK clicks a remote ... He laser-points at the mountain's guts."
     A('falk_take_laser', 'falk', { type: 'gesture', gesture: 'reach', propId: 'laser_pointer', anchor: { lineId: 'l02', edge: 'start', offsetMs: 1200 } }),
     A('falk_point_map', 'falk', { type: 'gesture', gesture: 'point', target: [6.25, 1.75, -3.6], semantic: 'laser_point',
-      phases: [{ id: 'hold', duration: 9 }], anchor: { lineId: 'l03', edge: 'start', offsetMs: 400 }, script: "He laser-points at the mountain's guts." }),
-    // "Falk moves to Kleinkirchner's laptop ... a bunch of graphs."
+      phases: [{ id: 'hold', duration: 9 }], anchor: { lineId: 'l03', edge: 'start', offsetMs: 400 }, script: 'Synthetic equipment rehearsal cue' }),
     A('falk_laptop', 'falk', { type: 'gesture', gesture: 'point', target: onTable('chair_r1', 0, 0.38), semantic: 'show_graphs',
-      phases: [{ id: 'hold', duration: 4 }], anchor: { lineId: 'l08', edge: 'start', offsetMs: 300 }, script: "Falk moves to Kleinkirchner's laptop." }),
-    // "A TECHNICIAN threads phone lines into wall jacks" — then runs a cable toward the screen.
+      phases: [{ id: 'hold', duration: 4 }], anchor: { lineId: 'l08', edge: 'start', offsetMs: 300 }, script: 'Synthetic equipment rehearsal cue' }),
     A('tech_run_cable', 'technician', { type: 'walk', to: [5.4, 0, -0.55], speedMps: 0.9, clip: 'Walk_Carry_Loop', anchor: { lineId: 'l06', edge: 'start' } }),
-    A('tech_cabling', 'technician', { clip: 'Fixing_Kneeling', repeats: 40, anchor: { actionId: 'tech_run_cable', event: 'complete' }, script: 'runs cables' }),
+    A('tech_cabling', 'technician', { clip: 'Fixing_Kneeling', repeats: 40, anchor: { actionId: 'tech_run_cable', event: 'complete' }, script: 'Synthetic equipment rehearsal cue' }),
     // Lackner paces in front of the screen while the word "explosion" enters the room.
     A('lackner_pace_out', 'lackner', { type: 'walk', to: 'screen_pace_south', speedMps: 1.4, anchor: { lineId: 'l10', edge: 'start', offsetMs: 600 } }),
     A('lackner_pace_back', 'lackner', { type: 'walk', to: 'head_of_table', speedMps: 1.4, anchor: { lineId: 'l14', edge: 'end', offsetMs: 300 } }),
-    // "Faces drain of color. Hands reach for phones, radios—"
     A('police_reach_phone', 'police', { type: 'gesture', gesture: 'reach', propId: 'phone_police', phases: [{ id: 'reach', duration: 0.7 }], anchor: { lineId: 'l17', edge: 'end', offsetMs: 100 } }),
     A('redcross_reach_phone', 'redcross', { type: 'gesture', gesture: 'reach', propId: 'phone_redcross', phases: [{ id: 'reach', duration: 1.7 }], anchor: { lineId: 'l17', edge: 'end', offsetMs: 300 } }),
     A('rothier_reach_radio', 'rothier', { type: 'gesture', gesture: 'reach', propId: 'radio_rothier', phases: [{ id: 'reach', duration: 1.1 }], anchor: { lineId: 'l17', edge: 'end', offsetMs: 250 } }),
     A('fire_reach_phone', 'fire', { type: 'gesture', gesture: 'reach', propId: 'phone_fire', phases: [{ id: 'reach', duration: 0.6 }], anchor: { lineId: 'l17', edge: 'end', offsetMs: 0 } }),
     A('coordinator_papers', 'coordinator', { type: 'gesture', gesture: 'reach', propId: 'papers', phases: [{ id: 'reach', duration: 0.8 }, { id: 'lift', duration: 2.4 }], semantic: 'sort_papers',
-      anchor: { lineId: 'l16', edge: 'end', offsetMs: 200 }, script: 'Someone shuffles papers' }),
-    // "Lackner's palm hits the table like a judge's gavel."
+      anchor: { lineId: 'l16', edge: 'end', offsetMs: 200 }, script: 'Synthetic equipment rehearsal cue' }),
     A('lackner_table_slam', 'lackner', { type: 'gesture', gesture: 'tableSlam', semantic: 'table_slam', hand: 'r', anchor: { lineId: 'l17', edge: 'end', offsetMs: 900 },
-      script: "Lackner's palm hits the table like a judge's gavel." }),
-    // "Kleinkirchner — get me Berlin ... use a secure line!"
+      script: 'Synthetic equipment rehearsal cue' }),
     A('kk_stand', 'kleinkirchner', { clip: 'Sitting_Exit', posture: 'standing', anchor: { lineId: 'l20', edge: 'end', offsetMs: 300 } }),
     A('kk_leave', 'kleinkirchner', { type: 'walk', to: 'outside', speedMps: 1.6, anchor: { actionId: 'kk_stand', event: 'complete' } }),
   ];
@@ -131,7 +124,6 @@ export function scene90() {
     R('freeze_papers', slam, { type: 'freeze' }, { targetActorId: 'coordinator', label: 'Papers freeze mid-sort' }),
     R('room_looks_at_lackner', slam, { type: 'lookAt', targetActorId: 'lackner', durationMs: 9000 }, { targetGroup: 'officials', offsetMs: 250,
       label: 'Everyone looks at Lackner' }),
-    // "Phones on the table." — only the explicitly directed police chief puts his phone back.
     R('police_phone_down', { lineId: 'l18', edge: 'end' }, { type: 'gesture', gesture: 'putDown', propId: 'phone_police', target: onTable('chair_w1', 0.25) },
       { targetActorId: 'police', offsetMs: 400 }),
     R('fire_phone_down', { lineId: 'l19', edge: 'start' }, { type: 'gesture', gesture: 'putDown', propId: 'phone_fire', target: onTable('chair_w3', 0.25) },
@@ -151,7 +143,7 @@ export function scene90() {
   actions.push(
     A('falk_stand', 'falk', { clip: 'Sitting_Exit', posture: 'standing', noteId: 'note_falk_screen', anchor: { lineId: 'l02', edge: 'end', offsetMs: 200 } }),
     A('falk_to_screen', 'falk', { type: 'walk', to: 'in_front_of_screen', speedMps: 1.2, noteId: 'note_falk_screen', anchor: { actionId: 'falk_stand', event: 'complete' } }),
-    A('falk_back_to_seat', 'falk', { type: 'walk', to: 'chair_r5', speedMps: 1.2, noteId: 'note_falk_screen', anchor: { lineId: 'l05b', edge: 'end', offsetMs: 300 }, script: 'He sits. Mission accomplished.' }),
+    A('falk_back_to_seat', 'falk', { type: 'walk', to: 'chair_r5', speedMps: 1.2, noteId: 'note_falk_screen', anchor: { lineId: 'l05b', edge: 'end', offsetMs: 300 }, script: 'Synthetic equipment rehearsal cue' }),
     A('falk_sit', 'falk', { clip: 'Sitting_Enter', seat: 'chair_r5', posture: 'sitting', noteId: 'note_falk_screen', anchor: { actionId: 'falk_back_to_seat', event: 'complete' } }),
   );
   notes[0].patches = [{ lineId: 'l03', set: { anchor: { actionId: 'falk_to_screen', event: 'complete', offsetMs: 300 } } }];
@@ -171,8 +163,8 @@ export function scene90() {
   ];
 
   return {
-    meta: { title: 'Scene 90 · Eibsee Hotel crisis room', demo: 'scene90', set: 'eibsee_crisis_room',
-      description: 'KREUZZUG, Scene 90. Rothier\'s warning sends hands to phones and radios; Lackner\'s palm hits the table (lackner.table_slam.impact) and the room freezes.' },
+    meta: { title: 'Scene 90 · Synthetic equipment rehearsal', demo: 'scene90', set: 'eibsee_crisis_room',
+      description: 'Synthetic equipment rehearsal for regression tests. Not a screenplay excerpt.' },
     groups: { officials: OFFICIALS },
     actors, props, dialogue, actions, rules, constraints, notes, cameras, voices: VOICES90,
   };

@@ -17,10 +17,10 @@ test('Flow A/C: example → script → prepared breakdown → findings → assem
   const errors = await fresh(page);
   await expect(page.locator('#landing')).toBeVisible();
   await expect(page.locator('#landing h1')).toHaveText('Eine Szene. Ein klarer Anfang.');
-  await clickControl(page, '#start-example');
+  await page.evaluate(() => { const a = window.__app; a.openExample({ assembled: false }); a.workspace.closeLanding(); a.showDrawer('script'); });
   await expect(page.locator('#landing')).toBeHidden();
   await expect(page.locator('#script-drawer')).toBeVisible();
-  await expect(page.locator('#script-page')).toContainText("Lackner's palm hits the table");
+  await expect(page.locator('#script-page')).toContainText("Lackner signals the measured stop");
   expect(await app(page, () => window.__app.scene.actors.length)).toBe(0);
   await clickControl(page, '#script-analyze');
   await expect(page.locator('#bd-error')).toContainText('API key');
@@ -93,7 +93,7 @@ test('Flow D: revise the screenplay → outdated breakdown → mocked AI re-anal
     raw.characters.push({ id: 'ghost', name: 'Ghost', kind: 'individual', speaking: false, classification: 'inferred', evidence: [{ excerpt: 'This sentence is not in the script.' }] });
     await route.fulfill({ json: { choices: [{ message: { content: '```json\n' + JSON.stringify(raw) + '\n```' } }] } });
   });
-  await clickControl(page, '#start-example');
+  await page.evaluate(() => { const a = window.__app; a.openExample({ assembled: false }); a.workspace.closeLanding(); a.showDrawer('script'); });
   await clickControl(page, '#script-analyze');
   await clickControl(page, '#bd-prepared');
   await clickControl(page, '#bd-assemble');
@@ -101,7 +101,7 @@ test('Flow D: revise the screenplay → outdated breakdown → mocked AI re-anal
   await clickControl(page, '#tab-script');
   await clickControl(page, '#script-edit-btn');
   const ta = page.locator('#script-edit');
-  await ta.fill((await ta.inputValue()).replace('like he\'s\ndefusing bombs.', 'like he\'s\ndefusing bombs. A WAITER brings coffee.'));
+  await ta.fill((await ta.inputValue()).replace('a cable before the rehearsal.', 'a cable before the rehearsal. A WAITER brings coffee.'));
   await page.fill('#script-rev-note', 'waiter added');
   await clickControl(page, '#script-save');
   await expect(page.locator('#outdated-notice')).toContainText('outdated');
@@ -129,7 +129,7 @@ test('analysis failure keeps the screenplay and offers retry/manual; malformed A
   const errors = await fresh(page);
   let n = 0;
   await page.route('https://api.tokenfactory.nebius.com/**', (route) => (n++ === 0 ? route.fulfill({ status: 500, body: 'boom' }) : route.fulfill({ json: { choices: [{ message: { content: '{"characters": "not a list"}' } }] } })));
-  await clickControl(page, '#start-example');
+  await page.evaluate(() => { const a = window.__app; a.openExample({ assembled: false }); a.workspace.closeLanding(); a.showDrawer('script'); });
   await page.evaluate(() => sessionStorage.setItem('aap.nebius.key', 'sk-test-x'));
   await clickControl(page, '#script-analyze');
   await expect(page.locator('#bd-error')).toContainText('Analysis failed');
@@ -139,7 +139,8 @@ test('analysis failure keeps the screenplay and offers retry/manual; malformed A
   await clickControl(page, '#bd-manual');
   expect(await app(page, () => window.__app.project.breakdown.origin)).toBe('director');
   expect(await app(page, () => window.__app.project.breakdown.characters.map((c) => c.name))).toContain('Lackner');
-  expect(await app(page, () => window.__app.project.script.revisions[0].text.length)).toBeGreaterThan(5000);
+  const { SCRIPT90 } = await import('../../js/core/script90.js');
+  expect(await app(page, () => window.__app.project.script.revisions[0].text)).toBe(SCRIPT90);
   expect(errors.filter((e) => !/500/.test(e))).toEqual([]);
 });
 
@@ -150,7 +151,7 @@ test('Director uses the actor selected on stage as context (and can be switched 
     users.push(route.request().postDataJSON().messages.at(-1).content);
     await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ summary: 'none', rules: [] }) } }] } });
   });
-  await clickControl(page, '#start-example');
+  await page.evaluate(() => { const a = window.__app; a.openExample({ assembled: false }); a.workspace.closeLanding(); a.showDrawer('script'); });
   await clickControl(page, '#script-analyze');
   await clickControl(page, '#bd-prepared');
   await clickControl(page, '#bd-assemble');

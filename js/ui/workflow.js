@@ -59,6 +59,10 @@ export function initWorkflow(app) {
     $('workflow-board').hidden = next === 'scene' || next === 'camera';
     $('workflow-more').hidden = next === 'scene' || next === 'camera';
     $('workflow-next').textContent = next === 'scene' ? 'Bühne öffnen →' : next === 'stage' ? 'Szene inszenieren →' : next === 'direct' ? 'Kamera planen →' : 'Shotliste öffnen';
+    if (app.project.template === 'macbeth') {
+      if (!app.scene.actors.length && next !== 'camera') $('workflow-next').textContent = '3D-Szene aufbauen →';
+      else if ((next === 'stage' || next === 'direct') && !app.scene.notes?.some((n) => n.id === 'mb_direction')) $('workflow-next').textContent = 'Eigene Inszenierung anlegen →';
+    }
     $('workflow-next').classList.toggle('accent', next === 'stage');
     $('scene-overview').hidden = next !== 'scene';
     $('scene-preview-caption').hidden = next !== 'scene';
@@ -73,10 +77,11 @@ export function initWorkflow(app) {
   function renderOverview() {
     const revision = currentRevision(app.project);
     const screenplay = sceneOf(app.project);
-    const title = app.scene.meta?.demo === 'scene90' || app.project.template === 'scene90' ? 'Eibsee · Krisenraum' : screenplay?.heading || app.project.title;
+    const macbeth = app.project.template === 'macbeth';
+    const title = macbeth ? 'Macbeth · Das Bankett' : app.scene.meta?.demo === 'scene90' || app.project.template === 'scene90' ? 'Eibsee · Krisenraum' : screenplay?.heading || app.project.title;
     const excerpt = screenplay?.elements?.slice(0, 5) || [];
     fill($('scene-overview'),
-      h('p', { class: 'eyebrow' }, app.project.template === 'scene90' || app.scene.meta?.demo === 'scene90' ? 'SZENE 90' : 'DEINE SZENE'),
+      h('p', { class: 'eyebrow' }, macbeth ? 'SHAKESPEARE · AKT III, SZENE 4' : app.project.template === 'scene90' || app.scene.meta?.demo === 'scene90' ? 'SZENE 90' : 'DEINE SZENE'),
       h('h1', {}, title),
       h('p', { class: 'overview-project' }, app.project.title),
       revision ? h('div', { class: 'overview-script', role: 'document', 'aria-label': 'Drehbuchauszug' },
@@ -85,9 +90,9 @@ export function initWorkflow(app) {
         : h('div', { class: 'overview-script' }, h('p', {}, 'Diese Bühne hat noch kein Drehbuch. Du kannst direkt inszenieren oder einen Text hinzufügen.')),
       h('button', { type: 'button', class: 'ghost', onclick: () => app.showDrawer('script') }, revision ? 'Drehbuch ansehen' : 'Drehbuch hinzufügen'),
       h('p', { class: 'overview-meta' }, `${app.scene.actors.length} Figuren · ${app.scene.cameras?.length || 0} Kameras`),
-      h('p', { class: 'note' }, app.project.template === 'scene90' ? 'Vorbereitetes Beispiel · Details in der Szenenprüfung ansehen.' : 'Vor dem Inszenieren Besetzung und Bühne prüfen.'),
+      h('p', { class: 'note' }, macbeth ? '1 · Ungekürztes englisches Original lesen. 2 · 3D-Probenset aufbauen (Take A). 3 · Eigene Inszenierung anlegen (Take B). Der Originaltext bleibt erhalten.' : app.project.template === 'scene90' ? 'Vorbereitetes Beispiel · Details in der Szenenprüfung ansehen.' : 'Vor dem Inszenieren Besetzung und Bühne prüfen.'),
       h('button', { type: 'button', class: 'ghost', onclick: () => app.showDrawer('health') }, 'Szenenprüfung öffnen'),
-      h('div', { class: 'overview-actions' }, h('button', { type: 'button', class: 'accent', id: 'overview-open-stage', onclick: () => setStep('stage') }, 'Bühne öffnen →'),
+      h('div', { class: 'overview-actions' }, h('button', { type: 'button', class: 'accent', id: 'overview-open-stage', onclick: () => macbeth && !app.scene.actors.length ? app.buildMacbeth() : setStep('stage') }, macbeth && !app.scene.actors.length ? '3D-Szene aus dem Original aufbauen →' : 'Bühne öffnen →'),
         h('button', { type: 'button', class: 'ghost', onclick: () => app.workspace.openLanding() }, 'Andere Szene wählen')));
     $('scene-preview-caption').textContent = 'DEINE BÜHNE · Live-Vorschau';
   }
@@ -96,6 +101,11 @@ export function initWorkflow(app) {
     const schedule = app.schedule;
     // Reference-scene labels refer only to events/actions that actually exist.
     const refs = [
+      ['mb_murderer_enter@start', 'Mörder an der Tür'],
+      ['mb_ghost_appears@start', 'Banquo erscheint'],
+      ['mb_recoil@start', 'Macbeth weicht zurück'],
+      ['mb_ghost_returns@start', 'Banquo kehrt zurück'],
+      ['mb_exit_ross@start', 'Gäste gehen'],
       ['falk_to_screen@complete', 'Falk am Screen'],
       ['line:l17', 'Rothiers Warnung'],
       ['lackner_table_slam@impact', 'Tischschlag'],
@@ -152,7 +162,13 @@ export function initWorkflow(app) {
   $('workflow-direct').onclick = () => setStep('direct');
   $('tab-stage').addEventListener('click', () => setStep('stage'));
   $('tab-studio').addEventListener('click', () => setStep('camera'));
-  $('workflow-next').onclick = () => step === 'camera' ? app.showDrawer('shots') : setStep({ scene: 'stage', stage: 'direct', direct: 'camera' }[step]);
+  $('workflow-next').onclick = () => {
+    if (app.project.template === 'macbeth') {
+      if (!app.scene.actors.length && step !== 'camera') return app.buildMacbeth();
+      if ((step === 'stage' || step === 'direct') && !app.scene.notes?.some((n) => n.id === 'mb_direction')) return app.stageMacbeth();
+    }
+    return step === 'camera' ? app.showDrawer('shots') : setStep({ scene: 'stage', stage: 'direct', direct: 'camera' }[step]);
+  };
   $('workflow-script').onclick = () => app.showDrawer('script');
   $('workflow-board').onclick = () => app.board?.setOpen(true);
   $('workflow-library').onclick = () => library(!document.body.classList.contains('library-open'));

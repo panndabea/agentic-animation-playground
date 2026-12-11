@@ -12,7 +12,7 @@ const ID_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
 const DIRECTION_KEYS = new Set(['summary', 'actions', 'rules', 'emotions', 'removeRules', 'cameras', 'notes', 'note', 'patches', 'constraints', 'baseRevision', 'blocking', 'scope', 'newTake']);
 const ACTION_FIELDS = ['business', 'until', 'targetId', 'surface', 'id', 'actorId', 'clip', 'start', 'speed', 'repeats', 'type', 'to', 'speedMps', 'gesture', 'target', 'propId', 'hand', 'phases',
   'anchor', 'seat', 'posture', 'semantic', 'label', 'avoidActorId', 'script', 'faceActorId', 'location', 'facingDeg', 'lookAtActorId', 'point', 'durationMs', 'blockingPlanId',
-  'targetActorId', 'distanceM', 'faceTarget', 'trajectory'];
+  'targetActorId', 'distanceM', 'faceTarget', 'trajectory', 'visible'];
 const RX_FIELDS = ['business', 'targetId', 'surface', 'type', 'animation', 'targetActorId', 'speed', 'durationMs', 'gesture', 'propId', 'target', 'to', 'speedMps', 'location', 'point', 'hand', 'phases', 'avoidActorId', 'semantic'];
 const PATCH_FIELDS = ['phases', 'anchor', 'speed', 'start', 'speedMps'];
 const CONDITIONS = ['reaching', 'walking', 'busy'];
@@ -106,8 +106,9 @@ export function validateDirection(direction, ctx) {
       if (actorTarget && a.distanceM !== undefined && !(Number.isFinite(a.distanceM) && a.distanceM >= 0.6 && a.distanceM <= 3)) errors.push(`${at} (${a.id}): distanceM must be between 0.6 and 3 metres.`);
       if (actorTarget && a.faceTarget !== undefined && typeof a.faceTarget !== 'boolean') errors.push(`${at} (${a.id}): faceTarget must be true or false.`);
     }
+    else if (a.type === 'visibility') { if (typeof a.visible !== 'boolean') errors.push(`${at}: visibility needs a boolean visible.`); }
     else if (BLOCKING_TYPES.includes(a.type)) { /* turn / lookAt / hold: targets are resolved by the compiler, unknown ones become warnings */ }
-    else if (a.type !== undefined && a.type !== 'playAnimation') errors.push(`${at} (${a.id}): type must be playAnimation, walk, gesture, turn, lookAt or hold.`);
+    else if (a.type !== undefined && a.type !== 'playAnimation') errors.push(`${at} (${a.id}): type must be playAnimation, walk, gesture, turn, lookAt, hold or visibility.`);
     else if (!hasClip(a.clip)) errors.push(`${at} (${a.id}): animation "${a.clip}" is not in the loaded library.`);
     if (a.anchor !== undefined) anchorErrors(a.anchor, `${at}.anchor`, next, lineIds, errors);
     checkRange(a, 'start', at, errors, true);
@@ -414,6 +415,7 @@ export function validateScene(data, clipDuration) {
       ...(typeof a.role === 'string' ? { role: a.role.slice(0, 120) } : {}),
       ...(a.posture === 'sitting' || a.posture === 'standing' ? { posture: a.posture } : {}),
       ...(typeof a.chair === 'string' && validId(a.chair) ? { chair: a.chair } : {}),
+      ...(typeof a.visible === 'boolean' ? { visible: a.visible } : {}),
       ...(isObj(a.business) ? { business: sanitizeJson(a.business) } : {}),
     })),
     actions: [],
@@ -434,7 +436,8 @@ export function validateScene(data, clipDuration) {
     if (!ids.has(x.actorId)) { warnings.push(`${at} (${x.id}): unknown actor, dropped.`); continue; }
     if (x.trajectory !== undefined) { const e = capturedPathError(x, clipDuration); if (e) { warnings.push(`${at}: ${e}, dropped.`); continue; } }
     if (isSemanticAction(x)) {
-      if (x.type !== 'walk' && x.type !== 'gesture' && !BLOCKING_TYPES.includes(x.type) && !clipDuration(x.clip)) { warnings.push(`${at} (${x.id}): unknown clip "${String(x.clip).slice(0, 40)}", dropped.`); continue; }
+      if (x.type === 'visibility' && typeof x.visible !== 'boolean') { warnings.push(`${at} (${x.id}): visibility needs a boolean visible, dropped.`); continue; }
+      if (x.type !== 'walk' && x.type !== 'gesture' && x.type !== 'visibility' && !BLOCKING_TYPES.includes(x.type) && !clipDuration(x.clip)) { warnings.push(`${at} (${x.id}): unknown clip "${String(x.clip).slice(0, 40)}", dropped.`); continue; }
       if (x.type === 'gesture' && !GESTURES.includes(x.gesture)) { warnings.push(`${at} (${x.id}): unknown gesture, dropped.`); continue; }
       if (x.type === 'walk' && x.targetActorId !== undefined) {
         if (!ids.has(x.targetActorId) || x.targetActorId === x.actorId || x.to !== undefined
@@ -504,6 +507,7 @@ function anchorErrors(anc, at, scene, lineIds, errors) {
 }
 
 function describeAction(a) {
+  if (a.type === 'visibility') return `${a.actorId} ${a.visible ? 'appears' : 'disappears'}`;
   if (a.type === 'walk') return a.targetActorId ? `${a.actorId} approaches ${a.targetActorId} at ${Number(a.distanceM) || 1} m` : `${a.actorId} walks to ${Array.isArray(a.to) ? a.to.join(', ') : a.to}`;
   if (a.type === 'turn') return `${a.actorId} turns toward ${a.faceActorId || a.location || `${a.facingDeg}°`}`;
   if (a.type === 'lookAt') return `${a.actorId} looks at ${a.lookAtActorId || a.location || 'a point'}`;
@@ -542,7 +546,7 @@ function ruleTargets(rule, scene) {
 }
 function validId(v) { return typeof v === 'string' && ID_RE.test(v); }
 function isSemanticAction(x) {
-  return x.type === 'walk' || x.type === 'gesture' || BLOCKING_TYPES.includes(x.type) || isObj(x.anchor) || typeof x.seat === 'string' || typeof x.noteId === 'string' || typeof x.posture === 'string' || typeof x.semantic === 'string';
+  return x.type === 'visibility' || x.type === 'walk' || x.type === 'gesture' || BLOCKING_TYPES.includes(x.type) || isObj(x.anchor) || typeof x.seat === 'string' || typeof x.noteId === 'string' || typeof x.posture === 'string' || typeof x.semantic === 'string';
 }
 function isSemanticRule(r) {
   const t = r.trigger;

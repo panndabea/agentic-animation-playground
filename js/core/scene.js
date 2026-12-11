@@ -111,7 +111,7 @@ export function removeActor(scene, id) {
 
 /** Export payload. Only whitelisted scene fields — never credentials. */
 export const V2_KEYS = ['dialogue', 'props', 'notes', 'constraints', 'groups', 'changes', 'setPieces', 'locations', 'voices', 'alignments'];
-export const ACTOR_KEYS = ['id', 'name', 'personality', 'emotion', 'character', 'currentAnimation', 'speed', 'loop', 'position', 'rotation', 'role', 'posture', 'chair', 'business'];
+export const ACTOR_KEYS = ['id', 'name', 'personality', 'emotion', 'character', 'currentAnimation', 'speed', 'loop', 'position', 'rotation', 'role', 'posture', 'chair', 'business', 'visible'];
 export function serialize(scene) {
   return {
     format: FORMAT,

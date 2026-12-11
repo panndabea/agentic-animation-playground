@@ -99,7 +99,7 @@ export function importProject(data, clipDuration) {
   const res = validateScene(data.scene, clipDuration);
   if (!res.ok) return { ok: false, errors: res.errors };
   const revs = Array.isArray(data.script?.revisions) ? data.script.revisions.filter((r) => typeof r?.text === 'string' && /^r\d+$/.test(r.id)) : [];
-  const p = createProject({ title: String(data.title || 'Imported project').slice(0, 80), kind: data.kind === 'example' ? 'example' : 'import', scene: res.scene, template: data.template === 'scene90' ? 'scene90' : null });
+  const p = createProject({ title: String(data.title || 'Imported project').slice(0, 80), kind: data.kind === 'example' ? 'example' : 'import', scene: res.scene, template: ['scene90', 'macbeth'].includes(data.template) ? data.template : null });
   p.script = { revisions: revs.map((r) => ({ id: r.id, text: r.text, note: String(r.note || '').slice(0, 200), createdAt: r.createdAt, parentId: r.parentId || null })), currentId: revs.some((r) => r.id === data.script.currentId) ? data.script.currentId : revs.at(-1)?.id || null };
   p.sceneId = typeof data.sceneId === 'string' ? data.sceneId : null;
   p.breakdown = data.breakdown && typeof data.breakdown === 'object' ? data.breakdown : null;

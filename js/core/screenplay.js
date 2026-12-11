@@ -7,6 +7,7 @@ const TRANSITION = /^\s*[A-Z ]+TO:\s*$/;
 
 /** → { scenes: [{ id, heading, number, start, end, elements: [{ id, type, text, start, end, speaker? }] }] } */
 export function parseScreenplay(text) {
+  if (/^\s*SCENE [IVXLCDM]+\. /.test(text)) return parsePlay(text);
   const scenes = [];
   let cur = null; let speaker = null; let pos = 0; let n = 0;
   const lines = text.split('\n');
@@ -45,6 +46,36 @@ export function parseScreenplay(text) {
     for (const e of s.elements) delete e.contiguous;
   }
   for (let i = 0; i < scenes.length; i++) if (scenes.slice(0, i).some((p) => p.id === scenes[i].id)) scenes[i].id += `_${i + 1}`;
+  return { scenes };
+}
+
+// Historical play editions use NAME. cues and indented stage directions.
+// Keep exact source slices (including verse line breaks) and character offsets.
+// A direction does not end a speech: Macbeth continues after the Ghost rises.
+function parsePlay(text) {
+  const scenes = []; let cur; let speaker; let n = 0;
+  for (const match of text.matchAll(/[^\n]+/g)) {
+    const raw = match[0]; const value = raw.trim();
+    if (!value) continue;
+    const start = match.index + raw.length - raw.trimStart().length;
+    if (/^SCENE [IVXLCDM]+\. /.test(value)) {
+      cur = { id: `scene_${scenes.length + 1}`, heading: value, number: null, start, end: start + value.length, elements: [] };
+      scenes.push(cur); speaker = null; continue;
+    }
+    if (!cur) continue;
+    const cue = /^([A-Z][A-Z ]+)\.$/.exec(value);
+    const indented = /^\s/.test(raw);
+    const type = cue ? 'character' : indented || /^\[/.test(value) ? 'action' : 'dialogue';
+    if (cue) speaker = cue[1];
+    const last = cur.elements.at(-1);
+    if (type !== 'character' && last?.type === type && (type === 'action' || last.speaker === speaker)
+      && /^\n[ \t]*$/.test(text.slice(last.end, start))) {
+      last.end = start + value.length; last.text = text.slice(last.start, last.end); cur.end = last.end; continue;
+    }
+    cur.elements.push({ id: `e${++n}`, type, text: value, start, end: start + value.length,
+      ...(type !== 'action' && speaker ? { speaker } : {}) });
+    cur.end = start + value.length;
+  }
   return { scenes };
 }
 

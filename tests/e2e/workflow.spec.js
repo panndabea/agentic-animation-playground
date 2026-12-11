@@ -6,8 +6,7 @@ async function openScene90(page) {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
-  await expect(page.locator('#start-scene90')).toBeFocused();
-  await page.click('#start-scene90');
+  await page.evaluate(() => { const app = window.__app; app.openExample(); app.workspace.closeLanding(); app.workflow.setStep('scene'); });
   await expect(page.locator('body')).toHaveAttribute('data-workspace', 'scene');
   return errors;
 }

@@ -18,7 +18,7 @@ language into the same structured rules you can also build by hand.
 
 ## Script-to-Stage (v4)
 
-On first launch choose **Szene 90 öffnen** to explore the prepared KREUZZUG crisis room with ten figures and cameras 90A–90D. The scene overview pairs a screenplay excerpt with the live stage; **Bühne öffnen** continues into setup. Imports (`.txt` / `.fountain` / paste), empty stages and the screenplay-first example are under **Eigenes Drehbuch oder leere Bühne**. Returning users see recent projects; the project title reopens this screen.
+On first launch choose **Mit Macbeth anfangen**. Read Shakespeare's complete English Act III, Scene IV, build its neutral 3D rehearsal set in Take A, then create the authored staging in Take B. The source stays unchanged. See the [Macbeth walkthrough](docs/filmmakers/macbeth.md). Imports, empty stages and recent projects remain available.
 
 In **Inszenierung**, select a moment such as **Tischschlag** to jump to its actual compiled event. The inspector shows the selected action, its dialogue cue, editable offset and linked reactions. **Moment abspielen** rehearses a short range. In **Kamera**, select a thumbnail to fill the main monitor, adjust **Brennweite**, or choose **Shot anlegen**. **Vier Kameras** restores the four-monitor wall. All views share the same scene and clock.
 
@@ -36,7 +36,7 @@ In **Inszenierung**, select a moment such as **Tischschlag** to jump to its actu
 
 Details, verification and limitations: [docs/script-to-stage.md](docs/script-to-stage.md).
 
-![Breakdown drawer with source evidence over the assembled Scene 90 stage](docs/v4-breakdown.png)
+![Macbeth breakdown with original source evidence](docs/v4-breakdown.png)
 
 ## Using it
 
@@ -55,17 +55,18 @@ Details, verification and limitations: [docs/script-to-stage.md](docs/script-to-
 - **A · Animation gallery** — one actor, every clip, no key needed.
 - **B · Group reaction** — Lena throws `Punch_Cross`; at its measured `impact` marker Tom plays `Hit_Knockback` and then looks at Lena, while Mara turns her head to Lena and plays `Idle_No_Loop` (a head shake). Move Lena's action or its marker and both reactions move with it.
 - **C · AI Director** — the same three actors and marked punch, no rules: describe the reactions in words.
-- **Scene 90 · KREUZZUG** — the acceptance scene; see [Scene 90](#scene-90--kreuzzug).
+- **Macbeth · The banquet** — original text → 3D rehearsal set → authored staging in a separate Take.
 
-## Scene 90 — KREUZZUG
+## Legacy mechanics fixture
 
 ![Scene 90 — the reaching officials and the technician freeze at Lackner's table slam](docs/scene90-stage.png)
 
 The Eibsee crisis room (double-height lounge, table with ten chairs, gallery,
 stairs, screen, entrance) with ten actors: Lackner, Dr. Kleinkirchner, Falk,
 the technician and the officials (Bierpriegl, Rothier, police, fire service,
-Red Cross, second disaster coordinator). Dialogue is taken verbatim from the
-screenplay and shown as subtitles.
+Red Cross, second disaster coordinator). The former copied screenplay has been removed. Internal regression tests now
+use independently written equipment-rehearsal dialogue and stable historical IDs.
+The public example is Macbeth.
 
 - **Table slam.** No free clip contains one, so it is composed: an existing
   clip plus a bounded arm/hand IK that puts Lackner's palm on the real

@@ -53,7 +53,7 @@ test('Scene 90: Lackner’s palm reaches the real tabletop at lackner.table_slam
   expect(palm[0]).toBeGreaterThan(-3.2); expect(palm[0]).toBeLessThan(4.0);
   expect(palm[2]).toBeGreaterThan(-3.9); expect(palm[2]).toBeLessThan(-2.5);
   await poseAt(page, t + 0.3, ['lackner']); // the STOP line starts just after the impact
-  await expect(page.locator('#subtitles')).toContainText('Phones on the table');
+  await expect(page.locator('#subtitles')).toContainText('Keep your current pose for the measurement.');
   expect(errors).toEqual([]);
 });
 

@@ -1,11 +1,38 @@
 ---
 status: verified
-verified: 2026-12-03
+verified: 2026-12-11
 ---
 
 # Module contracts
 
 The interfaces other code relies on. Names are the real exports; signatures are checked against the source.
+
+## Macbeth source → stage → staging
+
+`macbethScene()` (`js/core/macbeth.js`) returns a fresh canonical scene with all
+56 source speech blocks, exact `sourceStart`/`sourceEnd`, nine representative
+mannequins, furniture and one overview camera. It authors no blocking actions.
+`stageMacbeth(base)` returns a copy with explicitly attributed blocking, scheduled
+visibility and four cameras; it leaves the source, dialogue and base unchanged.
+The hand-written `MACBETH_BREAKDOWN_RAW` retains quoted evidence and unresolved
+group counts; it is not AI output. No API key or network request is needed.
+
+`app.openMacbeth()` starts a new project with the immutable original and an empty
+stage. `app.buildMacbeth()` builds Take A after the user's button click;
+`app.stageMacbeth()` creates and activates Take B after the next explicit click.
+Its cameras stay Take-local even when the editor's normal camera scope is shared.
+The original text guard prevents applying these prepared operations to an edited
+revision. Existing projects are preserved. `#start-macbeth` and `#btn-macbeth`
+replace the previous screenplay's public entry points. Legacy regression fixture
+IDs remain internal and use independently written equipment-rehearsal dialogue.
+
+`parseScreenplay(text)` also accepts historical play syntax (`SCENE IV.`, `NAME.`
+and indented directions). It preserves source offsets and continued speaker
+identity across a direction, without converting that direction into dialogue.
+`evaluateSceneAt` includes `actors[id].visible` when authored or scheduled;
+`visibility` source actions persist from their start without taking over the body.
+
+Evidence: `tests/unit/macbeth.test.js`, `tests/e2e/macbeth.spec.js`.
 
 ## Workspace and disclosure
 
