@@ -498,7 +498,7 @@ function layersFor(a, st, r) {
 
 const _tgt = new THREE.Vector3();
 function evaluateAll(dt) {
-  const full = app.scene.dialogue || app.scene.props || isSet90() || app.schedule.segments.some((s) => s.type === 'walk' || s.type === 'turn');
+  const full = app.scene.dialogue || app.scene.props || isSet90() || app.schedule.segments.some((s) => s.type === 'walk' || s.type === 'turn' || s.type === 'visibility');
   app.sceneState = full ? evaluateSceneAt(app.schedule, app.scene, app.time) : null;
   for (const a0 of app.scene.actors) {
     const v = app.views.get(a0.id);
@@ -506,6 +506,7 @@ function evaluateAll(dt) {
     const ss = app.sceneState?.actors[a0.id];
     const st = ss || actorStateAt(app.schedule, a0.id, app.time);
     app.states.set(a0.id, st);
+    v.group.visible = ss?.visible ?? a0.visible !== false;
     if (ss) { v.group.position.fromArray(ss.position); v.group.rotation.set(0, ss.facing, 0); }
     const a = ss ? restActor(a0, ss, runtime(a0.id)) : a0;
     const r = runtime(a.id);
@@ -561,6 +562,7 @@ app.poseAt = (scene, schedule, t) => {
     const v = viewOf(a0.id); const ss = state.actors[a0.id];
     if (!v || !ss) continue;
     sts.set(a0.id, ss);
+    v.group.visible = ss.visible !== false;
     v.group.position.fromArray(ss.position); v.group.rotation.set(0, ss.facing, 0);
     const a = ss.restClip && ss.restClip !== a0.currentAnimation ? { ...a0, currentAnimation: ss.restClip, loop: true } : a0;
     const base = { clip: a.currentAnimation, time: baseLocalTime(a, Math.max(0, baseClockAt(a, t))), weight: 1 };
@@ -680,11 +682,11 @@ function setupTopbar() {
   $('btn-undo').onclick = () => app.undo();
   $('tl-prev-line').onclick = () => app.stepLine(-1);
   $('tl-next-line').onclick = () => app.stepLine(1);
-  $('btn-scene90').onclick = () => app.openExample();
+  $('btn-macbeth').onclick = () => app.openMacbeth();
   $('demo-select').onchange = (e) => {
     const v = e.target.value;
     e.target.value = '';
-    if (v === 'scene90') app.openExample();
+    if (v === 'macbeth') app.openMacbeth();
     else if (v) app.newProject({ title: demoScene(v).meta.title, kind: 'example' }, demoScene(v), `Loaded ${demoScene(v).meta.title} as a new project`);
   };
   $('btn-export').onclick = () => {

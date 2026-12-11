@@ -6,6 +6,10 @@ import { createProject, listProjects, loadProject, deleteProject, addRevision, c
 import { validateScene } from '../core/validate.js';
 import { parseScreenplay } from '../core/screenplay.js';
 import { SCRIPT90, SCRIPT90_TITLE } from '../core/script90.js';
+import { MACBETH_SOURCE, MACBETH_SOURCE_URL, MACBETH_TITLE } from '../core/macbeth-source.js';
+import { macbethScene, stageMacbeth } from '../core/macbeth.js';
+import { MACBETH_BREAKDOWN_RAW } from '../core/breakdown-macbeth.js';
+import { validateBreakdown } from '../core/breakdown.js';
 import { initBreakdown } from './breakdown.js';
 import { initLibrary } from './library.js';
 
@@ -22,9 +26,45 @@ export function initWorkspace(app) {
     const p = createProject({ title: SCRIPT90_TITLE, kind: 'example', text: SCRIPT90, template: 'scene90', scene });
     app.openProject(p, scene, assembled ? 'Loaded Scene 90 as a new project — press ▶ or jump to a dialogue line in the timeline.' : 'Scene 90 screenplay loaded as a new project. Review it, then analyse.');
   };
+  app.openMacbeth = () => {
+    const scene = blankScene();
+    const p = createProject({ title: MACBETH_TITLE, kind: 'example', text: MACBETH_SOURCE, template: 'macbeth', scene });
+    p.script.revisions[0].note = `William Shakespeare · Macbeth III.4 · Englisches Original · ${MACBETH_SOURCE_URL}`;
+    app.openProject(p, scene, 'Macbeth: zuerst das Original lesen, dann die 3D-Szene aufbauen.');
+    app.workflow?.setStep('scene');
+  };
+  app.buildMacbeth = () => {
+    if (app.project.template !== 'macbeth' || currentRevision(app.project)?.text !== MACBETH_SOURCE) {
+      return app.toast('Die vorbereitete Bühne gehört zum unveränderten Original. Für eine Textrevision bitte einen neuen Breakdown erstellen.', true);
+    }
+    if (app.scene.actors.length) return app.workflow?.setStep('stage');
+    app.project.breakdown = validateBreakdown(MACBETH_BREAKDOWN_RAW, { text: MACBETH_SOURCE, revisionId: currentRevision(app.project).id, origin: 'curated' }).breakdown;
+    app.project.links = { ...Object.fromEntries(['macbeth', 'lady_macbeth', 'ross', 'lennox', 'murderer', 'banquo_ghost'].map((id) => [id, [`actor:${id}`]])),
+      lords: ['actor:lord_1', 'actor:lord_2'], attendants: ['actor:attendant'], banquet_table: ['piece:banquet_table_0', 'piece:banquet_table_1'] };
+    app.commit(macbethScene(), { label: 'Macbeth: Originaltext in ein Probenset übertragen' });
+    app.updateTake(app.take().id, { name: '3D-Grundszene', description: 'Originaldialog, Besetzung und Probenset; noch keine Bewegungsregie.' });
+    app.seek(0); app.select('macbeth'); app.workflow?.setStep('stage');
+    app.stage.camera.position.set(0, 5, 12);
+    app.stage.controls.target.set(0, 1, 0); app.stage.controls.update();
+  };
+  app.stageMacbeth = () => {
+    if (app.project.template !== 'macbeth' || app.scene.meta?.demo !== 'macbeth') return;
+    if (currentRevision(app.project)?.text !== MACBETH_SOURCE) return app.toast('Die vorbereitete Inszenierung gehört zum unveränderten Originaltext.', true);
+    const existing = app.takes().find((t) => t.description === 'Macbeth: vorbereitete eigene Inszenierung');
+    if (existing) { app.setActiveTake(existing.id); return app.workflow?.setStep('direct'); }
+    let next;
+    try { next = stageMacbeth(app.scene); }
+    catch (error) { return app.toast(`Die vorbereitete Regie passt nicht mehr zur bearbeiteten 3D-Szene: ${error.message}`, true); }
+    app.createTake({ name: 'Das Bankett kippt', description: 'Macbeth: vorbereitete eigene Inszenierung' });
+    // These camera setups belong to this staging; keep Take A's single overview.
+    const cameraScope = app.cameraScope; app.cameraScope = 'take';
+    try { app.commit(next, { scope: 'take', label: 'Eigene Inszenierung: Banquos Erscheinungen, Reaktionen, Abgänge und vier Kameras' }); }
+    finally { app.cameraScope = cameraScope; }
+    app.seek(0); app.workflow?.setStep('direct');
+  };
   const startBlank = () => { app.newProject({ title: 'Empty stage', kind: 'blank' }, blankScene(), 'Empty stage — add a room, actors and props from the Library.'); closeLanding(); app.workflow?.setStep('stage'); app.library.show('library'); };
-  const startExample = () => { app.openExample({ assembled: false }); closeLanding(); show('script'); };
-  const rehearseExample = () => { app.openExample(); closeLanding(); app.workflow?.setStep('scene'); $('overview-open-stage')?.focus(); };
+  const startExample = () => { app.openMacbeth(); closeLanding(); show('script'); };
+  const rehearseExample = () => { app.openMacbeth(); closeLanding(); $('overview-open-stage')?.focus(); };
   const startGroupDemo = () => {
     const scene = demoScene('group');
     app.newProject({ title: scene.meta.title, kind: 'example' }, scene, 'Demo B geladen — mit ▶ abspielen und die Reaktionen erkunden.');
@@ -52,17 +92,17 @@ export function initWorkspace(app) {
       h('p', { class: 'landing-brand' }, 'AGENTIC PREVIS'),
       h('h1', { id: 'landing-title' }, 'Eine Szene. Ein klarer Anfang.'),
       h('p', { class: 'landing-sub' }, 'Vom Drehbuch auf die Bühne. Von der Inszenierung zum Bild.'),
-      h('section', { class: 'landing-feature', 'aria-label': 'Szene 90' },
-        h('div', {}, h('p', { class: 'eyebrow' }, 'KREUZZUG / SZENE 90'), h('h2', {}, 'Eibsee · Krisenraum'),
-          h('p', {}, 'Zehn Figuren. Ein Raum. Ein Tischschlag, der alles unterbricht.'),
-          h('p', { class: 'muted' }, 'Mit vorbereiteter Bühne, Bewegungen und vier Kameras direkt loslegen.'),
-          h('button', { type: 'button', class: 'accent', id: 'start-scene90', onclick: rehearseExample }, 'Szene 90 öffnen →')),
+      h('section', { class: 'landing-feature', 'aria-label': 'Macbeth' },
+        h('div', {}, h('p', { class: 'eyebrow' }, 'WILLIAM SHAKESPEARE / III.4'), h('h2', {}, 'Macbeth · Das Bankett'),
+          h('p', {}, 'Ein Fest. Ein leerer Platz. Ein Geist, den nur Macbeth sieht.'),
+          h('p', { class: 'muted' }, 'Mit dem englischen Original anfangen. Daraus die 3D-Szene aufbauen und anschließend inszenieren.'),
+          h('button', { type: 'button', class: 'accent', id: 'start-macbeth', onclick: rehearseExample }, 'Mit Macbeth anfangen →')),
         h('div', { class: 'landing-sequence', 'aria-label': 'Ablauf' }, ['Szene', 'Bühne', 'Inszenierung', 'Kamera'].map((name, i) => h('div', {}, h('span', {}, `0${i + 1}`), name)))),
       h('p', {}, h('button', { type: 'button', class: 'ghost', id: 'start-group', onclick: startGroupDemo }, 'Demo B · Group Reaction öffnen →')),
       h('details', { class: 'landing-alternatives' }, h('summary', {}, 'Eigenes Drehbuch oder leere Bühne'),
       h('div', { class: 'landing-choices' },
         h('button', { type: 'button', class: 'choice', id: 'start-example', onclick: startExample },
-          h('strong', {}, 'Drehbuch von Szene 90 vorbereiten'), h('span', {}, 'Den Weg über Drehbuch, Breakdown und Bühnenaufbau erkunden.')),
+          h('strong', {}, 'Macbeth-Original lesen'), h('span', {}, 'Ungekürzter Theatertext mit Dialog und Bühnenanweisungen.')),
         h('div', { class: 'choice', role: 'group', 'aria-labelledby': 'imp-h' },
           h('strong', { id: 'imp-h' }, 'Import Screenplay'), h('span', {}, '.txt or .fountain. No API key needed until you ask for analysis.'),
           h('div', { class: 'btn-row' }, h('button', { type: 'button', id: 'start-import', onclick: () => fileIn.click() }, 'Choose file…'), fileIn),
@@ -77,7 +117,7 @@ export function initWorkspace(app) {
           h('button', { type: 'button', class: 'ghost danger', 'aria-label': `Delete ${r.title}`, onclick: () => { if (confirm(`Delete “${r.title}” from this browser?`)) { deleteProject(r.id); renderLanding(); } } }, '✕'))))) : null,
       h('p', { class: 'fineprint' }, 'Projects are stored in this browser. Export them as JSON from the top bar. An API key is only requested when you start an AI analysis.')));
   }
-  function openLanding() { renderLanding(); landing.hidden = false; document.body.classList.add('landing-open'); (landing.querySelector('.recent-open') || $('start-scene90')).focus(); }
+  function openLanding() { renderLanding(); landing.hidden = false; document.body.classList.add('landing-open'); (landing.querySelector('.recent-open') || $('start-macbeth')).focus(); }
   function closeLanding() { landing.hidden = true; document.body.classList.remove('landing-open'); }
   $('btn-projects').onclick = openLanding;
   landing.addEventListener('keydown', (e) => { if (e.key === 'Escape' && listProjects().length) closeLanding(); });
@@ -145,10 +185,16 @@ export function initWorkspace(app) {
     }
     const lineMap = dialogueTimes(rev);
     fill(body, head, notice,
+      p.template === 'macbeth' ? h('section', { class: 'notice' },
+        h('strong', {}, 'Originalquelle · William Shakespeare · Macbeth III.4'),
+        h('p', {}, 'Ungekürzter englischer Theatertext. Eigene Einrichtung und Regie ergänzen den Text auf der Bühne; sie ändern das Original nicht.'),
+        h('a', { href: MACBETH_SOURCE_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Quelle: Project Gutenberg #1533'),
+        h('details', {}, h('summary', {}, 'Originaltext r1 · unverändert'), h('pre', { class: 'bd-text', id: 'macbeth-original' }, p.script.revisions[0].text)),
+        !app.scene.actors.length ? h('button', { id: 'script-build-macbeth', type: 'button', class: 'accent', onclick: app.buildMacbeth }, '3D-Szene aus dem Original aufbauen →') : null) : null,
       h('div', { class: 'btn-row' },
         h('button', { type: 'button', id: 'script-edit-btn', onclick: () => { editing = true; renderScript(); } }, 'Edit'),
         importBtn(),
-        h('button', { type: 'button', class: 'accent', id: 'script-analyze', onclick: () => { show('breakdown'); if (!p.breakdown || p.breakdown.outdated) app.breakdown.analyze(); } }, p.breakdown && !p.breakdown.outdated ? 'Open breakdown' : 'Analyze Scene')),
+        h('button', { type: 'button', class: 'accent', id: 'script-analyze', onclick: () => { show('breakdown'); if (!p.breakdown || p.breakdown.outdated) app.breakdown.analyze({ prepared: p.template === 'macbeth' && rev.text === MACBETH_SOURCE }); } }, p.template === 'macbeth' ? 'Quellen-Breakdown öffnen' : p.breakdown && !p.breakdown.outdated ? 'Open breakdown' : 'Analyze Scene')),
       h('div', { class: 'script-page', id: 'script-page', role: 'document', 'aria-label': `Screenplay ${rev.id}` },
         (sc?.elements || []).map((e) => {
           const t = lineMap.get(e.id);

@@ -4,6 +4,8 @@ import { h, fill } from './dom.js';
 import { aiService, parseModelJson, SCHEMAS } from '../core/ai.js';
 import { breakdownMessages, validateBreakdown, assetFindings, SECTIONS } from '../core/breakdown.js';
 import { BREAKDOWN90_RAW } from '../core/breakdown90.js';
+import { MACBETH_BREAKDOWN_RAW } from '../core/breakdown-macbeth.js';
+import { MACBETH_SOURCE } from '../core/macbeth-source.js';
 import { currentRevision, sceneOf, diffBreakdowns } from '../core/project.js';
 import { assemble, proposeMappings } from '../core/assemble.js';
 import { ASSETS, assetById } from '../core/assets.js';
@@ -33,7 +35,10 @@ export function initBreakdown(app, { show }) {
     error = null; warnings = []; busy = { step: 0 }; render();
     let raw; let model = ''; let ai = null;
     try {
-      if (prepared) raw = structuredClone(BREAKDOWN90_RAW);
+      if (prepared) {
+        if (p.template === 'macbeth' && rev.text !== MACBETH_SOURCE) throw new Error('Der vorbereitete Breakdown gehört zum unveränderten Macbeth-Original.');
+        raw = structuredClone(p.template === 'macbeth' ? MACBETH_BREAKDOWN_RAW : BREAKDOWN90_RAW);
+      }
       else {
         ctrl = new AbortController();
         model = aiService.modelFor('screenplay_breakdown');
@@ -82,6 +87,7 @@ export function initBreakdown(app, { show }) {
 
   function doAssemble() {
     const p = P();
+    if (p.template === 'macbeth' && currentRevision(p)?.text === MACBETH_SOURCE) return app.buildMacbeth();
     const res = assemble({ project: p, breakdown: bd(), mappings: p.mappings, baseScene: app.scene, parsedScene: sceneOf(p) });
     p.links = res.links; p.assembly = { report: res.report, at: new Date().toISOString(), revisionId: bd().revisionId };
     app.checkpoint();
@@ -216,7 +222,7 @@ export function initBreakdown(app, { show }) {
     }
     const actions = h('div', { class: 'btn-row' },
       h('button', { type: 'button', class: b ? '' : 'accent', id: 'bd-analyze', disabled: !sc, onclick: () => analyze() }, b ? 'Re-analyse with AI' : 'Analyze with AI'),
-      p.template === 'scene90' ? h('button', { type: 'button', id: 'bd-prepared', disabled: !sc, onclick: () => analyze({ prepared: true }), title: 'A breakdown written by hand for this example. Not AI output.' }, 'Use prepared example breakdown') : null,
+      ['scene90', 'macbeth'].includes(p.template) ? h('button', { type: 'button', id: 'bd-prepared', disabled: !sc, onclick: () => analyze({ prepared: true }), title: 'A breakdown written by hand for this example. Not AI output.' }, p.template === 'macbeth' ? 'Vorbereiteten Quellen-Breakdown verwenden' : 'Use prepared example breakdown') : null,
       !b ? h('button', { type: 'button', id: 'bd-manual', disabled: !sc, onclick: manualBreakdown }, 'Create manually') : null,
       b ? h('button', { type: 'button', class: 'accent', id: 'bd-assemble', onclick: doAssemble }, p.assembly ? 'Assemble again' : 'Assemble from Breakdown') : null);
     const head = [

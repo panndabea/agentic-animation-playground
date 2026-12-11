@@ -1,11 +1,23 @@
 ---
 status: verified
-verified: 2026-12-03
+verified: 2026-12-11
 ---
 
 # Canonical scene model
 
 The one data model every feature shares ([ADR 0001](/decisions/0001-canonical-scene-model)). Schemas here are written from the validators; when in doubt, [`js/core/validate.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/validate.js) (`validateScene`) is the truth. Field lists are not generated yet (see [known limitations](/known-limitations#documentation-gaps)).
+
+## Macbeth source-first example
+
+`project.template: 'macbeth'` identifies the public example, preserved on import.
+Its immutable `script.revisions[0].text` is the complete English Act III, Scene IV
+from Project Gutenberg #1533; the revision note records attribution and source.
+Historical `SCENE IV.` headings, `NAME.` cues, indented stage directions and
+continued speeches are parsed with exact character offsets and verse line breaks.
+The runtime source constant is tested against `data/scripts/macbeth-act-3-scene-4.txt`.
+Take A contains the source-derived dialogue and a neutral rehearsal setup. The
+optional authored staging creates Take B through normal overlay operations,
+including its four cameras. See [Macbeth walkthrough](/filmmakers/macbeth).
 
 ## Scene
 
@@ -29,7 +41,7 @@ See [Viewfinder](/viewfinder#see-the-phone-perspective-on-the-desktop).
 
 ## Actor
 
-Fields (`ACTOR_KEYS`): `id`, `name`, `personality`, `emotion`, `character` (`'m'`/`'f'` mannequin), `currentAnimation`, `speed`, `loop`, `position` [x,y,z], `rotation` [x,y,z], `role`, `posture`, `chair`, `business`. **Owner:** scene. **Invariant:** IDs are stable and unique; references to unknown actors are validation errors.
+Fields (`ACTOR_KEYS`): `id`, `name`, `personality`, `emotion`, `character` (`'m'`/`'f'` mannequin), `currentAnimation`, `speed`, `loop`, `position` [x,y,z], `rotation` [x,y,z], `role`, `posture`, `chair`, `business`, `visible` (optional boolean, default true). **Owner:** scene. **Invariant:** IDs are stable and unique; references to unknown actors are validation errors.
 
 ```json
 { "id": "rothier", "name": "Rothier", "character": "m", "currentAnimation": "Idle_Loop", "speed": 1, "loop": true,
@@ -48,6 +60,17 @@ What an actor does: a clip (`clip`), a walk (`type: 'walk'`) to either `to` (a n
 - `{ actionId, event, offsetMs }`, relative to another action's event.
 
 Optional: `speed` (0.25–2), `repeats` (1–20), `propId`, `target`, `seat`, `posture`, `phases`, `markers`, `semantic`, `script` (the screenplay text it stages).
+
+### Scheduled visibility
+
+An action `{ id, actorId, type: 'visibility', visible: boolean, start? , anchor? }`
+changes stage presence at its scheduled start. The latest such action at or before
+`t` overrides the actor's initial `visible` value and persists until the next
+visibility action. The 1 ms segment is an event carrier, not a fade. It does not
+replace animation, posture, movement or ownership. Direct seeking and backwards
+scrubbing reconstruct the same presence; hidden actors retain their identities.
+Malformed external values are rejected by direction validation or dropped with a
+warning on import. The normal renderer and Take comparison obey evaluated visibility.
 
 ### Recorded timed walking paths
 

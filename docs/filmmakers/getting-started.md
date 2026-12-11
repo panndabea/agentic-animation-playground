@@ -1,6 +1,6 @@
 ---
 status: verified
-verified: 2026-11-18
+verified: 2026-12-11
 ---
 
 # Getting started
@@ -17,7 +17,7 @@ When the app opens you see the start screen with three ways in:
 
 - **Import Screenplay**: bring your own scene (next step).
 - **Start with Empty Stage**: an empty room you furnish and cast yourself.
-- **Scene 90**: the reference scene from *KREUZZUG*, ready to play. Good for a first look; the [Scene 90 tutorial](./scene-90-tutorial) uses it.
+- **Macbeth**: read the complete English banquet scene, build its 3D rehearsal set, then create a separate staging. Start with the [Macbeth walkthrough](./macbeth).
 
 Every import or example creates a **new project**; projects are saved in this browser automatically. **Export** in the top bar saves the project as a file you can move to another computer.
 

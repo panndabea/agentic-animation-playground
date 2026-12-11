@@ -50,7 +50,7 @@ Before compiling, `effectiveScene` applies the active take's overlay to the base
 
 ## The Scene 90 table slam
 
-The canonical example. Source data: [`js/core/scene90.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/scene90.js).
+Legacy equipment-rehearsal regression fixture (synthetic dialogue; historical IDs retained). Source data: [`js/core/scene90.js`](https://github.com/panndabea/agentic-animation-playground/blob/main/js/core/scene90.js).
 
 **1. Lackner's authored action**
 
@@ -59,7 +59,7 @@ The canonical example. Source data: [`js/core/scene90.js`](https://github.com/pa
   semantic: 'table_slam', hand: 'r', anchor: { lineId: 'l17', edge: 'end', offsetMs: 900 } }
 ```
 
-It starts 0.9 s after Rothier's line 17 ("…it's an attack. There could be more.") ends.
+It starts 0.9 s after Rothier's line 17 ("Ready for the reach test…") ends.
 
 **2. The impact marker.** Phases raise (0.6 s) → strike (0.16 s) put `impact` 0.76 s after the action starts. The event is published as `lackner.table_slam.impact` (actor + semantic + marker); rules reference it as `{ actorId: 'lackner', actionId: 'lackner_table_slam', event: 'impact' }`.
 
@@ -69,7 +69,7 @@ It starts 0.9 s after Rothier's line 17 ("…it's an attack. There could be more
 
 **5. Frozen poses.** Each frozen actor holds the exact pose of the impact moment: hands in mid-air for those still reaching.
 
-**6. Prop ownership.** An official whose reach passed `secured` before impact holds the phone; one frozen before `secured` does not, and the phone stays on the table. After line 18 ("Phones on the table.") ends, `police_phone_down` puts the police chief's phone back: ownership returns to the table at `released`.
+**6. Prop ownership.** An official whose reach passed `secured` before impact holds the phone; one frozen before `secured` does not, and the phone stays on the table. After line 18 (the measured stop instruction) ends, `police_phone_down` puts the police chief's phone back: ownership returns to the table at `released`.
 
 **7. Retiming.** Delay the slam by 2 s (e.g. in Take B): the impact, all freezes, the look-at and line 18 move by 2 s. The reaches, anchored to line 17, do not move, so more officials have secured their phones before the freeze.
 

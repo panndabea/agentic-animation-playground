@@ -9,7 +9,8 @@ export async function openApp(page, { demo } = {}) {
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   await page.reload();
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
-  if (demo) { await revealControl(page, '#demo-select'); await page.selectOption('#demo-select', demo); }
+  if (demo === 'scene90') await page.evaluate(() => window.__app.openExample());
+  else if (demo) { await revealControl(page, '#demo-select'); await page.selectOption('#demo-select', demo); }
   return errors;
 }
 
@@ -35,6 +36,8 @@ export async function revealControl(page, selector) {
 }
 
 export async function clickControl(page, selector, options) {
+  // Retired public demo: retain mechanical coverage through the synthetic fixture.
+  if (selector === '#btn-scene90') return page.evaluate(() => window.__app.openExample());
   await revealControl(page, selector);
   await page.click(selector, options);
 }

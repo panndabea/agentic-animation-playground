@@ -28,6 +28,18 @@ async function mockVoice(page, cfg = {}) {
         if (type === 'transcribe') postMessage({ type: 'result', id, text: cfg.text[data.language] + (data.audio.length > 1000 ? '' : ' [no audio]'), ms: 120 });
       };`;
     window.__voiceWhisperWorkerUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    if (cfg.holdLoad) {
+      const RealWorker = window.Worker;
+      window.Worker = class extends RealWorker {
+        postMessage(message, ...args) {
+          if (message.type === 'load') {
+            window.__completeWhisperLoad = () => this.dispatchEvent(new MessageEvent('message', { data: { type: 'ready', id: message.id } }));
+            return;
+          }
+          super.postMessage(message, ...args);
+        }
+      };
+    }
     window.__streams = [];
     const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = async (c) => {
@@ -237,12 +249,13 @@ test('Scene 90 by voice: table-slam freeze, Rothier +0.5 s, and actor Q&A withou
 });
 
 test('Cancel while the model is still loading never opens the microphone', async ({ page }) => {
-  await mockVoice(page, { slowLoad: 1500 });
+  await mockVoice(page, { holdLoad: true });
   await openApp(page, { demo: 'scene90' });
   await clickControl(page, '#btn-director');
   await clickControl(page, '#voice-mic');
+  await page.waitForFunction(() => typeof window.__completeWhisperLoad === 'function');
   await clickControl(page, '#voice-cancel');
-  await page.waitForTimeout(2500);
+  await page.evaluate(async () => { window.__completeWhisperLoad(); await new Promise(requestAnimationFrame); });
   expect(await page.evaluate(() => window.__streams.length)).toBe(0);
   await expect(page.locator('#voice-mic')).toHaveText(/Record/);
   await expect(page.locator('#voice-status')).toContainText('cancelled');

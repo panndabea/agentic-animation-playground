@@ -51,7 +51,7 @@ export function initTimeline(app) {
   function segEl(s, c) {
     const overlay = s.type !== 'playAnimation';
     const label = s.type === 'playAnimation' ? (s.semantic === 'stand_up' ? 'stand' : s.semantic === 'sit_down' ? 'sit' : s.clip) : s.type === 'lookAt' ? `look → ${s.lookAtActorId ? app.actorName(s.lookAtActorId) : 'point'}`
-      : s.type === 'walk' ? (s.label || `walk → ${s.to?.location || s.to?.chair || 'point'}`) : s.type === 'turn' ? (s.label || 'turn') : s.type === 'hold' ? (s.label || 'wait') : s.type === 'gesture' ? (s.label || s.gesture) : s.type === 'release' ? 'release' : 'freeze';
+      : s.type === 'walk' ? (s.label || `walk → ${s.to?.location || s.to?.chair || 'point'}`) : s.type === 'visibility' ? (s.label || (s.visible ? 'erscheint' : 'verschwindet')) : s.type === 'turn' ? (s.label || 'turn') : s.type === 'hold' ? (s.label || 'wait') : s.type === 'gesture' ? (s.label || s.gesture) : s.type === 'release' ? 'release' : 'freeze';
     const rule = s.ruleId && app.scene.rules.find((r) => r.id === s.ruleId);
     const el = h('div', {
       class: `seg ${s.kind} seg-${s.type}${overlay ? ' overlay' : ''}${s.id === app.selectedSeg ? ' sel' : ''}`,

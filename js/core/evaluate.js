@@ -84,7 +84,9 @@ export function evaluateSceneAt(schedule, scene, t) {
     const place = placementAt(schedule, a, at);
     const posture = postureAt(schedule, a, at);
     const talking = speaking.has(a.id) && !body.frozenBy;
-    actors[a.id] = { ...body, position: place.position, facing: place.facing, walking: body.frozenBy ? null : place.walking,
+    const visibility = schedule.segments.filter((s) => s.actorId === a.id && s.type === 'visibility' && s.start <= t)
+      .sort((x, y) => x.start - y.start).at(-1);
+    actors[a.id] = { ...body, ...(a.visible !== undefined || visibility ? { visible: visibility?.visible ?? a.visible !== false } : {}), position: place.position, facing: place.facing, walking: body.frozenBy ? null : place.walking,
       posture, speaking: talking, restClip: restClipFor(a, posture, talking) };
   }
   const props = Object.fromEntries(propsAt(schedule, scene, t));

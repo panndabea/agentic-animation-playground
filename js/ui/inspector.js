@@ -115,7 +115,7 @@ export function initInspector(app) {
     if (act.type && act.type !== 'playAnimation') {
       const line = app.scene.dialogue?.find((l) => l.id === act.anchor?.lineId);
       const source = app.scene.actions.find((x) => x.id === act.anchor?.actionId);
-      const title = { tableSlam: 'Tischschlag', reach: 'Greifen', point: 'Zeigen', putDown: 'Ablegen' }[act.gesture]
+      const title = act.label || (act.type === 'visibility' ? (act.visible ? 'Erscheinen' : 'Verschwinden') : null) || { tableSlam: 'Tischschlag', reach: 'Greifen', point: 'Zeigen', putDown: 'Ablegen' }[act.gesture]
         || { walk: 'Bewegung', turn: 'Drehen', hold: 'Warten', release: 'Loslassen' }[act.type] || act.semantic || act.type;
       const linked = [...new Set(app.schedule.segments.filter((x) => x.cause?.startsWith(`${s.id}@`)).map((x) => x.ruleId))]
         .map((id) => app.scene.rules.find((r) => r.id === id)).filter(Boolean);

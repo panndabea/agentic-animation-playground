@@ -37,7 +37,7 @@ export default withMermaid(defineConfig({
         { text: 'Cameras and the iPhone viewfinder', link: '/filmmakers/cameras' },
         { text: 'Takes, voices and your own motion', link: '/filmmakers/takes-voices-motion' },
         { text: 'Shot lists and exports', link: '/filmmakers/shots-and-exports' },
-        { text: 'Scene 90 tutorial', link: '/filmmakers/scene-90-tutorial' },
+        { text: 'Macbeth: original to staging', link: '/filmmakers/macbeth' },
         { text: 'Glossary', link: '/reference/glossary' },
       ] }],
       '/developers/': [{ text: 'For developers', items: [
