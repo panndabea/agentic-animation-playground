@@ -60,7 +60,7 @@ export function initWorkflow(app) {
     $('workflow-more').hidden = next === 'scene' || next === 'camera';
     $('workflow-next').textContent = next === 'scene' ? 'Bühne öffnen →' : next === 'stage' ? 'Szene inszenieren →' : next === 'direct' ? 'Kamera planen →' : 'Shotliste öffnen';
     if (app.project.template === 'macbeth') {
-      if (!app.scene.actors.length && (next === 'scene' || next === 'stage')) $('workflow-next').textContent = '3D-Szene aufbauen →';
+      if (!app.scene.actors.length && next !== 'camera') $('workflow-next').textContent = '3D-Szene aufbauen →';
       else if ((next === 'stage' || next === 'direct') && !app.scene.notes?.some((n) => n.id === 'mb_direction')) $('workflow-next').textContent = 'Eigene Inszenierung anlegen →';
     }
     $('workflow-next').classList.toggle('accent', next === 'stage');
@@ -164,7 +164,7 @@ export function initWorkflow(app) {
   $('tab-studio').addEventListener('click', () => setStep('camera'));
   $('workflow-next').onclick = () => {
     if (app.project.template === 'macbeth') {
-      if (!app.scene.actors.length && (step === 'scene' || step === 'stage')) return app.buildMacbeth();
+      if (!app.scene.actors.length && step !== 'camera') return app.buildMacbeth();
       if ((step === 'stage' || step === 'direct') && !app.scene.notes?.some((n) => n.id === 'mb_direction')) return app.stageMacbeth();
     }
     return step === 'camera' ? app.showDrawer('shots') : setStep({ scene: 'stage', stage: 'direct', direct: 'camera' }[step]);

@@ -12,7 +12,10 @@ test('Macbeth starts with original text, builds Take A, then creates a separate 
   expect(await page.locator('#macbeth-original').textContent()).toBe(MACBETH_SOURCE);
   await expect(page.locator('#script-page')).toContainText('You know your own degrees');
   await page.screenshot({ path: 'test-results/macbeth-original.png' });
-  await page.click('#script-build-macbeth');
+  // Freely navigating to directing early still offers the required stage step.
+  await page.click('#workflow-direct');
+  await expect(page.locator('#workflow-next')).toHaveText('3D-Szene aufbauen →');
+  await page.click('#workflow-next');
   await expect(page.locator('body')).toHaveAttribute('data-workspace', 'stage');
   expect(await page.evaluate(() => ({ actors: window.__app.scene.actors.length, actions: window.__app.scene.actions.length, lines: window.__app.scene.dialogue.length })))
     .toEqual({ actors: 9, actions: 0, lines: 56 });
