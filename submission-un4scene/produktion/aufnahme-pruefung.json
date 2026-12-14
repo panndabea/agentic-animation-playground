@@ -1,0 +1,51 @@
+{
+  "created": "2026-12-03",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "durationApproxSeconds": 88.52,
+  "chapters": [
+    {
+      "at": 5.059,
+      "text": "un4scene: Szenen im Browser gemeinsam erproben. Neutrale Demo mit drei Figuren."
+    },
+    {
+      "at": 11.052,
+      "text": "Lenas Aktion löst zeitlich verknüpfte Reaktionen von Tom und Mara aus."
+    },
+    {
+      "at": 22.998,
+      "text": "Aktionen und abgeleitete Reaktionen werden über dieselbe Timeline geprüft."
+    },
+    {
+      "at": 35.424,
+      "text": "Kameraeinstellungen zeigen denselben Moment aus verschiedenen Perspektiven."
+    },
+    {
+      "at": 50.149,
+      "text": "Ein eigener Take bewahrt die Ausgangsfassung für alternative Inszenierungen."
+    },
+    {
+      "at": 61.213,
+      "text": "Vorbereitetes Regiebeispiel ohne Live-KI: prüfen, Vorschau ansehen, bewusst übernehmen."
+    },
+    {
+      "at": 76.51,
+      "text": "Prototyp mit Mannequins und vorhandenen Clips. Kamerafahrten und integrierter Videoexport fehlen noch."
+    },
+    {
+      "at": 82.517,
+      "text": "Team un4scene: Henrike Wiemann · AI Expert | Omio Horo · Software Developer | Peer · Director"
+    }
+  ],
+  "runtimeErrors": [],
+  "failedRequests": [],
+  "scene": "group",
+  "actors": [
+    "Lena",
+    "Tom",
+    "Mara"
+  ],
+  "liveAIRequests": false
+}
